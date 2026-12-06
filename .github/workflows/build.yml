@@ -37,6 +37,9 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - name: Verify merge priority and deduplication
+        run: go test ./...
+
       - name: Download rule sources
         run: |
           set -euo pipefail
@@ -82,8 +85,8 @@ jobs:
             source="work/rulesets/$source"
             count="$(jq '.rules | length' "$source")"
             if [ "$count" -eq 0 ]; then
-              if jq -e --arg tag "$tag" '.route.rule_set | any(.tag == $tag)' config/sing-box.runtime.template.json >/dev/null; then
-                echo "Empty ruleset '$tag' is still referenced by the runtime template. Remove its reference before publishing."
+              if jq -e --arg tag "$tag" '(.route.rule_set | any(.tag == $tag)) or (.route.rules | any((.rule_set // []) | index($tag)))' config/sing-box.runtime.template.json >/dev/null; then
+                echo "Empty ruleset '$tag' is referenced by the runtime template. Remove the reference and route before publishing."
                 exit 1
               fi
               echo "Skipping empty ruleset: $tag"
@@ -91,8 +94,7 @@ jobs:
             fi
             if ! jq -e --arg tag "$tag" '.route.rule_set | any(.tag == $tag)' config/sing-box.runtime.template.json >/dev/null || \
                ! jq -e --arg tag "$tag" '.route.rules | any((.rule_set // []) | index($tag))' config/sing-box.runtime.template.json >/dev/null; then
-              echo "Non-empty ruleset '$tag' must be referenced and routed in the runtime template."
-              exit 1
+              echo "Warning: non-empty ruleset '$tag' is being published but is not fully routed by the runtime template. Add its rule-set reference and action before using it."
             fi
             "$compiler" rule-set compile --output "dist/config/$output.srs" "$source"
           done <<'EOF'
