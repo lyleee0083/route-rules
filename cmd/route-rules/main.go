@@ -473,25 +473,17 @@ func coveredByHigher(typeName, value string, higher matcherSets) bool {
 	}
 	switch typeName {
 	case "domain":
-		for suffix := range higher["domain_suffix"] {
-			if domainWithin(value, suffix) {
-				return true
-			}
-		}
+		return hasCoveringDomainSuffix(value, higher["domain_suffix"])
 	case "domain_suffix":
-		for suffix := range higher["domain_suffix"] {
-			if domainWithin(value, suffix) {
-				return true
-			}
-		}
+		return hasCoveringDomainSuffix(value, higher["domain_suffix"])
 	case "ip_cidr":
 		valuePrefix, err := netip.ParsePrefix(value)
 		if err != nil {
 			return false
 		}
-		for higherCIDR := range higher["ip_cidr"] {
-			higherPrefix, err := netip.ParsePrefix(higherCIDR)
-			if err == nil && higherPrefix.Bits() <= valuePrefix.Bits() && higherPrefix.Contains(valuePrefix.Addr()) {
+		for bits := 0; bits <= valuePrefix.Bits(); bits++ {
+			ancestor := netip.PrefixFrom(valuePrefix.Addr(), bits).Masked().String()
+			if _, ok := higher["ip_cidr"][ancestor]; ok {
 				return true
 			}
 		}
@@ -499,8 +491,18 @@ func coveredByHigher(typeName, value string, higher matcherSets) bool {
 	return false
 }
 
-func domainWithin(domain, suffix string) bool {
-	return domain == suffix || strings.HasSuffix(domain, "."+suffix)
+func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
+	for candidate := domain; candidate != ""; {
+		if _, ok := suffixes[candidate]; ok {
+			return true
+		}
+		dot := strings.IndexByte(candidate, '.')
+		if dot < 0 {
+			break
+		}
+		candidate = candidate[dot+1:]
+	}
+	return false
 }
 
 func toHeadlessRules(sets matcherSets) []headlessRule {
