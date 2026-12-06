@@ -2,28 +2,27 @@
 
 ## 1. Goal
 
-Build a repeatable sing-box routing-rule integration on the `sing-box` branch. The initial reject policy uses the upstream's already-generated sing-box rule set, then emits a mergeable route fragment that rejects matches.
+Build a repeatable sing-box rule generator on the `sing-box` branch. Each build merges upstream and custom rules, resolves policy conflicts, deduplicates matcher values, compiles one combined SRS, and emits a route/DNS config that references the combined output.
 
-The project generates matching data and route-rule references. It does not generate proxy credentials, inbound listeners, DNS server definitions, or a complete personal sing-box configuration.
+The project generates matching data and route/DNS fragments. It does not generate proxy credentials, inbound listeners, or a complete personal sing-box configuration.
 
 ## 2. Initial scope
 
 The first usable version should:
 
-1. Reference `217heidai/adblockfilters` Rule 13, its full sing-box SRS output, as the default reject source.
-2. Load the upstream set remotely in sing-box and set an eight-hour refresh interval, matching the upstream update cadence.
-3. Emit a mergeable route fragment with a stable rule-set tag and `reject` action.
-4. Document Rule 13' as an optional Lite alternative for smaller, domestic-domain-only coverage.
-5. Preserve upstream attribution and license information, and avoid vendoring generated third-party rules by default.
+1. Download `217heidai/adblockfilters` Rule 12, its full sing-box JSON source, as the mergeable upstream input.
+2. Merge upstream and custom reject matchers, compile one SRS with the sing-box 1.12.0 compiler, and publish it to this repository's `dist` branch every eight hours.
+3. Emit a mergeable route/DNS fragment referencing the generated SRS at its stable URL.
+4. Keep Rule 12'/13' documented as a future Lite alternative for smaller, domestic-domain-only coverage.
+5. Preserve upstream attribution and license information; publish generated data to a separate output branch, not the source branch.
 
-Parsing source adblock syntax, combining multiple unrelated lists, automatic policy classification, country databases, and editing a user's full sing-box config are out of the first milestone.
+Parsing adblock subscription syntax, combining unrelated external lists, automatic policy classification, country databases, and editing a user's full sing-box config are out of the first milestone.
 
 ## 3. Proposed layout
 
 ```text
 config/
-  custom-rules.json         # global IPv6 reject first, then custom domain/port rules
-  reject-rules.json         # mergeable route fragment for the upstream SRS list
+  custom-rules.json         # generated route/DNS config referencing merged SRS
 cmd/
   route-rules/main.go       # Go generator CLI
 rules/
@@ -34,25 +33,25 @@ docs/
   custom-settings.md       # user-specific routing and rule preferences
 ```
 
-The upstream list remains hosted by its maintainer. The repository stores only the small route integration fragment, not a stale copy of the full list.
+The upstream source is downloaded during builds, not committed. The `dist` branch stores the merged source JSON, compiled SRS, generated config, and upstream notice/license for direct use.
 
 ## 4. Upstream
 
-Use the upstream's Rule 13 full SRS artifact:
+Use the upstream's Rule 12 full sing-box JSON source as merge input:
 
 ```text
-https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs
+https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.json
 ```
 
-The upstream README identifies Rule 13 as sing-box 1.12+ SRS and says generated rule files move to the `dist` branch and update every eight hours. Rule 13' is the Lite SRS alternative; the upstream describes Lite variants as targeting domestic domains with a smaller footprint. Keep these endpoints and compatibility notes in this document so the dependency can be reviewed when upstream changes.
+The upstream README identifies Rule 12 as the full sing-box JSON source and Rule 13 as the sing-box SRS output. This project consumes the JSON representation so custom values can be merged, then compiles the combined output back to SRS. The upstream updates every eight hours. Rule 12'/13' are Lite alternatives.
 
-The upstream repository is GPL-3.0. Keep its attribution and license visible; before publishing any copied or transformed rule data, review the upstream license and its included-source terms. The initial integration references the hosted SRS file and does not copy its contents into this repository.
+The upstream repository is GPL-3.0. Keep its attribution and license visible alongside generated rule data; before publishing or changing the build, review the upstream license and included-source terms. See `UPSTREAM-NOTICE.md` and `LICENSES/`.
 
 ## 5. Output contract
 
 ### Remote rule set
 
-The snippet declares a `remote` rule set with `format: binary`, a stable tag, the upstream SRS URL, and `update_interval: 8h`.
+The snippet declares one `remote` rule set with `format: binary`, a stable tag, this repository's generated SRS URL, and `update_interval: 8h`.
 
 ### Route snippet
 
@@ -60,21 +59,21 @@ Emit a route rule that references the stable rule-set tag and uses the current `
 
 ### Merge and deduplication
 
-Before output, combine entries only when both their matcher type and action are identical, and deduplicate matcher values. Keep different matcher types (for example, `domain` and `port`) as separate route rules even when their action is the same. Never combine rules with conflicting actions. Keep the global IPv6 reject rule as one standalone first rule; keep the upstream rule-set reference separate.
+Before output, merge all matcher values from custom and upstream sources by matcher type, normalize them, and deduplicate them. Different matcher types remain separate. Resolve conflicts as `reject` > `direct` > `proxy`; remove lower-priority matcher values fully shadowed by higher-priority entries. Custom and upstream reject values compile into the same SRS.
 
 ### Rule ordering
 
-The single global IPv6 reject rule in `config/custom-rules.json` must be the first entry in the final `route.rules` list. DNS interception for TCP/UDP port 53 follows it, then the other custom domain and port rules, the upstream reject rule-set, and other route rules. It rejects connections whose destination is IPv6 when the route matcher can see the IPv6 destination, regardless of later domain or port rules. Domain requests that have not resolved to an IP at matching time require compatible DNS/routing behavior for the same guarantee. Unmatched traffic uses the user's final proxy policy.
+The single global IPv6 reject rule in `config/custom-rules.json` must be the first entry in the final `route.rules` list. DNS interception for TCP/UDP port 53 follows it, then the combined custom+upstream reject rule-set, custom direct/proxy rules, and other route rules. It rejects connections whose destination is IPv6 when the route matcher can see the IPv6 destination, regardless of later domain or port rules. Domain requests that have not resolved to an IP at matching time require compatible DNS/routing behavior for the same guarantee. Unmatched traffic uses the user's final proxy policy.
 
 ## 6. Go generator and GitHub builds
 
 Use Go 1.23+ for a standard-library-only command line generator. The canonical custom-rule input is `rules/custom-rules.json`; the generated sing-box fragment is `config/custom-rules.json`.
 
-The generator always emits one global `::/0` IPv6 reject rule first and rejects additional custom IPv6 CIDRs. It then emits DNS hijacking for TCP/UDP port 53, followed by the merged custom route rules. It merges values only when matcher type and action are the same, normalizes values before deduplication, and keeps different matcher types as separate route rules.
+The generator always emits one global `::/0` IPv6 reject rule first and rejects additional custom IPv6 CIDRs. It then emits DNS hijacking for TCP/UDP port 53, one combined reject-rule-set rule, and the surviving custom direct/proxy rules. Upstream and custom reject matchers are merged into one source JSON and compiled as one SRS.
 
 The generated DNS section routes explicitly direct custom domains through AliDNS DoH over `DIRECT`. The default resolver is Cloudflare DoH over `PROXY`, using an IP literal with the matching TLS server name. `route.default_domain_resolver` uses AliDNS to bootstrap proxy endpoint hostnames and avoid a DNS/proxy loop. DNS requests must be intercepted by the relevant inbound for this policy to prevent system DNS bypass.
 
-GitHub Actions builds Linux, Windows, and macOS binaries for amd64 and arm64, generates the JSON fragment, and uploads both as a 30-day workflow artifact on pushes to `sing-box` or manual dispatch.
+GitHub Actions downloads upstream JSON, merges and deduplicates it with custom rules, compiles the merged SRS with sing-box 1.12.0, publishes a stable config/SRS on the `dist` branch, builds Linux/Windows/macOS binaries for amd64 and arm64, and uploads all outputs as a 30-day workflow artifact. It runs on push, every eight hours, or manual dispatch.
 
 ## 7. Validation and compatibility
 
@@ -85,17 +84,15 @@ GitHub Actions builds Linux, Windows, and macOS binaries for amd64 and arm64, ge
 
 ## 8. Development stages
 
-1. Add the upstream remote SRS reject fragment.
-2. Add a Lite profile fragment if the user wants smaller domestic-only coverage.
-3. Validate the fragment against the chosen minimum sing-box version.
-4. Add optional source mirroring only if availability or offline use requires it.
-5. Review upstream licensing and attribution before publishing derived rule data.
+1. Download the upstream JSON source.
+2. Merge and deduplicate custom and upstream reject data.
+3. Compile and publish the combined SRS and generated config.
+4. Keep upstream licensing and attribution alongside published data.
 
 ## 9. Decisions still needed
 
-- Should the default stay on the full Rule 13 list, with Rule 13' as an optional Lite profile?
-- Should we mirror the SRS artifact into our own releases, or keep using the upstream remote URL?
-- What additional non-reject policies should this branch generate after the ad-filter integration?
+- Should the Lite JSON source be exposed as an optional build profile?
+- What additional custom routing policies should this branch generate?
 
 ## References
 

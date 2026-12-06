@@ -15,6 +15,8 @@ import (
 	"strings"
 )
 
+const mergedRuleSetURL = "https://raw.githubusercontent.com/lyleee0083/route-rules/dist/reject-rules.srs"
+
 type inputFile struct {
 	Rules []inputRule `json:"rules"`
 }
@@ -25,14 +27,35 @@ type inputRule struct {
 	Action string   `json:"action"`
 }
 
+type sourceFile struct {
+	Version int            `json:"version"`
+	Rules   []headlessRule `json:"rules"`
+}
+
+type headlessRule struct {
+	Domain       []string `json:"domain,omitempty"`
+	DomainSuffix []string `json:"domain_suffix,omitempty"`
+	IPCIDR       []string `json:"ip_cidr,omitempty"`
+	Port         []uint16 `json:"port,omitempty"`
+}
+
 type outputFile struct {
 	Route route `json:"route"`
-	DNS   dns    `json:"dns"`
+	DNS   dns   `json:"dns"`
 }
 
 type route struct {
+	RuleSet               []routeSet  `json:"rule_set"`
 	Rules                 []routeRule `json:"rules"`
-	DefaultDomainResolver string      `json:"default_domain_resolver,omitempty"`
+	DefaultDomainResolver string      `json:"default_domain_resolver"`
+}
+
+type routeSet struct {
+	Type           string `json:"type"`
+	Tag            string `json:"tag"`
+	Format         string `json:"format"`
+	URL            string `json:"url"`
+	UpdateInterval string `json:"update_interval"`
 }
 
 type routeRule struct {
@@ -41,10 +64,11 @@ type routeRule struct {
 	DomainSuffix []string    `json:"domain_suffix,omitempty"`
 	Network      []string    `json:"network,omitempty"`
 	Port         []uint16    `json:"port,omitempty"`
-	Action       action      `json:"action"`
+	RuleSet      []string    `json:"rule_set,omitempty"`
+	Action       routeAction `json:"action"`
 }
 
-type action struct {
+type routeAction struct {
 	Action   string `json:"action"`
 	Outbound string `json:"outbound,omitempty"`
 }
@@ -56,13 +80,13 @@ type dns struct {
 }
 
 type dnsServer struct {
-	Type       string   `json:"type"`
-	Tag        string   `json:"tag"`
-	Server     string   `json:"server"`
-	ServerPort uint16   `json:"server_port"`
-	Path       string   `json:"path"`
-	TLS        dnsTLS   `json:"tls"`
-	Detour     string   `json:"detour"`
+	Type       string `json:"type"`
+	Tag        string `json:"tag"`
+	Server     string `json:"server"`
+	ServerPort uint16 `json:"server_port"`
+	Path       string `json:"path"`
+	TLS        dnsTLS `json:"tls"`
+	Detour     string `json:"detour"`
 }
 
 type dnsTLS struct {
@@ -71,9 +95,9 @@ type dnsTLS struct {
 }
 
 type dnsRule struct {
-	Domain       []string   `json:"domain,omitempty"`
-	DomainSuffix []string   `json:"domain_suffix,omitempty"`
-	Action       dnsAction  `json:"action"`
+	Domain       []string  `json:"domain,omitempty"`
+	DomainSuffix []string  `json:"domain_suffix,omitempty"`
+	Action       dnsAction `json:"action"`
 }
 
 type dnsAction struct {
@@ -86,132 +110,358 @@ type groupKey struct {
 	action   string
 }
 
+type matcherSets map[string]map[string]struct{}
+
 var actionOrder = map[string]int{"reject": 0, "direct": 1, "proxy": 2}
 var typeOrder = map[string]int{"ip_cidr": 0, "domain": 1, "domain_suffix": 2, "port": 3}
 
 func main() {
-	inputPath := flag.String("input", "rules/custom-rules.json", "Path to the source rules JSON")
+	inputPath := flag.String("input", "rules/custom-rules.json", "Path to custom rules JSON")
+	upstreamPath := flag.String("upstream", "work/adblocksingbox.json", "Path to upstream sing-box source rules JSON")
 	outputPath := flag.String("output", "config/custom-rules.json", "Path for generated sing-box route and DNS JSON")
+	rejectOutputPath := flag.String("reject-output", "dist/reject-rules.json", "Path for merged reject source JSON")
 	flag.Parse()
 
-	if err := generate(*inputPath, *outputPath); err != nil {
+	stats, err := generate(*inputPath, *upstreamPath, *outputPath, *rejectOutputPath)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("Generated %s\n", *outputPath)
+	fmt.Printf("Generated %s and %s; merged %d upstream reject entries with %d custom reject entries (%d unique reject values).\n",
+		*outputPath, *rejectOutputPath, stats.upstreamValues, stats.customRejectValues, stats.rejectValues)
 }
 
-func generate(inputPath, outputPath string) error {
-	data, err := os.ReadFile(inputPath)
+type generationStats struct {
+	upstreamValues     int
+	customRejectValues int
+	rejectValues       int
+}
+
+func generate(inputPath, upstreamPath, outputPath, rejectOutputPath string) (generationStats, error) {
+	var stats generationStats
+	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
-		return fmt.Errorf("read input: %w", err)
+		return stats, fmt.Errorf("read custom input: %w", err)
 	}
 	var input inputFile
+	if err := decodeStrict(inputData, &input); err != nil {
+		return stats, fmt.Errorf("parse custom input: %w", err)
+	}
+
+	upstreamData, err := os.ReadFile(upstreamPath)
+	if err != nil {
+		return stats, fmt.Errorf("read upstream source: %w", err)
+	}
+	var upstream sourceFile
+	if err := decodeStrict(upstreamData, &upstream); err != nil {
+		return stats, fmt.Errorf("parse upstream source: %w", err)
+	}
+	if upstream.Version < 1 || upstream.Version > 3 {
+		return stats, fmt.Errorf("unsupported upstream source version %d", upstream.Version)
+	}
+
+	rejects, policies, stats, err := mergeRules(input.Rules, upstream.Rules)
+	if err != nil {
+		return stats, err
+	}
+	rejectSource := sourceFile{Version: 2, Rules: toHeadlessRules(rejects)}
+	encodedReject, err := json.MarshalIndent(rejectSource, "", "  ")
+	if err != nil {
+		return stats, fmt.Errorf("encode merged reject source: %w", err)
+	}
+	encodedReject = append(encodedReject, '\n')
+	if err := writeFile(rejectOutputPath, encodedReject); err != nil {
+		return stats, fmt.Errorf("write merged reject source: %w", err)
+	}
+
+	routeRules := []routeRule{
+		{IPCIDR: []string{"::/0"}, Action: routeAction{Action: "reject"}},
+		{Network: []string{"tcp", "udp"}, Port: []uint16{53}, Action: routeAction{Action: "hijack-dns"}},
+		{RuleSet: []string{"reject-combined"}, Action: routeAction{Action: "reject"}},
+	}
+	routeRules = append(routeRules, policyRouteRules(policies, "direct")...)
+	routeRules = append(routeRules, policyRouteRules(policies, "proxy")...)
+	output := outputFile{
+		Route: route{
+			RuleSet: []routeSet{{
+				Type: "remote", Tag: "reject-combined", Format: "binary",
+				URL: mergedRuleSetURL, UpdateInterval: "8h",
+			}},
+			Rules: routeRules, DefaultDomainResolver: "dns-alidns",
+		},
+		DNS: compileDNS(policies["direct"]),
+	}
+	encodedOutput, err := json.MarshalIndent(output, "", "  ")
+	if err != nil {
+		return stats, fmt.Errorf("encode sing-box config: %w", err)
+	}
+	encodedOutput = append(encodedOutput, '\n')
+	if err := writeFile(outputPath, encodedOutput); err != nil {
+		return stats, fmt.Errorf("write sing-box config: %w", err)
+	}
+	return stats, nil
+}
+
+func decodeStrict(data []byte, destination any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil {
-		return fmt.Errorf("parse input JSON: %w", err)
-	}
-	if err := ensureEOF(decoder); err != nil {
+	if err := decoder.Decode(destination); err != nil {
 		return err
 	}
-
-	rules, err := compileRules(input.Rules)
-	if err != nil {
-		return err
-	}
-	output := outputFile{
-		Route: route{Rules: rules, DefaultDomainResolver: "dns-alidns"},
-		DNS:   compileDNS(input.Rules),
-	}
-	encoded, err := json.MarshalIndent(output, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode output JSON: %w", err)
-	}
-	encoded = append(encoded, '\n')
-	if err := os.MkdirAll(parentDir(outputPath), 0o755); err != nil {
-		return fmt.Errorf("create output directory: %w", err)
-	}
-	if err := os.WriteFile(outputPath, encoded, 0o644); err != nil {
-		return fmt.Errorf("write output: %w", err)
-	}
-	return nil
-}
-
-func ensureEOF(decoder *json.Decoder) error {
 	var extra any
-	if err := decoder.Decode(&extra); err == nil {
-		return errors.New("parse input JSON: multiple JSON values")
-	} else if !errors.Is(err, io.EOF) {
-		return fmt.Errorf("parse input JSON: %w", err)
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return errors.New("multiple JSON values")
+		}
+		return err
 	}
 	return nil
 }
 
-func compileRules(input []inputRule) ([]routeRule, error) {
-	groups := make(map[groupKey]map[string]struct{})
-	for i, rule := range input {
-		typeName := strings.ToLower(strings.TrimSpace(rule.Type))
-		actionName := strings.ToLower(strings.TrimSpace(rule.Action))
-		if _, ok := typeOrder[typeName]; !ok {
-			return nil, fmt.Errorf("rule %d: unsupported type %q", i+1, rule.Type)
+func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[string]matcherSets, generationStats, error) {
+	stats := generationStats{}
+	rejects := newMatcherSets()
+	policies := map[string]matcherSets{"direct": newMatcherSets(), "proxy": newMatcherSets()}
+	customRejects := newMatcherSets()
+
+	for ruleIndex, rule := range upstream {
+		for _, field := range []struct {
+			name   string
+			values []string
+		}{{"domain", rule.Domain}, {"domain_suffix", rule.DomainSuffix}, {"ip_cidr", rule.IPCIDR}} {
+			for _, raw := range field.values {
+				value, err := normalize(field.name, raw)
+				if err != nil {
+					return nil, nil, stats, fmt.Errorf("upstream rule %d: %w", ruleIndex+1, err)
+				}
+				rejects.add(field.name, value)
+				stats.upstreamValues++
+			}
 		}
-		if _, ok := actionOrder[actionName]; !ok {
-			return nil, fmt.Errorf("rule %d: unsupported action %q", i+1, rule.Action)
+		for _, port := range rule.Port {
+			if port == 0 {
+				return nil, nil, stats, fmt.Errorf("upstream rule %d: invalid port 0", ruleIndex+1)
+			}
+			rejects.add("port", strconv.Itoa(int(port)))
+			stats.upstreamValues++
+		}
+	}
+
+	for ruleIndex, rule := range custom {
+		typeName := strings.ToLower(strings.TrimSpace(rule.Type))
+		action := strings.ToLower(strings.TrimSpace(rule.Action))
+		if _, ok := typeOrder[typeName]; !ok {
+			return nil, nil, stats, fmt.Errorf("custom rule %d: unsupported type %q", ruleIndex+1, rule.Type)
+		}
+		if _, ok := actionOrder[action]; !ok {
+			return nil, nil, stats, fmt.Errorf("custom rule %d: unsupported action %q", ruleIndex+1, rule.Action)
 		}
 		if len(rule.Values) == 0 {
-			return nil, fmt.Errorf("rule %d: values must not be empty", i+1)
-		}
-		key := groupKey{typeName: typeName, action: actionName}
-		if groups[key] == nil {
-			groups[key] = make(map[string]struct{})
+			return nil, nil, stats, fmt.Errorf("custom rule %d: values must not be empty", ruleIndex+1)
 		}
 		for _, raw := range rule.Values {
 			value, err := normalize(typeName, raw)
 			if err != nil {
-				return nil, fmt.Errorf("rule %d: %w", i+1, err)
+				return nil, nil, stats, fmt.Errorf("custom rule %d: %w", ruleIndex+1, err)
 			}
-			groups[key][value] = struct{}{}
+			if action == "reject" {
+				customRejects.add(typeName, value)
+				stats.customRejectValues++
+			} else {
+				policies[action].add(typeName, value)
+			}
 		}
 	}
+	for typeName, values := range customRejects {
+		for value := range values {
+			rejects.add(typeName, value)
+		}
+	}
+	stats.rejectValues = rejects.count()
 
-	keys := make([]groupKey, 0, len(groups))
-	for key := range groups {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if actionOrder[keys[i].action] != actionOrder[keys[j].action] {
-			return actionOrder[keys[i].action] < actionOrder[keys[j].action]
-		}
-		return typeOrder[keys[i].typeName] < typeOrder[keys[j].typeName]
-	})
+	// Resolve policy conflicts in the documented order: reject > direct > proxy.
+	policies["direct"] = withoutCovered(policies["direct"], rejects)
+	policies["proxy"] = withoutCovered(policies["proxy"], rejects)
+	policies["proxy"] = withoutCovered(policies["proxy"], policies["direct"])
+	return rejects, policies, stats, nil
+}
 
-	// This is the single global IPv6 rule and always remains first.
-	out := []routeRule{
-		{IPCIDR: []string{"::/0"}, Action: action{Action: "reject"}},
-		{Network: []string{"tcp", "udp"}, Port: []uint16{53}, Action: action{Action: "hijack-dns"}},
+func newMatcherSets() matcherSets {
+	return matcherSets{
+		"domain":        {},
+		"domain_suffix": {},
+		"ip_cidr":       {},
+		"port":          {},
 	}
-	for _, key := range keys {
-		values := make([]string, 0, len(groups[key]))
-		for value := range groups[key] {
-			values = append(values, value)
+}
+
+func (sets matcherSets) add(typeName, value string) {
+	sets[typeName][value] = struct{}{}
+}
+
+func (sets matcherSets) count() int {
+	total := 0
+	for _, values := range sets {
+		total += len(values)
+	}
+	return total
+}
+
+func withoutCovered(candidate, higher matcherSets) matcherSets {
+	result := newMatcherSets()
+	for typeName, values := range candidate {
+		for value := range values {
+			if !coveredByHigher(typeName, value, higher) {
+				result.add(typeName, value)
+			}
 		}
-		if key.typeName == "port" {
-			sort.Slice(values, func(i, j int) bool {
-				left, _ := strconv.ParseUint(values[i], 10, 16)
-				right, _ := strconv.ParseUint(values[j], 10, 16)
-				return left < right
-			})
-		} else {
-			sort.Strings(values)
+	}
+	return result
+}
+
+func coveredByHigher(typeName, value string, higher matcherSets) bool {
+	if _, ok := higher[typeName][value]; ok {
+		return true
+	}
+	switch typeName {
+	case "domain":
+		for suffix := range higher["domain_suffix"] {
+			if domainWithin(value, suffix) {
+				return true
+			}
 		}
-		compiled, err := makeRouteRule(key, values)
+	case "domain_suffix":
+		for suffix := range higher["domain_suffix"] {
+			if domainWithin(value, suffix) {
+				return true
+			}
+		}
+	case "ip_cidr":
+		valuePrefix, err := netip.ParsePrefix(value)
 		if err != nil {
-			return nil, err
+			return false
 		}
-		out = append(out, compiled)
+		for higherCIDR := range higher["ip_cidr"] {
+			higherPrefix, err := netip.ParsePrefix(higherCIDR)
+			if err == nil && higherPrefix.Bits() <= valuePrefix.Bits() && higherPrefix.Contains(valuePrefix.Addr()) {
+				return true
+			}
+		}
 	}
-	return out, nil
+	return false
+}
+
+func domainWithin(domain, suffix string) bool {
+	return domain == suffix || strings.HasSuffix(domain, "."+suffix)
+}
+
+func toHeadlessRules(sets matcherSets) []headlessRule {
+	rules := make([]headlessRule, 0, len(sets))
+	for _, typeName := range []string{"domain", "domain_suffix", "ip_cidr", "port"} {
+		values := sortedValues(sets[typeName], typeName == "port")
+		if len(values) == 0 {
+			continue
+		}
+		rule := headlessRule{}
+		switch typeName {
+		case "domain":
+			rule.Domain = values
+		case "domain_suffix":
+			rule.DomainSuffix = values
+		case "ip_cidr":
+			rule.IPCIDR = values
+		case "port":
+			rule.Port = parsePorts(values)
+		}
+		rules = append(rules, rule)
+	}
+	return rules
+}
+
+func policyRouteRules(policies map[string]matcherSets, policy string) []routeRule {
+	sets := policies[policy]
+	out := make([]routeRule, 0, sets.count())
+	for _, typeName := range []string{"ip_cidr", "domain", "domain_suffix", "port"} {
+		values := sortedValues(sets[typeName], typeName == "port")
+		if len(values) == 0 {
+			continue
+		}
+		rule := routeRule{Action: routeAction{Action: "route"}}
+		if policy == "direct" {
+			rule.Action.Outbound = "DIRECT"
+		} else {
+			rule.Action.Outbound = "PROXY"
+		}
+		switch typeName {
+		case "ip_cidr":
+			rule.IPCIDR = values
+		case "domain":
+			rule.Domain = values
+		case "domain_suffix":
+			rule.DomainSuffix = values
+		case "port":
+			rule.Port = parsePorts(values)
+		}
+		out = append(out, rule)
+	}
+	return out
+}
+
+func compileDNS(direct matcherSets) dns {
+	rules := make([]dnsRule, 0, 2)
+	for _, typeName := range []string{"domain", "domain_suffix"} {
+		values := sortedValues(direct[typeName], false)
+		if len(values) == 0 {
+			continue
+		}
+		rule := dnsRule{Action: dnsAction{Action: "route", Server: "dns-alidns"}}
+		if typeName == "domain" {
+			rule.Domain = values
+		} else {
+			rule.DomainSuffix = values
+		}
+		rules = append(rules, rule)
+	}
+	return dns{
+		Servers: []dnsServer{
+			{
+				Type: "https", Tag: "dns-alidns", Server: "223.5.5.5", ServerPort: 443,
+				Path: "/dns-query", TLS: dnsTLS{Enabled: true, ServerName: "dns.alidns.com"}, Detour: "DIRECT",
+			},
+			{
+				Type: "https", Tag: "dns-cloudflare", Server: "1.1.1.1", ServerPort: 443,
+				Path: "/dns-query", TLS: dnsTLS{Enabled: true, ServerName: "cloudflare-dns.com"}, Detour: "PROXY",
+			},
+		},
+		Rules: rules,
+		Final: "dns-cloudflare",
+	}
+}
+
+func sortedValues(values map[string]struct{}, numeric bool) []string {
+	out := make([]string, 0, len(values))
+	for value := range values {
+		out = append(out, value)
+	}
+	if numeric {
+		sort.Slice(out, func(i, j int) bool {
+			left, _ := strconv.ParseUint(out[i], 10, 16)
+			right, _ := strconv.ParseUint(out[j], 10, 16)
+			return left < right
+		})
+	} else {
+		sort.Strings(out)
+	}
+	return out
+}
+
+func parsePorts(values []string) []uint16 {
+	ports := make([]uint16, 0, len(values))
+	for _, value := range values {
+		port, _ := strconv.ParseUint(value, 10, 16)
+		ports = append(ports, uint16(port))
+	}
+	return ports
 }
 
 func normalize(typeName, raw string) (string, error) {
@@ -232,7 +482,7 @@ func normalize(typeName, raw string) (string, error) {
 			return "", fmt.Errorf("invalid ip_cidr value %q", raw)
 		}
 		if prefix.Addr().Is6() {
-			return "", errors.New("custom IPv6 CIDR rules are disallowed; only the global ::/0 reject rule is generated")
+			return "", errors.New("IPv6 CIDR rule is disallowed; only the global ::/0 reject rule is generated")
 		}
 		return prefix.Masked().String(), nil
 	case "port":
@@ -242,88 +492,13 @@ func normalize(typeName, raw string) (string, error) {
 		}
 		return strconv.FormatUint(port, 10), nil
 	default:
-		return "", fmt.Errorf("unsupported type %q", typeName)
+		return "", fmt.Errorf("unsupported matcher type %q", typeName)
 	}
 }
 
-func makeRouteRule(key groupKey, values []string) (routeRule, error) {
-	result := routeRule{Action: action{}}
-	switch key.action {
-	case "reject":
-		result.Action.Action = "reject"
-	case "direct":
-		result.Action = action{Action: "route", Outbound: "DIRECT"}
-	case "proxy":
-		result.Action = action{Action: "route", Outbound: "PROXY"}
+func writeFile(path string, content []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
-	switch key.typeName {
-	case "domain":
-		result.Domain = values
-	case "domain_suffix":
-		result.DomainSuffix = values
-	case "ip_cidr":
-		result.IPCIDR = values
-	case "port":
-		for _, value := range values {
-			parsed, err := strconv.ParseUint(value, 10, 16)
-			if err != nil {
-				return routeRule{}, fmt.Errorf("invalid normalized port %q", value)
-			}
-			result.Port = append(result.Port, uint16(parsed))
-		}
-	}
-	return result, nil
-}
-
-func compileDNS(input []inputRule) dns {
-	directDomains := map[string]map[string]struct{}{
-		"domain":        {},
-		"domain_suffix": {},
-	}
-	for _, rule := range input {
-		if strings.EqualFold(strings.TrimSpace(rule.Action), "direct") {
-			typeName := strings.ToLower(strings.TrimSpace(rule.Type))
-			if _, ok := directDomains[typeName]; !ok {
-				continue
-			}
-			for _, raw := range rule.Values {
-				value, _ := normalize(typeName, raw)
-				directDomains[typeName][value] = struct{}{}
-			}
-		}
-	}
-
-	servers := []dnsServer{
-		{
-			Type: "https", Tag: "dns-alidns", Server: "223.5.5.5", ServerPort: 443,
-			Path: "/dns-query", TLS: dnsTLS{Enabled: true, ServerName: "dns.alidns.com"}, Detour: "DIRECT",
-		},
-		{
-			Type: "https", Tag: "dns-cloudflare", Server: "1.1.1.1", ServerPort: 443,
-			Path: "/dns-query", TLS: dnsTLS{Enabled: true, ServerName: "cloudflare-dns.com"}, Detour: "PROXY",
-		},
-	}
-	rules := make([]dnsRule, 0, 2)
-	for _, typeName := range []string{"domain", "domain_suffix"} {
-		values := make([]string, 0, len(directDomains[typeName]))
-		for value := range directDomains[typeName] {
-			values = append(values, value)
-		}
-		sort.Strings(values)
-		if len(values) == 0 {
-			continue
-		}
-		rule := dnsRule{Action: dnsAction{Action: "route", Server: "dns-alidns"}}
-		if typeName == "domain" {
-			rule.Domain = values
-		} else {
-			rule.DomainSuffix = values
-		}
-		rules = append(rules, rule)
-	}
-	return dns{Servers: servers, Rules: rules, Final: "dns-cloudflare"}
-}
-
-func parentDir(path string) string {
-	return filepath.Dir(path)
+	return os.WriteFile(path, content, 0o644)
 }
