@@ -19,18 +19,6 @@
         }
       },
       {
-        "network": [
-          "tcp",
-          "udp"
-        ],
-        "port": [
-          53
-        ],
-        "action": {
-          "action": "hijack-dns"
-        }
-      },
-      {
         "domain": [
           "hjqapi.aimeizhi.net",
           "k-channel.yucomic.com",

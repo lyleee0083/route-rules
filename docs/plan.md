@@ -63,15 +63,15 @@ Before output, normalize and deduplicate values by matcher type and action. Cust
 
 ### Rule ordering
 
-The single global IPv6 reject rule in `config/custom-rules.json` must be the first entry in the final `route.rules` list. DNS interception for TCP/UDP port 53 follows it, then custom reject, direct, and proxy rules, and finally the residual upstream reject rule-set. This keeps all custom policies ahead of the upstream list. The IPv6 rule rejects connections whose destination is IPv6 when the route matcher can see the IPv6 destination. Domain requests that have not resolved to an IP at matching time require compatible DNS/routing behavior for the same guarantee. Unmatched traffic uses the user's final proxy policy.
+The single global IPv6 reject rule in `config/custom-rules.json` must be the first entry in the final `route.rules` list. It is followed by custom reject, direct, and proxy rules, then the residual upstream reject rule-set. No route rule redirects or hijacks DNS traffic. DNS settings in this fragment apply only to queries explicitly sent to sing-box's DNS module; application DNS and other DNS strategies remain under application or external policy control. The IPv6 rule rejects connections whose destination is IPv6 when the route matcher can see the IPv6 destination. Domain requests that have not resolved to an IP at matching time require compatible DNS/routing behavior for the same guarantee. Unmatched traffic uses the user's final proxy policy.
 
 ## 6. Go generator and GitHub builds
 
 Use Go 1.23+ for a standard-library-only command line generator. The canonical custom-rule input is `rules/custom-rules.json`; the generated sing-box fragment is `config/custom-rules.json`.
 
-The generator always emits one global `::/0` IPv6 reject rule first and rejects additional custom IPv6 CIDRs. It then emits DNS hijacking, custom reject/direct/proxy rules in priority order, and one residual upstream reject-rule-set rule. It removes upstream values fully covered by custom rules, writes the deduplicated remainder as source JSON, and compiles that source to SRS.
+The generator always emits one global `::/0` IPv6 reject rule first and rejects additional custom IPv6 CIDRs. It then emits custom reject/direct/proxy rules in priority order and one residual upstream reject-rule-set rule. It removes upstream values fully covered by custom rules, writes the deduplicated remainder as source JSON, and compiles that source to SRS.
 
-The generated DNS section routes explicitly direct custom domains through AliDNS DoH over `DIRECT`. The default resolver is Cloudflare DoH over `PROXY`, using an IP literal with the matching TLS server name. `route.default_domain_resolver` uses AliDNS to bootstrap proxy endpoint hostnames and avoid a DNS/proxy loop. DNS requests must be intercepted by the relevant inbound for this policy to prevent system DNS bypass.
+The generated DNS section routes explicitly direct custom domains through AliDNS DoH over `DIRECT`. The default resolver is Cloudflare DoH over `PROXY`, using an IP literal with the matching TLS server name. `route.default_domain_resolver` uses AliDNS to bootstrap proxy endpoint hostnames and avoid a DNS/proxy loop. The fragment does not redirect or hijack DNS traffic; these settings are used only when a query is explicitly sent to sing-box's DNS module. Applications and other DNS policies may handle their own DNS traffic.
 
 GitHub Actions downloads upstream JSON, merges and deduplicates it with custom rules, compiles the merged SRS with sing-box 1.12.0, publishes a stable config/SRS on the `dist` branch, builds Linux/Windows/macOS binaries for amd64 and arm64, and uploads all outputs as a 30-day workflow artifact. It runs on push, every eight hours, or manual dispatch.
 

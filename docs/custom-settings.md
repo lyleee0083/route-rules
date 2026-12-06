@@ -20,7 +20,7 @@
 | 代理 DNS | Cloudflare DoH（`1.1.1.1:443`，TLS 主机名 `cloudflare-dns.com`），经 `PROXY` |
 | DNS 默认解析 | `dns-cloudflare`；明确直连的自定义域名改用 `dns-alidns` |
 | 代理节点域名引导解析 | `dns-alidns`，避免代理节点的域名解析依赖尚未建立的代理连接 |
-| DNS 劫持 | sing-box 路由片段拦截 TCP/UDP 53 并交给内部 DNS |
+| DNS 重定向 | 不启用；应用 DNS 不会被劫持或重定向，DNS 分流仅适用于明确发送给 sing-box DNS 的查询 |
 
 ## 待填写的个人偏好
 
@@ -32,11 +32,11 @@
 
 - 修改个人选择时，先更新此文档，再同步更新对应的生成配置。
 - 具体的自定义域名、IP 和策略条目记录在 [自定义规则文档](../rules/custom-rules.md)。
-- 唯一的全局 IPv6 拒绝规则必须为第一条、最高优先级；DNS 劫持紧随其后，然后是合并的 reject SRS 和剩余自定义路由规则。未命中时默认 proxy。详见[自定义规则文档](../rules/custom-rules.md)。
+- 唯一的全局 IPv6 拒绝规则必须为第一条、最高优先级；之后按 reject、direct、proxy 顺序输出自定义规则，再匹配合并后的上游 reject SRS。未命中时默认 proxy。详见[自定义规则文档](../rules/custom-rules.md)。
 - 自定义规则整体高于上游 reject；自定义内部策略冲突按 `reject` > `direct` > `proxy` 解决。完全被自定义规则覆盖的上游值从上游 SRS 剔除；同类规则归并，值规范化后去重。
 - 自定义规则源为 `rules/custom-rules.json`；Go 生成器输出到 `config/custom-rules.json`。GitHub Actions 编译多平台二进制并上传生成文件作为 workflow artifact。
 - 代理流量的 DNS 默认使用 Cloudflare DoH，DoH 连接必须经 `PROXY`；匹配直连策略的自定义域名使用 AliDNS DoH 并经 `DIRECT`。DoH 上游用 IP 连接并保留 TLS 主机名，避免先通过明文 DNS 查询 DoH 主机名。
-- 将生成配置并入完整配置时，保留 `route.default_domain_resolver: dns-alidns` 作为代理节点域名的引导解析；完整配置需把 sing-box 接管的 DNS 请求导入内部 DNS。
+- 将生成配置并入完整配置时，保留 `route.default_domain_resolver: dns-alidns` 作为代理节点域名的引导解析。本项目不重定向 DNS；只有明确发送给 sing-box DNS 模块的查询才使用这里配置的 AliDNS/Cloudflare 分流。应用自带 DoH/DoT 和其他 DNS 策略由应用或其他配置处理。
 - sing-box 配置同时引用自定义策略和经过自定义优先级处理的上游 SRS；相同类型且相同值的重复项只输出一次。
 - 上游 GPL-3.0 许可副本和来源说明见 [UPSTREAM-NOTICE.md](../UPSTREAM-NOTICE.md)。
 - 只记录路由标签、规则来源和行为偏好，不在公开仓库中填写代理凭据。

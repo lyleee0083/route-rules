@@ -62,7 +62,6 @@ type routeRule struct {
 	IPCIDR       []string    `json:"ip_cidr,omitempty"`
 	Domain       []string    `json:"domain,omitempty"`
 	DomainSuffix []string    `json:"domain_suffix,omitempty"`
-	Network      []string    `json:"network,omitempty"`
 	Port         []uint16    `json:"port,omitempty"`
 	RuleSet      []string    `json:"rule_set,omitempty"`
 	Action       routeAction `json:"action"`
@@ -176,7 +175,6 @@ func generate(inputPath, upstreamPath, outputPath, rejectOutputPath string) (gen
 
 	routeRules := []routeRule{
 		{IPCIDR: []string{"::/0"}, Action: routeAction{Action: "reject"}},
-		{Network: []string{"tcp", "udp"}, Port: []uint16{53}, Action: routeAction{Action: "hijack-dns"}},
 	}
 	routeRules = append(routeRules, policyRouteRules(policies, "reject")...)
 	routeRules = append(routeRules, policyRouteRules(policies, "direct")...)
