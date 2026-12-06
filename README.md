@@ -10,6 +10,10 @@ See the [implementation plan](docs/plan.md), [custom settings](docs/custom-setti
 
 `config/custom-rules.json` puts the single global IPv6 reject rule first, followed by custom reject/direct/proxy rules and the deduplicated upstream reject remainder. It does not redirect or hijack DNS traffic. Its AliDNS/Cloudflare DNS settings apply only to queries explicitly sent to sing-box's DNS module; applications may use their own DNS handling or other policies. Direct-domain queries use AliDNS DoH through `DIRECT`; other queries handled by sing-box DNS default to Cloudflare DoH through `PROXY`. The generated config and upstream remainder SRS are published to the `dist` branch every eight hours. See [upstream notices and output URL](UPSTREAM-NOTICE.md).
 
+## Local sing-box runtime config
+
+The complete TUN runtime config is generated locally from a private subscription file and is Git-ignored. The public repository contains only three sanitized outbound examples. See [sing-box runtime config](docs/sing-box-runtime.md).
+
 ## Generate locally
 
 Requires Go 1.23 or newer:

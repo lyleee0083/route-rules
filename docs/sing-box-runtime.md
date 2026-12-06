@@ -1,0 +1,15 @@
+# sing-box 运行配置
+
+仓库只保存 [三种同结构的脱敏出站示例](../config/sing-box-outbound-examples.json)，分别展示 AnyTLS、Shadowsocks 和 VLESS，不包含订阅地址或真实节点。VLESS 示例使用官方 sing-box 支持的基础 TLS 结构，不代表订阅中的 XHTTP 节点。本地完整运行配置由 `tools/build-runtime-config.mjs` 从用户指定的本地订阅文件生成，默认输出为 `config/sing-box.local.json`；该文件已加入 `.gitignore`，不可提交或上传。
+
+```powershell
+node tools/build-runtime-config.mjs --input "D:\path\to\private-subscription.md"
+```
+
+生成结果包含 TUN 全局入口、订阅中的官方 sing-box 支持节点、`PROXY` 选择器、项目路由/DNS 规则，以及 AliDNS `DIRECT` 和 Cloudflare DoH `PROXY` 设置。路由顺序保留全局 IPv6 `reject` 第一条，在域名自定义策略前加入 `sniff`，随后按项目顺序应用自定义规则和上游 reject SRS。未命中时走 `PROXY`。
+
+DNS 不被重定向或劫持。TUN 使用 `dns_mode: disabled`，仅 sing-box 内部明确发出的 DNS 查询使用本项目的解析器设置；应用自己的 DNS/DoH 由应用或其他策略处理。TUN 的 `dns_mode` 需要 sing-box 1.14.0 或更新版本。
+
+当前订阅中的 4 个 VLESS 节点使用 XHTTP。官方 sing-box 没有 XHTTP 传输支持，因此生成器会跳过这些节点并在本地汇报数量；其余 AnyTLS 与 Shadowsocks 节点照常加入本地 `PROXY` 选择器。
+
+运行配置包含真实服务器地址、认证口令及证书公钥 pin。只在本机使用 `config/sing-box.local.json`，不要将其复制到公开仓库、issue、日志或构建产物中。

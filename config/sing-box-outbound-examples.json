@@ -1,0 +1,48 @@
+{
+  "outbounds": [
+    {
+      "type": "anytls",
+      "tag": "example-anytls",
+      "server": "anytls.example.invalid",
+      "server_port": 443,
+      "password": "REDACTED_ANYTLS_PASSWORD",
+      "tls": {
+        "enabled": true,
+        "server_name": "anytls.example.invalid",
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ],
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ]
+      }
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "example-shadowsocks",
+      "server": "ss.example.invalid",
+      "server_port": 8388,
+      "method": "chacha20-ietf-poly1305",
+      "password": "REDACTED_SHADOWSOCKS_PASSWORD"
+    },
+    {
+      "type": "vless",
+      "tag": "example-vless",
+      "server": "vless.example.invalid",
+      "server_port": 443,
+      "uuid": "00000000-0000-4000-8000-000000000000",
+      "tls": {
+        "enabled": true,
+        "server_name": "vless.example.invalid",
+        "alpn": [
+          "h2"
+        ]
+      }
+    }
+  ]
+}
