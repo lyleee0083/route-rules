@@ -327,21 +327,34 @@ func addClassicalYAML(path string, destination sets, excludePort53 bool) error {
 		return err
 	}
 	for lineNumber, raw := range strings.Split(string(data), "\n") {
-		line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
-		if !strings.HasPrefix(line, "-") {
+		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSuffix(raw, "\r"), "\ufeff"))
+		if line == "" || strings.HasPrefix(line, "#") || line == "payload:" {
 			continue
+		}
+		if !strings.HasPrefix(line, "-") {
+			return fmt.Errorf("line %d: unexpected YAML structure %q", lineNumber+1, line)
 		}
 		line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
 		line = strings.Trim(line, "\"'")
 		parts := strings.Split(line, ",")
 		if len(parts) < 2 {
-			continue
+			return fmt.Errorf("line %d: malformed matcher %q", lineNumber+1, line)
 		}
 		kind, value := strings.ToUpper(strings.TrimSpace(parts[0])), strings.TrimSpace(parts[1])
 		switch kind {
 		case "IP-CIDR6":
+			if len(parts) > 3 || len(parts) == 3 && strings.TrimSpace(parts[2]) != "no-resolve" {
+				return fmt.Errorf("line %d: unsupported IP-CIDR6 options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			}
+			prefix, err := netip.ParsePrefix(strings.TrimSuffix(value, ",no-resolve"))
+			if err != nil || !prefix.Addr().Is6() {
+				return fmt.Errorf("line %d: invalid IPv6 CIDR %q", lineNumber+1, value)
+			}
 			continue
 		case "IP-CIDR":
+			if len(parts) > 3 || len(parts) == 3 && strings.TrimSpace(parts[2]) != "no-resolve" {
+				return fmt.Errorf("line %d: unsupported IP-CIDR options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			}
 			prefix, err := netip.ParsePrefix(strings.TrimSuffix(value, ",no-resolve"))
 			if err != nil {
 				return fmt.Errorf("line %d: invalid IP-CIDR %q: %w", lineNumber+1, value, err)
@@ -351,19 +364,31 @@ func addClassicalYAML(path string, destination sets, excludePort53 bool) error {
 			}
 			destination.add("ip_cidr", prefix.Masked().String())
 		case "DOMAIN":
+			if len(parts) != 2 {
+				return fmt.Errorf("line %d: unsupported DOMAIN options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			}
 			destination.add("domain", strings.ToLower(value))
 		case "DOMAIN-SUFFIX":
+			if len(parts) != 2 {
+				return fmt.Errorf("line %d: unsupported DOMAIN-SUFFIX options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			}
 			destination.add("domain_suffix", strings.TrimPrefix(strings.ToLower(value), "."))
 		case "DOMAIN-KEYWORD":
+			if len(parts) != 2 {
+				return fmt.Errorf("line %d: unsupported DOMAIN-KEYWORD options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			}
 			destination.add("domain_keyword", strings.ToLower(value))
 		case "DOMAIN-REGEX":
+			if len(parts) != 2 {
+				return fmt.Errorf("line %d: unsupported DOMAIN-REGEX options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			}
 			destination.add("domain_regex", value)
 		case "DST-PORT", "SRC-PORT":
 			portType := "port"
 			if kind == "SRC-PORT" {
 				portType = "source_port"
 			}
-			if err := addPortValue(destination, portType, value, excludePort53); err != nil {
+			if err := addPortValue(destination, portType, strings.Join(parts[1:], ","), excludePort53); err != nil {
 				return fmt.Errorf("line %d: %w", lineNumber+1, err)
 			}
 		default:

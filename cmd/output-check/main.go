@@ -101,6 +101,13 @@ type runtimeConfig struct {
 		DNSAddress []string `json:"dns_address"`
 	} `json:"inbounds"`
 	DNS struct {
+		DisableCache  bool   `json:"disable_cache"`
+		DisableExpire bool   `json:"disable_expire"`
+		CacheCapacity uint32 `json:"cache_capacity"`
+		Optimistic    struct {
+			Enabled bool   `json:"enabled"`
+			Timeout string `json:"timeout"`
+		} `json:"optimistic"`
 		Servers []dnsServer `json:"servers"`
 		Rules   []dnsRule   `json:"rules"`
 		Final   string      `json:"final"`
@@ -219,6 +226,9 @@ func checkRuntime(config runtimeConfig) error {
 	if dnsRule.Action != "hijack-dns" || len(dnsRule.IPCIDR) != 1 || dnsRule.IPCIDR[0] != "172.19.0.2/32" || len(dnsRule.Port) != 1 || dnsRule.Port[0] != 53 {
 		return errors.New("the second route rule must handle only port 53 sent to the TUN DNS address")
 	}
+	if config.Route.Rules[2].Action != "sniff" {
+		return errors.New("the third route rule must enable protocol sniffing")
+	}
 	for ruleIndex, rule := range config.Route.Rules {
 		if rule.Action == "hijack-dns" && ruleIndex != 1 {
 			return errors.New("DNS handling must only match the configured TUN DNS address")
@@ -226,6 +236,12 @@ func checkRuntime(config runtimeConfig) error {
 	}
 	if config.DNS.Final != "dns-cloudflare" {
 		return fmt.Errorf("dns.final = %q, want dns-cloudflare", config.DNS.Final)
+	}
+	if config.DNS.DisableCache || config.DNS.DisableExpire || config.DNS.CacheCapacity != 65535 {
+		return errors.New("DNS cache must be enabled, expire by upstream TTL, and use a shared capacity of 65535")
+	}
+	if !config.DNS.Optimistic.Enabled || config.DNS.Optimistic.Timeout != "1d" {
+		return errors.New("optimistic DNS cache must be enabled with a 1d stale-response window")
 	}
 	servers := make(map[string]dnsServer)
 	for _, server := range config.DNS.Servers {

@@ -19,6 +19,13 @@
     }
   ],
   "dns": {
+    "disable_cache": false,
+    "disable_expire": false,
+    "cache_capacity": 65535,
+    "optimistic": {
+      "enabled": true,
+      "timeout": "1d"
+    },
     "servers": [
       {
         "type": "https",

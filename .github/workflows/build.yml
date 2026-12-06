@@ -20,29 +20,29 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: merged-sing-box-rules
   cancel-in-progress: false
 
 jobs:
-  build:
+  sync-upstream:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      source_sha: ${{ steps.sync.outputs.source_sha }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          go-version-file: go.mod
-          cache: false
+          fetch-depth: 0
 
-      - name: Download rule sources
+      - name: Download upstream sources
         run: |
           set -euo pipefail
-          mkdir -p work/rulesets work/upstream dist
+          mkdir -p work/upstream
           curl --fail --location --silent --show-error \
             https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini \
             --output work/aethersailor-index.ini
@@ -72,8 +72,8 @@ jobs:
           Custom_Port_Direct.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Port_Direct.yaml
           EOF
 
-      - name: Store and version upstream snapshots
-        id: upstream-snapshot
+      - name: Commit changed upstream snapshots
+        id: sync
         run: |
           set -euo pipefail
           mkdir -p upstream/data/217heidai upstream/data/clang upstream/data/loyalsoldier upstream/data/aethersailor/rule
@@ -98,6 +98,38 @@ jobs:
           fi
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+  build:
+    needs: sync-upstream
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out committed snapshots
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.sync-upstream.outputs.source_sha }}
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Vet Go sources
+        run: go vet ./...
+
+      - name: Prepare build inputs from committed snapshots
+        run: |
+          set -euo pipefail
+          mkdir -p work/rulesets work/upstream dist
+          cp upstream/data/217heidai/adblocksingbox.srs work/adblocksingbox.srs
+          cp upstream/data/clang/all_cn.txt work/all_cn.txt
+          cp upstream/data/clang/all_cn_apnic.txt work/all_cn_apnic.txt
+          cp upstream/data/loyalsoldier/geosite.dat work/geosite.dat
+          cp upstream/data/loyalsoldier/geoip.dat work/geoip.dat
+          cp upstream/data/aethersailor/Custom_Clash_Full.ini work/aethersailor-index.ini
+          cp upstream/data/aethersailor/rule/* work/upstream/
+
       - name: Compare upstream index with fixed manual mapping
         id: index-check
         continue-on-error: true
@@ -114,9 +146,9 @@ jobs:
 
       - name: Upload upstream index change report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: upstream-index-review-${{ github.sha }}
+          name: upstream-index-review-${{ needs.sync-upstream.outputs.source_sha }}
           path: work/index-change-report.md
           if-no-files-found: warn
           retention-days: 30
@@ -132,9 +164,10 @@ jobs:
           set -euo pipefail
           version="$(curl --fail --location --silent --show-error https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -r '.tag_name | ltrimstr("v")')"
           test -n "$version"
+          asset="sing-box-${version}-linux-amd64.tar.gz"
           mkdir -p work/sing-box
           curl --fail --location --silent --show-error \
-            "https://github.com/SagerNet/sing-box/releases/download/v${version}/sing-box-${version}-linux-amd64.tar.gz" \
+            "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}" \
             --output work/sing-box.tar.gz
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
@@ -148,8 +181,9 @@ jobs:
           set -euo pipefail
           version="$(curl --fail --location --silent --show-error https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.tag_name')"
           test -n "$version"
+          asset="mihomo-linux-amd64-compatible-${version}.gz"
           curl --fail --location --silent --show-error \
-            "https://github.com/MetaCubeX/mihomo/releases/download/${version}/mihomo-linux-amd64-compatible-${version}.gz" \
+            "https://github.com/MetaCubeX/mihomo/releases/download/${version}/${asset}" \
             --output work/mihomo.gz
           gzip -dc work/mihomo.gz > work/mihomo
           chmod +x work/mihomo
@@ -228,7 +262,7 @@ jobs:
           mkdir -p work/decompiled
           for ruleset in dist/config/*.srs; do
             name="$(basename "$ruleset" .srs)"
-            "$compiler" rule-set decompile "$ruleset" -o "work/decompiled/$name.json"
+            "$compiler" rule-set decompile "$ruleset" -o "work/decompiled/${name}.json"
           done
           go run ./cmd/output-check \
             -config dist/config/sing-box.runtime.template.json \
@@ -236,9 +270,9 @@ jobs:
             -decompiled-dir work/decompiled
 
       - name: Upload runtime template and SRS files
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ steps.upstream-snapshot.outputs.source_sha }}
+          name: route-rules-${{ needs.sync-upstream.outputs.source_sha }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
