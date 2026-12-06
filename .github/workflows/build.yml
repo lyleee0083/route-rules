@@ -187,7 +187,7 @@ jobs:
       - name: Compile and validate final JSON and SRS outputs
         run: |
           set -euo pipefail
-          compiler=work/sing-box/sing-box
+          compiler="$GITHUB_WORKSPACE/work/sing-box/sing-box"
           mkdir -p dist/config
           cp config/sing-box.runtime.template.json work/sing-box.runtime.json
           while IFS='|' read -r tag output source; do
