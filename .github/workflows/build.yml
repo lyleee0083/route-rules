@@ -39,9 +39,6 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Verify merge priority and deduplication
-        run: go test ./...
-
       - name: Download rule sources
         run: |
           set -euo pipefail
@@ -187,7 +184,7 @@ jobs:
             -direct-upstream work/rulesets/direct-upstream.json \
             -proxy-upstream work/rulesets/proxy-upstream.json
 
-      - name: Compile matcher-only SRS files
+      - name: Compile and validate final JSON and SRS outputs
         run: |
           set -euo pipefail
           compiler=work/sing-box/sing-box
@@ -197,14 +194,14 @@ jobs:
             source="work/rulesets/$source"
             count="$(jq '.rules | length' "$source")"
             if [ "$count" -eq 0 ]; then
-              jq --arg tag "$tag" '(.route.rule_set) |= map(select(.tag != $tag)) | (.route.rules) |= map(select(((.rule_set // []) | index($tag)) == null))' work/sing-box.runtime.json > work/sing-box.runtime.json.tmp
+              jq --arg tag "$tag" '(.route.rule_set) |= map(select(.tag != $tag)) | (.route.rules) |= map(select(((.rule_set // []) | index($tag)) == null)) | (.dns.rules) |= map(select(((.rule_set // []) | index($tag)) == null))' work/sing-box.runtime.json > work/sing-box.runtime.json.tmp
               mv work/sing-box.runtime.json.tmp work/sing-box.runtime.json
               echo "Skipping empty ruleset: $tag"
               continue
             fi
-            if ! jq -e --arg tag "$tag" '.route.rule_set | any(.tag == $tag)' work/sing-box.runtime.json >/dev/null || \
-               ! jq -e --arg tag "$tag" '.route.rules | any((.rule_set // []) | index($tag))' work/sing-box.runtime.json >/dev/null; then
-              echo "Warning: non-empty ruleset '$tag' is being published but is not fully routed by the runtime template. Add its rule-set reference and action before using it."
+            if ! jq -e --arg tag "$tag" '(.route.rule_set | any(.tag == $tag)) and ((.route.rules | any((.rule_set // []) | index($tag))) or (.dns.rules | any((.rule_set // []) | index($tag))))' work/sing-box.runtime.json >/dev/null; then
+              echo "Error: non-empty ruleset '$tag' has no runtime route or DNS action."
+              exit 1
             fi
             "$compiler" rule-set compile --output "dist/config/$output.srs" "$source"
           done <<'EOF'
@@ -214,14 +211,29 @@ jobs:
           reject-upstream-residual|reject-rules|reject-upstream-residual.json
           direct-upstream|direct-upstream|direct-upstream.json
           proxy-upstream|proxy-upstream|proxy-upstream.json
+          dns-reject-domains|dns-reject-domains|dns-reject-domains.json
+          dns-direct-domains|dns-direct-domains|dns-direct-domains.json
+          dns-proxy-domains|dns-proxy-domains|dns-proxy-domains.json
           EOF
           shopt -s nullglob
           compiled_srs=(dist/config/*.srs)
           if (( ${#compiled_srs[@]} > 0 )); then
             cp "${compiled_srs[@]}" config/
           fi
-          "$compiler" check -c work/sing-box.runtime.json
           cp work/sing-box.runtime.json dist/config/sing-box.runtime.template.json
+          (
+            cd dist
+            "$compiler" check -c config/sing-box.runtime.template.json
+          )
+          mkdir -p work/decompiled
+          for ruleset in dist/config/*.srs; do
+            name="$(basename "$ruleset" .srs)"
+            "$compiler" rule-set decompile "$ruleset" -o "work/decompiled/$name.json"
+          done
+          go run ./cmd/output-check \
+            -config dist/config/sing-box.runtime.template.json \
+            -rules-dir dist/config \
+            -decompiled-dir work/decompiled
 
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@v7

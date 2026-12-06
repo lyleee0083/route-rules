@@ -8,7 +8,7 @@
 
 | 匹配条件 | 动作 | 说明 |
 | --- | --- | --- |
-| 目的 IPv6 `::/0` | `reject` | 单条最高优先级规则；当路由匹配时目标地址已是 IPv6，拒绝该连接，不受域名或端口规则影响。域名尚未解析为目标 IP 时是否命中，取决于完整配置的 DNS/路由流程 |
+| 目的 IPv6 `::/0` | `reject` | 单条最高优先级规则；所有进入 sing-box TUN 且目标地址为 IPv6 的连接，不论域名、端口或协议，都会在路由阶段拒绝。该规则不拦截 DNS 查询本身，也不能阻止绕过 TUN 的流量；应用可以解析 AAAA，但其 IPv6 连接仍应被 TUN 路由拒绝 |
 
 ## Direct
 
@@ -45,13 +45,15 @@
 5. 剔除完全被自定义规则覆盖项后的上游 `reject` SRS。
 6. 无规则匹配时默认 `proxy`。
 
-当前自定义 direct/proxy 匹配条件分别进入 `custom-direct.srs` 和 `custom-proxy.srs`。只有自定义 reject 非空时才生成 `custom-reject.srs`；届时需在手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)中加入该 SRS 引用和 reject 动作。全局 IPv6 规则必须留在最终 `route.rules` 第一条。
+手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)已经包含自定义 reject/direct/proxy 的 SRS 引用和路由动作。构建时自定义 reject 有规则就输出 `custom-reject.srs` 并保留引用；没有规则就不输出该 SRS，并从交付版模板移除对应引用和动作。全局 IPv6 规则必须留在最终 `route.rules` 第一条。
 
 ## DNS 分流
 
 - AliDNS DoH 的 `223.5.5.5/32` 直连；Cloudflare DoH 的 `1.1.1.1/32` 代理。DNS server 的 `detour` 也分别固定为 `DIRECT` / `PROXY`。
-- 默认 DNS 使用 Cloudflare DoH，连接固定经 `PROXY` 出站；因此未列入直连策略的域名（包括默认代理域名和上游 reject 域名）不会把查询直接发往本地网络。
-- 命中本文件 `Direct` 域名规则的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站。
+- 默认 DNS 使用 Cloudflare DoH，连接固定经 `PROXY` 出站；未分类域名和 PROXY 域名使用 Cloudflare。
+- 所有最终 reject 域名的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站；DNS 解析完成后，实际连接仍由 reject 路由规则拒绝。
+- 命中最终 `DIRECT` 域名规则集的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站；包括自定义和所有上游 direct 域名。
+- 命中最终 `PROXY` 域名规则集的 DNS 查询使用 Cloudflare DoH，经 `PROXY` 出站；未命中其它域名规则时也使用 Cloudflare DoH。
 - 端口直连规则无法单独决定 DNS 解析器，因为 DNS 查询发生时还没有目标连接端口；此类查询使用默认 Cloudflare DoH。
 - 本项目不重定向或劫持 DNS，也不处理一般的 TCP/UDP 53 流量。AliDNS/Cloudflare 分流仅适用于明确发送给 sing-box DNS 模块的查询；应用自带 DoH/DoT 和其他 DNS 流量由应用自身或其他策略处理。
 - 运行模板的 `route.default_domain_resolver` 使用 AliDNS，为出站节点配置中的域名服务器地址做启动解析，这类查询会直连；代理业务目标域名仍按默认规则使用经 `PROXY` 转发的 Cloudflare DoH。严格避免节点地址查询直连时，可在本地使用节点 IP 或另行配置可启动的安全解析链路。详见[运行配置说明](../docs/sing-box-runtime.md)。

@@ -44,13 +44,25 @@
     ],
     "rules": [
       {
-        "domain": [
-          "hjqapi.aimeizhi.net",
-          "k-channel.yucomic.com",
-          "xiawenyun.com"
+        "rule_set": [
+          "dns-reject-domains"
         ],
         "action": "route",
         "server": "dns-alidns"
+      },
+      {
+        "rule_set": [
+          "dns-direct-domains"
+        ],
+        "action": "route",
+        "server": "dns-alidns"
+      },
+      {
+        "rule_set": [
+          "dns-proxy-domains"
+        ],
+        "action": "route",
+        "server": "dns-cloudflare"
       }
     ],
     "final": "dns-cloudflare"
@@ -156,6 +168,24 @@
         "tag": "proxy-upstream",
         "format": "binary",
         "path": "config/proxy-upstream.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-direct-domains",
+        "format": "binary",
+        "path": "config/dns-direct-domains.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-reject-domains",
+        "format": "binary",
+        "path": "config/dns-reject-domains.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-proxy-domains",
+        "format": "binary",
+        "path": "config/dns-proxy-domains.srs"
       }
     ],
     "rules": [

@@ -11,7 +11,7 @@
 | 自定义规则优先级 | reject > direct > proxy；自定义整体高于上游 reject |
 | 上游规则次序 | reject > merged direct > proxy；中国 IPv4 列表并入 merged direct |
 | 未命中策略 | PROXY |
-| DNS | AliDNS DoH 经 DIRECT；Cloudflare DoH 经 PROXY；不做 DNS 重定向 |
+| DNS | DIRECT/reject 域名使用 AliDNS DoH 经 DIRECT；PROXY/未分类域名使用 Cloudflare DoH 经 PROXY；不做 DNS 重定向 |
 | 自动构建 | 推送、手动触发及每 8 小时；Artifact 保留 30 天 |
 
 ## 文件职责

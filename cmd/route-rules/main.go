@@ -148,14 +148,38 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	proxyUpstream = withoutCovered(proxyUpstream, higherThanProxy)
 	stats.directValues = directUpstream.count()
 	stats.proxyValues = proxyUpstream.count()
+	directDomains := selectDomainMatchers(policies["direct"], directUpstream)
+	proxyDomains := selectDomainMatchers(policies["proxy"], proxyUpstream)
+	rejectDomains := selectDomainMatchers(policies["reject"], upstreamRemaining)
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "direct-upstream.json"), directUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream direct source: %w", err)
 	}
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "proxy-upstream.json"), proxyUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream proxy source: %w", err)
 	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-direct-domains.json"), directDomains); err != nil {
+		return stats, fmt.Errorf("write direct DNS domain source: %w", err)
+	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-proxy-domains.json"), proxyDomains); err != nil {
+		return stats, fmt.Errorf("write proxy DNS domain source: %w", err)
+	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-reject-domains.json"), rejectDomains); err != nil {
+		return stats, fmt.Errorf("write reject DNS domain source: %w", err)
+	}
 
 	return stats, nil
+}
+
+func selectDomainMatchers(sets ...matcherSets) matcherSets {
+	result := newMatcherSets()
+	for _, source := range sets {
+		for _, typeName := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
+			for value := range source[typeName] {
+				result.add(typeName, value)
+			}
+		}
+	}
+	return result
 }
 
 func writeSourceRuleSet(path string, sets matcherSets) error {

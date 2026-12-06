@@ -1,0 +1,617 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type matcherRule struct {
+	Domain          []string `json:"domain"`
+	DomainSuffix    []string `json:"domain_suffix"`
+	DomainKeyword   []string `json:"domain_keyword"`
+	DomainRegex     []string `json:"domain_regex"`
+	IPCIDR          []string `json:"ip_cidr"`
+	Port            []uint16 `json:"port"`
+	PortRange       []string `json:"port_range"`
+	SourcePort      []uint16 `json:"source_port"`
+	SourcePortRange []string `json:"source_port_range"`
+}
+
+type ruleSetDocument struct {
+	Version int           `json:"version"`
+	Rules   []matcherRule `json:"rules"`
+}
+
+type setReference struct {
+	Tag    string `json:"tag"`
+	Path   string `json:"path"`
+	Format string `json:"format"`
+	Type   string `json:"type"`
+}
+
+type routeRule struct {
+	IPCIDR  []string `json:"ip_cidr"`
+	RuleSet []string `json:"rule_set"`
+	Action  string   `json:"action"`
+	Outbound string  `json:"outbound"`
+}
+
+type dnsServer struct {
+	Type       string `json:"type"`
+	Tag        string `json:"tag"`
+	Server     string `json:"server"`
+	Detour     string `json:"detour"`
+	TLS        struct {
+		ServerName string `json:"server_name"`
+	} `json:"tls"`
+}
+
+type dnsRule struct {
+	RuleSet []string `json:"rule_set"`
+	Action  string   `json:"action"`
+	Server  string   `json:"server"`
+}
+
+type runtimeConfig struct {
+	Inbounds []struct {
+		Type       string `json:"type"`
+		AutoRoute  bool   `json:"auto_route"`
+		StrictRoute bool  `json:"strict_route"`
+		DNSMode    string `json:"dns_mode"`
+	} `json:"inbounds"`
+	DNS struct {
+		Servers []dnsServer `json:"servers"`
+		Rules   []dnsRule   `json:"rules"`
+		Final   string      `json:"final"`
+	} `json:"dns"`
+	Route struct {
+		RuleSet []setReference `json:"rule_set"`
+		Rules   []routeRule    `json:"rules"`
+		Final   string          `json:"final"`
+	} `json:"route"`
+}
+
+type matcherSets map[string]map[string]struct{}
+
+var matcherTypes = []string{
+	"domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr",
+	"port", "port_range", "source_port", "source_port_range",
+}
+
+func main() {
+	configPath := flag.String("config", "dist/config/sing-box.runtime.template.json", "Rendered runtime JSON")
+	rulesDir := flag.String("rules-dir", "dist/config", "Directory containing final JSON and SRS files")
+	decompiledDir := flag.String("decompiled-dir", "work/decompiled", "Directory containing decompiled final SRS JSON files")
+	flag.Parse()
+
+	if err := check(*configPath, *rulesDir, *decompiledDir); err != nil {
+		fmt.Fprintln(os.Stderr, "output-check:", err)
+		os.Exit(1)
+	}
+}
+
+func check(configPath, rulesDir, decompiledDir string) error {
+	configData, err := os.ReadFile(configPath)
+	if err != nil {
+		return fmt.Errorf("read runtime JSON: %w", err)
+	}
+	var config runtimeConfig
+	if err := json.Unmarshal(configData, &config); err != nil {
+		return fmt.Errorf("parse runtime JSON: %w", err)
+	}
+	if err := checkRuntime(config); err != nil {
+		return err
+	}
+
+	sets, err := loadFinalSets(decompiledDir)
+	if err != nil {
+		return err
+	}
+	if err := checkReferences(config, rulesDir, sets); err != nil {
+		return err
+	}
+	if err := checkPriority(sets); err != nil {
+		return err
+	}
+	if err := checkDNSDomainSets(config, sets); err != nil {
+		return err
+	}
+	if err := checkArtifactFiles(rulesDir); err != nil {
+		return err
+	}
+
+	for name, set := range sets {
+		fmt.Printf("Validated %s: %d unique matchers\n", name, set.count())
+	}
+	fmt.Println("Final runtime JSON and SRS outputs satisfy route, IPv6, DNS, priority, reference, and uniqueness checks.")
+	return nil
+}
+
+func checkRuntime(config runtimeConfig) error {
+	if config.Route.Final != "PROXY" {
+		return fmt.Errorf("route.final = %q, want PROXY", config.Route.Final)
+	}
+	if len(config.Route.Rules) == 0 {
+		return errors.New("route.rules is empty")
+	}
+	first := config.Route.Rules[0]
+	if first.Action != "reject" || len(first.IPCIDR) != 1 || first.IPCIDR[0] != "::/0" {
+		return errors.New("the first route rule must reject exactly ::/0")
+	}
+	ipv6Rules := 0
+	for ruleIndex, rule := range config.Route.Rules {
+		for _, raw := range rule.IPCIDR {
+			prefix, err := netip.ParsePrefix(raw)
+			if err != nil {
+				return fmt.Errorf("invalid runtime ip_cidr %q: %w", raw, err)
+			}
+			if prefix.Addr().Is6() {
+				ipv6Rules++
+				if raw != "::/0" || ruleIndex != 0 {
+					return fmt.Errorf("unexpected runtime IPv6 CIDR rule %q", raw)
+				}
+			}
+		}
+		if rule.Action == "hijack-dns" {
+			return errors.New("runtime config must not redirect DNS")
+		}
+	}
+	if ipv6Rules != 1 {
+		return fmt.Errorf("runtime has %d IPv6 route matchers, want exactly one", ipv6Rules)
+	}
+	tunFound := false
+	for _, inbound := range config.Inbounds {
+		if inbound.Type == "dns" {
+			return errors.New("runtime config must not add a DNS inbound or redirect")
+		}
+		if inbound.Type == "tun" {
+			tunFound = true
+			if !inbound.AutoRoute || !inbound.StrictRoute || inbound.DNSMode != "disabled" {
+				return errors.New("TUN must enable auto_route/strict_route and disable DNS interception")
+			}
+		}
+	}
+	if !tunFound {
+		return errors.New("runtime config has no TUN inbound")
+	}
+	if config.DNS.Final != "dns-cloudflare" {
+		return fmt.Errorf("dns.final = %q, want dns-cloudflare", config.DNS.Final)
+	}
+	servers := make(map[string]dnsServer)
+	for _, server := range config.DNS.Servers {
+		servers[server.Tag] = server
+	}
+	if err := requireDNSServer(servers, "dns-alidns", "223.5.5.5", "DIRECT", "dns.alidns.com"); err != nil {
+		return err
+	}
+	if err := requireDNSServer(servers, "dns-cloudflare", "1.1.1.1", "PROXY", "cloudflare-dns.com"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func requireDNSServer(servers map[string]dnsServer, tag, address, detour, serverName string) error {
+	server, ok := servers[tag]
+	if !ok {
+		return fmt.Errorf("missing DNS server %q", tag)
+	}
+	if server.Type != "https" || server.Server != address || server.Detour != detour || server.TLS.ServerName != serverName {
+		return fmt.Errorf("DNS server %q does not match required address, DoH transport, TLS name, and detour", tag)
+	}
+	return nil
+}
+
+func loadFinalSets(dir string) (map[string]matcherSets, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	sets := make(map[string]matcherSets)
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".json")
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("read decompiled %s: %w", name, err)
+		}
+		var source ruleSetDocument
+		if err := json.Unmarshal(data, &source); err != nil {
+			return nil, fmt.Errorf("parse decompiled %s: %w", name, err)
+		}
+		set := newMatcherSets()
+		for _, rule := range source.Rules {
+			fields := map[string][]string{
+				"domain": rule.Domain, "domain_suffix": rule.DomainSuffix,
+				"domain_keyword": rule.DomainKeyword, "domain_regex": rule.DomainRegex,
+				"ip_cidr": rule.IPCIDR, "port_range": rule.PortRange,
+				"source_port_range": rule.SourcePortRange,
+			}
+			for kind, values := range fields {
+				for _, value := range values {
+					if kind == "ip_cidr" {
+						prefix, err := netip.ParsePrefix(value)
+						if err != nil {
+							return nil, fmt.Errorf("%s contains invalid CIDR %q: %w", name, value, err)
+						}
+						if prefix.Addr().Is6() {
+							return nil, fmt.Errorf("%s contains IPv6 CIDR %q", name, value)
+						}
+					}
+					if err := addUnique(set, kind, value, name); err != nil {
+						return nil, err
+					}
+				}
+			}
+			for _, port := range rule.Port {
+				if err := addUnique(set, "port", strconv.Itoa(int(port)), name); err != nil {
+					return nil, err
+				}
+			}
+			for _, port := range rule.SourcePort {
+				if err := addUnique(set, "source_port", strconv.Itoa(int(port)), name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if set.count() == 0 {
+			return nil, fmt.Errorf("empty SRS output %q must not be published", name)
+		}
+		sets[name] = set
+	}
+	return sets, nil
+}
+
+func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matcherSets) error {
+	refs := make(map[string]setReference)
+	for _, ref := range config.Route.RuleSet {
+		if ref.Tag == "" || ref.Path == "" || ref.Type != "local" || ref.Format != "binary" {
+			return fmt.Errorf("invalid local binary rule-set reference: %+v", ref)
+		}
+		if _, duplicate := refs[ref.Tag]; duplicate {
+			return fmt.Errorf("duplicate rule-set tag %q", ref.Tag)
+		}
+		refs[ref.Tag] = ref
+		path := filepath.Join(filepath.Dir(rulesDir), filepath.FromSlash(ref.Path))
+		if _, err := os.Stat(path); err != nil {
+			return fmt.Errorf("rule-set %q points to missing file %s", ref.Tag, path)
+		}
+		name := strings.TrimSuffix(filepath.Base(ref.Path), ".srs")
+		if _, ok := sets[name]; !ok {
+			return fmt.Errorf("rule-set %q has no decompiled final SRS", ref.Tag)
+		}
+	}
+	for name := range sets {
+		if _, ok := refs[name]; !ok {
+			return fmt.Errorf("SRS output %q is not referenced by the runtime config", name)
+		}
+	}
+	expectedActions := map[string]struct{ action, outbound string }{
+		"custom-reject":           {"reject", ""},
+		"custom-direct":           {"route", "DIRECT"},
+		"custom-proxy":            {"route", "PROXY"},
+		"reject-upstream-residual": {"reject", ""},
+		"direct-upstream":          {"route", "DIRECT"},
+		"proxy-upstream":           {"route", "PROXY"},
+	}
+	for _, rule := range config.Route.Rules {
+		for _, tag := range rule.RuleSet {
+			if _, ok := refs[tag]; !ok {
+				return fmt.Errorf("route rule references missing set %q", tag)
+			}
+			want, ok := expectedActions[tag]
+			if !ok || rule.Action != want.action || rule.Outbound != want.outbound {
+				return fmt.Errorf("route rule for %q has unexpected action/outbound %q/%q", tag, rule.Action, rule.Outbound)
+			}
+		}
+	}
+	for _, rule := range config.DNS.Rules {
+		for _, tag := range rule.RuleSet {
+			if _, ok := refs[tag]; !ok {
+				return fmt.Errorf("DNS rule references missing set %q", tag)
+			}
+		}
+	}
+
+	var routeTags []string
+	for _, rule := range config.Route.Rules {
+		routeTags = append(routeTags, rule.RuleSet...)
+	}
+	order := []string{"custom-reject", "custom-direct", "custom-proxy", "reject-upstream-residual", "direct-upstream", "proxy-upstream"}
+	filtered := filterExpectedRouteTags(routeTags, order)
+	wantOrder := filterExpectedRouteTags(order, routeTags)
+	if strings.Join(wantOrder, ",") != strings.Join(filtered, ",") {
+		return fmt.Errorf("route action groups are out of priority order: %v", routeTags)
+	}
+	for _, name := range []string{"dns-reject-domains", "dns-direct-domains", "dns-proxy-domains"} {
+		set, ok := sets[name]
+		if ok && set.count() > 0 && !containsDNSRule(config.DNS.Rules, name) {
+			return fmt.Errorf("non-empty DNS rule set %q is not routed", name)
+		}
+	}
+	return nil
+}
+
+func filterExpectedRouteTags(got, order []string) []string {
+	var actual []string
+	for _, tag := range got {
+		if contains(order, tag) {
+			actual = append(actual, tag)
+		}
+	}
+	return actual
+}
+
+func checkPriority(sets map[string]matcherSets) error {
+	customReject := sets["custom-reject"]
+	customDirect := sets["custom-direct"]
+	customProxy := sets["custom-proxy"]
+	rejectUpstream := sets["reject-rules"]
+	directUpstream := sets["direct-upstream"]
+	proxyUpstream := sets["proxy-upstream"]
+	checks := []struct {
+		name     string
+		lower    matcherSets
+		higher   []matcherSets
+	}{
+		{"custom direct", customDirect, []matcherSets{customReject}},
+		{"custom proxy", customProxy, []matcherSets{customReject, customDirect}},
+		{"upstream reject", rejectUpstream, []matcherSets{customReject, customDirect, customProxy}},
+		{"upstream direct", directUpstream, []matcherSets{customReject, customDirect, customProxy, rejectUpstream}},
+		{"upstream proxy", proxyUpstream, []matcherSets{customReject, customDirect, customProxy, rejectUpstream, directUpstream}},
+	}
+	for _, check := range checks {
+		for _, higher := range check.higher {
+			if countCovered(check.lower, higher) > 0 {
+				return fmt.Errorf("%s output still contains matchers covered by a higher-priority action", check.name)
+			}
+		}
+	}
+	return nil
+}
+
+func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error {
+	wantReject := selectDomainMatchers(sets["custom-reject"], sets["reject-rules"])
+	wantDirect := selectDomainMatchers(sets["custom-direct"], sets["direct-upstream"])
+	wantProxy := selectDomainMatchers(sets["custom-proxy"], sets["proxy-upstream"])
+	if !sameMatchers(wantReject, sets["dns-reject-domains"]) {
+		return errors.New("dns-reject-domains does not match the final reject domain rules")
+	}
+	if !sameMatchers(wantDirect, sets["dns-direct-domains"]) {
+		return errors.New("dns-direct-domains does not match the final DIRECT domain rules")
+	}
+	if !sameMatchers(wantProxy, sets["dns-proxy-domains"]) {
+		return errors.New("dns-proxy-domains does not match the final PROXY domain rules")
+	}
+	if direct := sets["direct-upstream"]; direct != nil {
+		for raw := range direct["port"] {
+			if raw == "53" {
+				return errors.New("direct-upstream contains forbidden destination port 53")
+			}
+		}
+		for raw := range direct["port_range"] {
+			start, end, valid := parsePortRange(raw)
+			if valid && ((start <= 53 && 53 <= end) || (start <= 80 && 80 <= end) || (start <= 443 && 443 <= end)) {
+				return fmt.Errorf("direct-upstream range %q includes excluded port 53, 80, or 443", raw)
+			}
+		}
+	}
+	for _, expected := range []struct {
+		tag    string
+		set    matcherSets
+		server string
+	}{
+		{"dns-reject-domains", wantReject, "dns-alidns"},
+		{"dns-direct-domains", wantDirect, "dns-alidns"},
+		{"dns-proxy-domains", wantProxy, "dns-cloudflare"},
+	} {
+		if expected.set.count() == 0 {
+			if containsDNSRule(config.DNS.Rules, expected.tag) {
+				return fmt.Errorf("empty DNS rule set %q is still referenced", expected.tag)
+			}
+			continue
+		}
+		if !dnsRuleRoutesTo(config.DNS.Rules, expected.tag, expected.server) {
+			return fmt.Errorf("DNS rules for %s must route to %s", expected.tag, expected.server)
+		}
+	}
+	return nil
+}
+
+func checkArtifactFiles(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			return fmt.Errorf("unexpected nested output directory %q", entry.Name())
+		}
+		ext := strings.ToLower(filepath.Ext(entry.Name()))
+		if ext != ".json" && ext != ".srs" {
+			return fmt.Errorf("unexpected Artifact file %q; only JSON and SRS are allowed", entry.Name())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sing-box.runtime.template.json")); err != nil {
+		return errors.New("Artifact is missing sing-box.runtime.template.json")
+	}
+	return nil
+}
+
+func newMatcherSets() matcherSets {
+	sets := make(matcherSets, len(matcherTypes))
+	for _, kind := range matcherTypes {
+		sets[kind] = make(map[string]struct{})
+	}
+	return sets
+}
+
+func addUnique(sets matcherSets, kind, value, setName string) error {
+	switch kind {
+	case "domain", "domain_suffix", "domain_keyword":
+		value = strings.ToLower(value)
+	case "ip_cidr":
+		if prefix, err := netip.ParsePrefix(value); err == nil {
+			value = prefix.Masked().String()
+		}
+	case "port", "source_port":
+		if port, err := strconv.Atoi(value); err == nil {
+			value = strconv.Itoa(port)
+		}
+	case "port_range", "source_port_range":
+		if start, end, valid := parsePortRange(value); valid {
+			value = fmt.Sprintf("%d:%d", start, end)
+		}
+	}
+	if _, exists := sets[kind][value]; exists {
+		return fmt.Errorf("%s contains duplicate %s matcher %q", setName, kind, value)
+	}
+	sets[kind][value] = struct{}{}
+	return nil
+}
+
+func (sets matcherSets) count() int {
+	total := 0
+	for _, values := range sets {
+		total += len(values)
+	}
+	return total
+}
+
+func selectDomainMatchers(sources ...matcherSets) matcherSets {
+	result := newMatcherSets()
+	for _, source := range sources {
+		for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
+			for value := range source[kind] {
+				result[kind][value] = struct{}{}
+			}
+		}
+	}
+	return result
+}
+
+func sameMatchers(left, right matcherSets) bool {
+	for _, kind := range matcherTypes {
+		if len(left[kind]) != len(right[kind]) {
+			return false
+		}
+		for value := range left[kind] {
+			if _, ok := right[kind][value]; !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func countCovered(lower, higher matcherSets) int {
+	count := 0
+	for kind, values := range lower {
+		for value := range values {
+			if matcherCovered(kind, value, higher) {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+func matcherCovered(kind, value string, higher matcherSets) bool {
+	if _, ok := higher[kind][value]; ok {
+		return true
+	}
+	switch kind {
+	case "domain", "domain_suffix":
+		for candidate := value; candidate != ""; {
+			if _, ok := higher["domain_suffix"][candidate]; ok {
+				return true
+			}
+			dot := strings.IndexByte(candidate, '.')
+			if dot < 0 {
+				break
+			}
+			candidate = candidate[dot+1:]
+		}
+	case "ip_cidr":
+		prefix, err := netip.ParsePrefix(value)
+		if err == nil {
+			for bits := 0; bits <= prefix.Bits(); bits++ {
+				ancestor := netip.PrefixFrom(prefix.Addr(), bits).Masked().String()
+				if _, ok := higher[kind][ancestor]; ok {
+					return true
+				}
+			}
+		}
+	case "port", "source_port":
+		port, err := strconv.Atoi(value)
+		if err == nil {
+			for rangeValue := range higher[kind+"_range"] {
+				start, end, valid := parsePortRange(rangeValue)
+				if valid && start <= port && port <= end {
+					return true
+				}
+			}
+		}
+	case "port_range", "source_port_range":
+		start, end, valid := parsePortRange(value)
+		if !valid {
+			return false
+		}
+		base := strings.TrimSuffix(kind, "_range")
+		for raw := range higher[base] {
+			port, err := strconv.Atoi(raw)
+			if err == nil && start <= port && port <= end {
+				return true
+			}
+		}
+		for raw := range higher[kind] {
+			low, high, valid := parsePortRange(raw)
+			if valid && start <= high && low <= end {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func parsePortRange(value string) (int, int, bool) {
+	parts := strings.Split(value, ":")
+	if len(parts) != 2 {
+		return 0, 0, false
+	}
+	start, startErr := strconv.Atoi(parts[0])
+	end, endErr := strconv.Atoi(parts[1])
+	return start, end, startErr == nil && endErr == nil && start >= 1 && end <= 65535 && end >= start
+}
+
+func contains(values []string, wanted string) bool {
+	for _, value := range values {
+		if value == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+func containsDNSRule(rules []dnsRule, tag string) bool {
+	for _, rule := range rules {
+		if contains(rule.RuleSet, tag) {
+			return true
+		}
+	}
+	return false
+}
+
+func dnsRuleRoutesTo(rules []dnsRule, tag, server string) bool {
+	for _, rule := range rules {
+		if contains(rule.RuleSet, tag) {
+			return rule.Action == "route" && rule.Server == server
+		}
+	}
+	return false
+}

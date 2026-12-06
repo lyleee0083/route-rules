@@ -20,7 +20,7 @@
 
 ## 构建输出
 
-Actions 下载并合并上游，只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。所有空规则集都跳过；模板必须与非空规则集一一对应，规则集变动时由用户手动同步模板引用与路由。临时 JSON 源不上传。工件保留 30 天；不发布 `dist` 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
+Actions 下载并合并上游，只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。DNS 专用 SRS 从最终 reject/direct/proxy 域名匹配条件生成，用于把 reject/direct 查询送到 AliDNS、proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 `dist` 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
 
 ## 路由顺序
 
@@ -28,7 +28,7 @@ Actions 下载并合并上游，只为非空规则集生成匹配条件 SRS，�
 
 上游 GeoIP 和经典 IP 规则中的 IPv6 CIDR 不输出；模板中只保留第一条全局 `::/0` reject。非标准端口直连范围排除端口 53；80、443 也不在该规则覆盖范围内。
 
-DNS 不重定向或劫持。明确发送给 sing-box DNS 模块的直连域名查询走 AliDNS DoH/DIRECT，其余走 Cloudflare DoH/PROXY。
+DNS 不重定向或劫持。明确发送给 sing-box DNS 模块的最终 DIRECT/reject 域名查询走 AliDNS DoH/DIRECT；PROXY 和未分类域名查询走 Cloudflare DoH/PROXY。
 
 ## 本地配置
 

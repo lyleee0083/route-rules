@@ -9,6 +9,7 @@
 - 提供完整的 TUN 运行配置模板和三种脱敏出站示例。
 - 合并自定义规则、广告拦截、GeoSite/GeoIP、Aethersailor 分类规则及中国 IPv4 地址段。
 - 对规则规范化、优先级裁剪和去重；SRS 文件只包含匹配条件，路由动作由运行配置定义。
+- 在发布前检查最终运行 JSON 与 SRS：规则优先级、IPv6 唯一规则、DNS 分流、SRS 唯一性和运行配置引用。
 - 通过 GitHub Actions 定期检查上游并生成可下载的配置与规则集。
 - 不收录个人订阅、真实节点或认证凭据。
 
@@ -59,7 +60,7 @@ Aethersailor 索引的类别、来源地址或目标组发生变化时，工作�
 
 ## 配置说明
 
-运行模板使用 TUN 接管流量，并提供 AliDNS DoH/DIRECT 与 Cloudflare DoH/PROXY。配置不重定向 DNS；只有明确交给 sing-box DNS 模块的查询按模板路由。实际使用前，请在本地副本中替换脱敏出站信息，不要把订阅链接、节点凭据、证书 pin 或个人配置提交到仓库。
+运行模板使用 TUN 接管流量，并提供 AliDNS DoH/DIRECT 与 Cloudflare DoH/PROXY。最终 DIRECT/reject 域名使用 AliDNS，PROXY/未分类域名使用 Cloudflare；配置不重定向 DNS，只有明确交给 sing-box DNS 模块的查询按模板路由。实际使用前，请在本地副本中替换脱敏出站信息，不要把订阅链接、节点凭据、证书 pin 或个人配置提交到仓库。
 
 - [运行配置说明](docs/sing-box-runtime.md)
 - [自定义规则格式](docs/custom-rules.md)
