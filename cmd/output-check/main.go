@@ -13,15 +13,15 @@ import (
 )
 
 type matcherRule struct {
-	Domain          []string `json:"domain"`
-	DomainSuffix    []string `json:"domain_suffix"`
-	DomainKeyword   []string `json:"domain_keyword"`
-	DomainRegex     []string `json:"domain_regex"`
+	Domain          stringList `json:"domain"`
+	DomainSuffix    stringList `json:"domain_suffix"`
+	DomainKeyword   stringList `json:"domain_keyword"`
+	DomainRegex     stringList `json:"domain_regex"`
 	IPCIDR          stringList `json:"ip_cidr"`
 	Port            uint16List `json:"port"`
-	PortRange       []string `json:"port_range"`
+	PortRange       stringList `json:"port_range"`
 	SourcePort      uint16List `json:"source_port"`
-	SourcePortRange []string `json:"source_port_range"`
+	SourcePortRange stringList `json:"source_port_range"`
 }
 
 type stringList []string
@@ -258,14 +258,14 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 		}
 		set := newMatcherSets()
 		for _, rule := range source.Rules {
-			fields := map[string][]string{
+			fields := map[string]stringList{
 				"domain": rule.Domain, "domain_suffix": rule.DomainSuffix,
 				"domain_keyword": rule.DomainKeyword, "domain_regex": rule.DomainRegex,
-				"ip_cidr": []string(rule.IPCIDR), "port_range": rule.PortRange,
+				"ip_cidr": rule.IPCIDR, "port_range": rule.PortRange,
 				"source_port_range": rule.SourcePortRange,
 			}
 			for kind, values := range fields {
-				for _, value := range values {
+				for _, value := range []string(values) {
 					if kind == "ip_cidr" {
 						prefix, err := netip.ParsePrefix(value)
 						if err != nil {
