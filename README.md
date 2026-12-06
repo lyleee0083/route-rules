@@ -39,7 +39,7 @@ GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发
 
 ## 构建与下载
 
-工作流在推送到 `sing-box` 分支、手动触发以及每 8 小时运行。每次运行会拉取上游数据并同步当前快照至 `upstream/data/`；有变化时由 Actions 机器人提交快照更新，再使用本轮数据按规则优先级合并，并用 sing-box 最新稳定版编译 SRS。
+工作流在推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00 运行（GitHub Actions 使用 UTC 16:00）。每次运行会拉取上游数据并同步当前快照至 `upstream/data/`；有变化时由 Actions 机器人提交快照更新，再使用本轮数据按规则优先级合并，并用 sing-box 最新稳定版编译 SRS。
 
 从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 `route-rules-<commit>`。工件包含运行配置模板及所有非空 SRS 文件，保留 30 天；请保留 `config/` 目录结构。
 

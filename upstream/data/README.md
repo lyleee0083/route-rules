@@ -1,6 +1,6 @@
 # Upstream snapshots
 
-This directory stores the latest raw inputs used by the scheduled rule build. GitHub Actions checks them every eight hours and commits changed snapshots to the `sing-box` branch. The same downloaded bytes are used for that run's output, and Git history preserves previous versions.
+This directory stores the latest raw inputs used by the scheduled rule build. GitHub Actions checks them daily at 00:00 China Standard Time (16:00 UTC) and commits changed snapshots to the `sing-box` branch. The same downloaded bytes are used for that run's output, and Git history preserves previous versions.
 
 | Path | Source | Contents |
 | --- | --- | --- |

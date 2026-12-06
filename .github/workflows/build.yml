@@ -16,7 +16,7 @@ on:
       - "go.mod"
       - ".github/workflows/build.yml"
   schedule:
-    - cron: "17 */8 * * *"
+    - cron: "0 16 * * *"
   workflow_dispatch:
 
 permissions:
