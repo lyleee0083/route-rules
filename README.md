@@ -62,6 +62,10 @@ Aethersailor 索引的类别、来源地址或目标组发生变化时，工作�
 
 运行模板使用 TUN 接管流量，并以 `native` 模式把系统接口 DNS 指向 TUN DNS 地址 `172.19.0.2`；只有发往该地址的 53 端口查询交给 sing-box DNS 模块，不重定向发往其他 DNS 地址的流量。最终 DIRECT/reject 域名使用 AliDNS DoH，PROXY/未分类域名使用 Cloudflare DoH。应用自带 DoH/DoT 仍按普通连接路由。实际使用前，请在本地副本中替换脱敏出站信息，不要把订阅链接、节点凭据、证书 pin 或个人配置提交到仓库。
 
+`config/sing-box-outbound-examples.json` 中的 VLESS 示例保留了订阅里的 XHTTP 参数以供字段对照。官方 sing-box VLESS 传输列表不包含 XHTTP，因此该示例不能直接用于运行；其他出站示例也使用了脱敏凭据。
+
+AnyTLS 订阅中的 `hpkp` 是完整服务器证书 SHA-256 指纹，不是浏览器客户端指纹。仓库模板和示例不配置服务器证书指纹校验，保持常规 CA 链与 `server_name` 校验；详见[运行配置说明](docs/sing-box-runtime.md)。
+
 - [运行配置说明](docs/sing-box-runtime.md)
 - [自定义规则格式](docs/custom-rules.md)
 - [自定义设置与优先级](docs/custom-settings.md)

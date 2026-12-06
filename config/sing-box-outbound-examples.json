@@ -8,7 +8,7 @@
       "password": "REDACTED_ANYTLS_PASSWORD",
       "tls": {
         "enabled": true,
-        "server_name": "anytls.example.invalid",
+        "server_name": "REDACTED_SNI",
         "alpn": [
           "h2",
           "http/1.1"
@@ -16,32 +16,54 @@
         "utls": {
           "enabled": true,
           "fingerprint": "chrome"
-        },
-        "certificate_public_key_sha256": [
-          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-        ]
-      }
+        }
+      },
+      "idle_session_check_interval": "30s",
+      "idle_session_timeout": "30s",
+      "min_idle_session": 0
     },
     {
       "type": "shadowsocks",
       "tag": "example-shadowsocks",
       "server": "ss.example.invalid",
-      "server_port": 8388,
-      "method": "chacha20-ietf-poly1305",
+      "server_port": 43656,
+      "method": "2022-blake3-aes-256-gcm",
       "password": "REDACTED_SHADOWSOCKS_PASSWORD"
     },
     {
       "type": "vless",
-      "tag": "example-vless",
+      "tag": "example-vless-xhttp",
       "server": "vless.example.invalid",
       "server_port": 443,
       "uuid": "00000000-0000-4000-8000-000000000000",
       "tls": {
         "enabled": true,
-        "server_name": "vless.example.invalid",
+        "server_name": "REDACTED_SNI",
         "alpn": [
           "h2"
-        ]
+        ],
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      },
+      "transport": {
+        "type": "xhttp",
+        "host": "REDACTED_XHTTP_HOST",
+        "path": "REDACTED_XHTTP_PATH",
+        "mode": "packet-up",
+        "no_grpc_header": false,
+        "sc_max_each_post_bytes": "542000-921000",
+        "sc_min_posts_interval_ms": "5-24",
+        "x_padding_bytes": "71-1382",
+        "reuse_settings": {
+          "max_concurrency": "0",
+          "max_connections": "3",
+          "c_max_reuse_times": "0",
+          "h_max_request_times": "4-1016",
+          "h_max_reusable_secs": "1723-2452",
+          "h_keep_alive_period": 0
+        }
       }
     }
   ]

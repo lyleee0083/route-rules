@@ -247,7 +247,7 @@ func checkRuntime(config runtimeConfig) error {
 	for _, server := range config.DNS.Servers {
 		servers[server.Tag] = server
 	}
-	if err := requireDNSServer(servers, "dns-alidns", "223.5.5.5", "DIRECT", "dns.alidns.com"); err != nil {
+	if err := requireDNSServer(servers, "dns-alidns", "223.5.5.5", "", "dns.alidns.com"); err != nil {
 		return err
 	}
 	if err := requireDNSServer(servers, "dns-cloudflare", "1.1.1.1", "PROXY", "cloudflare-dns.com"); err != nil {

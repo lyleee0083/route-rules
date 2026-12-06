@@ -36,8 +36,7 @@
         "tls": {
           "enabled": true,
           "server_name": "dns.alidns.com"
-        },
-        "detour": "DIRECT"
+        }
       },
       {
         "type": "https",
@@ -94,10 +93,7 @@
         "utls": {
           "enabled": true,
           "fingerprint": "chrome"
-        },
-        "certificate_public_key_sha256": [
-          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-        ]
+        }
       }
     },
     {

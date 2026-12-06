@@ -49,10 +49,10 @@
 
 ## DNS 分流
 
-- AliDNS DoH 的 `223.5.5.5/32` 直连；Cloudflare DoH 的 `1.1.1.1/32` 代理。DNS server 的 `detour` 也分别固定为 `DIRECT` / `PROXY`。
+- AliDNS DoH 的 `223.5.5.5/32` 直连，HTTPS DNS 配置省略 `detour` 并使用默认直接拨号；Cloudflare DoH 的 `1.1.1.1/32` 通过 `detour: PROXY` 代理。
 - 默认 DNS 使用 Cloudflare DoH，连接固定经 `PROXY` 出站；未分类域名和 PROXY 域名使用 Cloudflare。
-- 所有最终 reject 域名的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站；DNS 解析完成后，实际连接仍由 reject 路由规则拒绝。
-- 命中最终 `DIRECT` 域名规则集的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站；包括自定义和所有上游 direct 域名。
+- 所有最终 reject 域名的 DNS 查询使用 AliDNS DoH 并默认直接拨号；DNS 解析完成后，实际连接仍由 reject 路由规则拒绝。
+- 命中最终 `DIRECT` 域名规则集的 DNS 查询使用 AliDNS DoH 并默认直接拨号；包括自定义和所有上游 direct 域名。
 - 命中最终 `PROXY` 域名规则集的 DNS 查询使用 Cloudflare DoH，经 `PROXY` 出站；未命中其它域名规则时也使用 Cloudflare DoH。
 - 端口直连规则无法单独决定 DNS 解析器，因为 DNS 查询发生时还没有目标连接端口；此类查询使用默认 Cloudflare DoH。
 - TUN 使用 `dns_mode: native` 把系统接口 DNS 指向 `172.19.0.2`；只有发往该地址的 53 端口查询交给 sing-box DNS 模块，发往其他 DNS 地址的流量不重定向到 DNS 模块。应用自带 DoH/DoT 按普通连接路由。

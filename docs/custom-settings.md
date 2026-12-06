@@ -11,7 +11,7 @@
 | 自定义规则优先级 | reject > direct > proxy；自定义整体高于上游 reject |
 | 上游规则次序 | reject > merged direct > proxy；中国 IPv4 列表并入 merged direct |
 | 未命中策略 | PROXY |
-| DNS | TUN 使用 native 系统 DNS `172.19.0.2`；只处理发往该地址的 53 端口查询。DIRECT/reject 使用 AliDNS DoH 经 DIRECT；PROXY/未分类使用 Cloudflare DoH 经 PROXY；应用自带 DoH/DoT 按普通连接路由 |
+| DNS | TUN 使用 native 系统 DNS `172.19.0.2`；只处理发往该地址的 53 端口查询。DIRECT/reject 使用 AliDNS DoH 默认直接拨号；PROXY/未分类使用 Cloudflare DoH 经 PROXY；应用自带 DoH/DoT 按普通连接路由 |
 | 自动构建 | 推送、手动触发及每天北京时间 00:00（GitHub Actions 使用 UTC 16:00）；先更新并提交上游快照，再从快照构建；Artifact 保留 30 天 |
 
 ## 文件职责
