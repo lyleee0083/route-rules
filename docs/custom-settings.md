@@ -5,7 +5,7 @@
 | sing-box 兼容目标 | GitHub Actions 每次构建解析官方 `releases/latest` 稳定版 |
 | reject 上游 | [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters)，输入为 Rule 13 sing-box SRS；用 sing-box decompile 解码后参与合并 |
 | reject SRS 地址 | <https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs> |
-| 中国 IPv4 直连上游 | [IPNetDB all_cn.txt](https://ispip.clang.cn/all_cn.txt)；[APNIC all_cn_apnic.txt](https://ispip.clang.cn/all_cn_apnic.txt) |
+| 中国 IPv4 直连上游 | [Clang IPNetDB all_cn.txt](https://ispip.clang.cn/all_cn.txt)；[Clang APNIC all_cn_apnic.txt](https://ispip.clang.cn/all_cn_apnic.txt) |
 | GeoSite/GeoIP 上游 | [Loyalsoldier geosite.dat](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat)；[geoip.dat](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat)；只导入手动映射的分类 |
 | Aethersailor 上游 | [索引](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini) 及索引中固定映射的 6 个 MRS/YAML 文件；MRS 用 Mihomo 转换，YAML 直接解析 |
 | 自定义规则优先级 | reject > direct > proxy；自定义整体高于上游 reject |

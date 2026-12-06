@@ -5,8 +5,8 @@ This directory stores the latest raw inputs used by the scheduled rule build. Gi
 | Path | Source | Contents |
 | --- | --- | --- |
 | `217heidai/adblocksingbox.srs` | [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) | sing-box Rule 13 reject rules |
-| `china-ipv4/all_cn.txt` | [IPNetDB](https://ispip.clang.cn/all_cn.txt) | China IPv4 CIDRs |
-| `china-ipv4/all_cn_apnic.txt` | [APNIC list](https://ispip.clang.cn/all_cn_apnic.txt) | China IPv4 CIDRs |
+| `clang/all_cn.txt` | [Clang IPNetDB](https://ispip.clang.cn/all_cn.txt) | China IPv4 CIDRs |
+| `clang/all_cn_apnic.txt` | [Clang APNIC](https://ispip.clang.cn/all_cn_apnic.txt) | China IPv4 CIDRs |
 | `loyalsoldier/geosite.dat` | [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | GeoSite categories |
 | `loyalsoldier/geoip.dat` | [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | GeoIP categories |
 | `aethersailor/Custom_Clash_Full.ini` | [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | Category/source index used for change review |

@@ -32,7 +32,7 @@
 | [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) | sing-box SRS reject 规则 |
 | [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | 按固定映射导入 GeoSite/GeoIP DAT 分类 |
 | [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | 固定映射的域名、IP、端口及服务分类 |
-| [IPNetDB](https://ispip.clang.cn/all_cn.txt)、[APNIC](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
+| [Clang IPNetDB](https://ispip.clang.cn/all_cn.txt)、[Clang APNIC](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
 
 GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发布方的官方源。Aethersailor 索引中的 CDN 地址只用于识别索引声明，实际规则数据从 GitHub raw 下载。完整链接、格式及许可见[上游来源说明](UPSTREAM-NOTICE.md)。
 
