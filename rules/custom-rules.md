@@ -2,7 +2,7 @@
 
 本文件记录个人自定义规则。唯一的全局 IPv6 规则必须放在最终 sing-box `route.rules` 列表第一条，优先级最高；DNS 劫持规则紧随其后，其他自定义规则再放后面。
 
-规则输出按“匹配类型 + 动作”归并，匹配值规范化后去重。自定义 reject 与上游 reject 合并进同一个 SRS；跨策略冲突按 `reject` > `direct` > `proxy` 消解，已被高优先级规则完整覆盖的低优先级值从输出中移除。不同匹配类型仍各自成规则，避免改变语义。
+规则输出按“匹配类型 + 动作”归并，匹配值规范化后去重。自定义规则整体优先于上游 reject；自定义内部冲突按 `reject` > `direct` > `proxy` 消解。完全被自定义规则覆盖的上游值从剩余 SRS 中移除。不同匹配类型仍各自成规则，避免改变语义。
 
 ## 全局 IPv6 规则
 
@@ -38,12 +38,13 @@
 
 1. 全局 IPv6 `reject`（本文件唯一的全局 IPv6 规则）。
 2. TCP/UDP 53 DNS 劫持。
-3. 合并后的自定义 + 上游 `reject` SRS。
-4. 未被 reject 覆盖的自定义 `direct` 规则。
-5. 未被 reject/direct 覆盖的自定义 `proxy` 规则。
-6. 无规则匹配时默认 `proxy`。
+3. 自定义 `reject` 规则。
+4. 未被自定义 reject 覆盖的自定义 `direct` 规则。
+5. 未被自定义 reject/direct 覆盖的自定义 `proxy` 规则。
+6. 剔除完全被自定义规则覆盖项后的上游 `reject` SRS。
+7. 无规则匹配时默认 `proxy`。
 
-对应 sing-box 片段见 [`config/custom-rules.json`](../config/custom-rules.json)。合并到完整配置时，必须把全局 IPv6 规则留在最终 `route.rules` 的第一条，DNS 劫持规则紧随其后；之后的合并 reject 规则集应早于 direct/proxy 规则。
+对应 sing-box 片段见 [`config/custom-rules.json`](../config/custom-rules.json)。合并到完整配置时，必须把全局 IPv6 规则留在最终 `route.rules` 的第一条，DNS 劫持规则紧随其后；自定义策略在上游 reject 规则集之前。
 
 ## DNS 分流
 

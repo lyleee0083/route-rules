@@ -1,5 +1,14 @@
 {
   "route": {
+    "rule_set": [
+      {
+        "type": "remote",
+        "tag": "reject-combined",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/lyleee0083/route-rules/dist/reject-rules.srs",
+        "update_interval": "8h"
+      }
+    ],
     "rules": [
       {
         "ip_cidr": [
@@ -19,6 +28,14 @@
         ],
         "action": {
           "action": "hijack-dns"
+        }
+      },
+      {
+        "rule_set": [
+          "reject-combined"
+        ],
+        "action": {
+          "action": "reject"
         }
       },
       {

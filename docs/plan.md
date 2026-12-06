@@ -2,7 +2,7 @@
 
 ## 1. Goal
 
-Build a repeatable sing-box rule generator on the `sing-box` branch. Each build merges upstream and custom rules, resolves policy conflicts, deduplicates matcher values, compiles one combined SRS, and emits a route/DNS config that references the combined output.
+Build a repeatable sing-box rule generator on the `sing-box` branch. Each build normalizes and deduplicates upstream and custom matchers, applies custom-over-upstream priority, compiles the non-shadowed upstream reject remainder to SRS, and emits a route/DNS config that uses both custom policies and that SRS.
 
 The project generates matching data and route/DNS fragments. It does not generate proxy credentials, inbound listeners, or a complete personal sing-box configuration.
 
@@ -43,7 +43,7 @@ Use the upstream's Rule 12 full sing-box JSON source as merge input:
 https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.json
 ```
 
-The upstream README identifies Rule 12 as the full sing-box JSON source and Rule 13 as the sing-box SRS output. This project consumes the JSON representation so custom values can be merged, then compiles the combined output back to SRS. The upstream updates every eight hours. Rule 12'/13' are Lite alternatives.
+The upstream README identifies Rule 12 as the full sing-box JSON source and Rule 13 as the sing-box SRS output. This project consumes the JSON representation so values can be normalized, deduplicated, and compared against custom policy. It compiles the remaining upstream reject rules to SRS. The upstream updates every eight hours. Rule 12'/13' are Lite alternatives.
 
 The upstream repository is GPL-3.0. Keep its attribution and license visible alongside generated rule data; before publishing or changing the build, review the upstream license and included-source terms. See `UPSTREAM-NOTICE.md` and `LICENSES/`.
 
@@ -59,17 +59,17 @@ Emit a route rule that references the stable rule-set tag and uses the current `
 
 ### Merge and deduplication
 
-Before output, merge all matcher values from custom and upstream sources by matcher type, normalize them, and deduplicate them. Different matcher types remain separate. Resolve conflicts as `reject` > `direct` > `proxy`; remove lower-priority matcher values fully shadowed by higher-priority entries. Custom and upstream reject values compile into the same SRS.
+Before output, normalize and deduplicate values by matcher type and action. Custom rules outrank the upstream reject source; within custom rules resolve conflicts as `reject` > `direct` > `proxy`. Remove matcher values fully shadowed by a higher-priority custom rule from the lower-priority output. Different matcher types remain separate so their behavior is preserved.
 
 ### Rule ordering
 
-The single global IPv6 reject rule in `config/custom-rules.json` must be the first entry in the final `route.rules` list. DNS interception for TCP/UDP port 53 follows it, then the combined custom+upstream reject rule-set, custom direct/proxy rules, and other route rules. It rejects connections whose destination is IPv6 when the route matcher can see the IPv6 destination, regardless of later domain or port rules. Domain requests that have not resolved to an IP at matching time require compatible DNS/routing behavior for the same guarantee. Unmatched traffic uses the user's final proxy policy.
+The single global IPv6 reject rule in `config/custom-rules.json` must be the first entry in the final `route.rules` list. DNS interception for TCP/UDP port 53 follows it, then custom reject, direct, and proxy rules, and finally the residual upstream reject rule-set. This keeps all custom policies ahead of the upstream list. The IPv6 rule rejects connections whose destination is IPv6 when the route matcher can see the IPv6 destination. Domain requests that have not resolved to an IP at matching time require compatible DNS/routing behavior for the same guarantee. Unmatched traffic uses the user's final proxy policy.
 
 ## 6. Go generator and GitHub builds
 
 Use Go 1.23+ for a standard-library-only command line generator. The canonical custom-rule input is `rules/custom-rules.json`; the generated sing-box fragment is `config/custom-rules.json`.
 
-The generator always emits one global `::/0` IPv6 reject rule first and rejects additional custom IPv6 CIDRs. It then emits DNS hijacking for TCP/UDP port 53, one combined reject-rule-set rule, and the surviving custom direct/proxy rules. Upstream and custom reject matchers are merged into one source JSON and compiled as one SRS.
+The generator always emits one global `::/0` IPv6 reject rule first and rejects additional custom IPv6 CIDRs. It then emits DNS hijacking, custom reject/direct/proxy rules in priority order, and one residual upstream reject-rule-set rule. It removes upstream values fully covered by custom rules, writes the deduplicated remainder as source JSON, and compiles that source to SRS.
 
 The generated DNS section routes explicitly direct custom domains through AliDNS DoH over `DIRECT`. The default resolver is Cloudflare DoH over `PROXY`, using an IP literal with the matching TLS server name. `route.default_domain_resolver` uses AliDNS to bootstrap proxy endpoint hostnames and avoid a DNS/proxy loop. DNS requests must be intercepted by the relevant inbound for this policy to prevent system DNS bypass.
 
@@ -85,8 +85,8 @@ GitHub Actions downloads upstream JSON, merges and deduplicates it with custom r
 ## 8. Development stages
 
 1. Download the upstream JSON source.
-2. Merge and deduplicate custom and upstream reject data.
-3. Compile and publish the combined SRS and generated config.
+2. Normalize/deduplicate it and remove values fully covered by custom policy.
+3. Compile and publish the residual upstream SRS and generated config.
 4. Keep upstream licensing and attribution alongside published data.
 
 ## 9. Decisions still needed

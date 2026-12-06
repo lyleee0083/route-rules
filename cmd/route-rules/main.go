@@ -127,14 +127,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("Generated %s and %s; merged %d upstream reject entries with %d custom reject entries (%d unique reject values).\n",
-		*outputPath, *rejectOutputPath, stats.upstreamValues, stats.customRejectValues, stats.rejectValues)
+	fmt.Printf("Generated %s and %s; upstream reject values %d -> %d after custom precedence/dedup; custom values %d.\n",
+		*outputPath, *rejectOutputPath, stats.upstreamInputValues, stats.upstreamRemaining, stats.customValues)
 }
 
 type generationStats struct {
-	upstreamValues     int
-	customRejectValues int
-	rejectValues       int
+	upstreamInputValues int
+	upstreamRemaining  int
+	customValues       int
 }
 
 func generate(inputPath, upstreamPath, outputPath, rejectOutputPath string) (generationStats, error) {
@@ -160,11 +160,11 @@ func generate(inputPath, upstreamPath, outputPath, rejectOutputPath string) (gen
 		return stats, fmt.Errorf("unsupported upstream source version %d", upstream.Version)
 	}
 
-	rejects, policies, stats, err := mergeRules(input.Rules, upstream.Rules)
+	upstreamRemaining, policies, stats, err := mergeRules(input.Rules, upstream.Rules)
 	if err != nil {
 		return stats, err
 	}
-	rejectSource := sourceFile{Version: 2, Rules: toHeadlessRules(rejects)}
+	rejectSource := sourceFile{Version: 2, Rules: toHeadlessRules(upstreamRemaining)}
 	encodedReject, err := json.MarshalIndent(rejectSource, "", "  ")
 	if err != nil {
 		return stats, fmt.Errorf("encode merged reject source: %w", err)
@@ -177,14 +177,15 @@ func generate(inputPath, upstreamPath, outputPath, rejectOutputPath string) (gen
 	routeRules := []routeRule{
 		{IPCIDR: []string{"::/0"}, Action: routeAction{Action: "reject"}},
 		{Network: []string{"tcp", "udp"}, Port: []uint16{53}, Action: routeAction{Action: "hijack-dns"}},
-		{RuleSet: []string{"reject-combined"}, Action: routeAction{Action: "reject"}},
 	}
+	routeRules = append(routeRules, policyRouteRules(policies, "reject")...)
 	routeRules = append(routeRules, policyRouteRules(policies, "direct")...)
 	routeRules = append(routeRules, policyRouteRules(policies, "proxy")...)
+	routeRules = append(routeRules, routeRule{RuleSet: []string{"reject-upstream-residual"}, Action: routeAction{Action: "reject"}})
 	output := outputFile{
 		Route: route{
 			RuleSet: []routeSet{{
-				Type: "remote", Tag: "reject-combined", Format: "binary",
+				Type: "remote", Tag: "reject-upstream-residual", Format: "binary",
 				URL: mergedRuleSetURL, UpdateInterval: "8h",
 			}},
 			Rules: routeRules, DefaultDomainResolver: "dns-alidns",
@@ -220,9 +221,12 @@ func decodeStrict(data []byte, destination any) error {
 
 func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[string]matcherSets, generationStats, error) {
 	stats := generationStats{}
-	rejects := newMatcherSets()
-	policies := map[string]matcherSets{"direct": newMatcherSets(), "proxy": newMatcherSets()}
-	customRejects := newMatcherSets()
+	upstreamRejects := newMatcherSets()
+	policies := map[string]matcherSets{
+		"reject": newMatcherSets(),
+		"direct": newMatcherSets(),
+		"proxy":  newMatcherSets(),
+	}
 
 	for ruleIndex, rule := range upstream {
 		for _, field := range []struct {
@@ -234,16 +238,14 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 				if err != nil {
 					return nil, nil, stats, fmt.Errorf("upstream rule %d: %w", ruleIndex+1, err)
 				}
-				rejects.add(field.name, value)
-				stats.upstreamValues++
+				upstreamRejects.add(field.name, value)
 			}
 		}
 		for _, port := range rule.Port {
 			if port == 0 {
 				return nil, nil, stats, fmt.Errorf("upstream rule %d: invalid port 0", ruleIndex+1)
 			}
-			rejects.add("port", strconv.Itoa(int(port)))
-			stats.upstreamValues++
+			upstreamRejects.add("port", strconv.Itoa(int(port)))
 		}
 	}
 
@@ -264,26 +266,33 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 			if err != nil {
 				return nil, nil, stats, fmt.Errorf("custom rule %d: %w", ruleIndex+1, err)
 			}
-			if action == "reject" {
-				customRejects.add(typeName, value)
-				stats.customRejectValues++
-			} else {
-				policies[action].add(typeName, value)
-			}
+			policies[action].add(typeName, value)
 		}
 	}
-	for typeName, values := range customRejects {
-		for value := range values {
-			rejects.add(typeName, value)
-		}
-	}
-	stats.rejectValues = rejects.count()
+	stats.upstreamInputValues = upstreamRejects.count()
+	stats.customValues = policies["reject"].count() + policies["direct"].count() + policies["proxy"].count()
 
-	// Resolve policy conflicts in the documented order: reject > direct > proxy.
-	policies["direct"] = withoutCovered(policies["direct"], rejects)
-	policies["proxy"] = withoutCovered(policies["proxy"], rejects)
+	// User custom policy outranks the upstream reject list. Within custom policy,
+	// resolve conflicts as reject > direct > proxy.
+	policies["direct"] = withoutCovered(policies["direct"], policies["reject"])
+	policies["proxy"] = withoutCovered(policies["proxy"], policies["reject"])
 	policies["proxy"] = withoutCovered(policies["proxy"], policies["direct"])
-	return rejects, policies, stats, nil
+
+	customCoverage := newMatcherSets()
+	for _, action := range []string{"reject", "direct", "proxy"} {
+		mergeMatcherSets(customCoverage, policies[action])
+	}
+	upstreamRemaining := withoutCovered(upstreamRejects, customCoverage)
+	stats.upstreamRemaining = upstreamRemaining.count()
+	return upstreamRemaining, policies, stats, nil
+}
+
+func mergeMatcherSets(destination, source matcherSets) {
+	for typeName, values := range source {
+		for value := range values {
+			destination.add(typeName, value)
+		}
+	}
 }
 
 func newMatcherSets() matcherSets {
@@ -387,10 +396,16 @@ func policyRouteRules(policies map[string]matcherSets, policy string) []routeRul
 			continue
 		}
 		rule := routeRule{Action: routeAction{Action: "route"}}
-		if policy == "direct" {
+		switch policy {
+		case "reject":
+			rule.Action.Action = "reject"
+		case "direct":
 			rule.Action.Outbound = "DIRECT"
-		} else {
+		case "proxy":
 			rule.Action.Outbound = "PROXY"
+		}
+		if policy != "reject" {
+			rule.Action.Action = "route"
 		}
 		switch typeName {
 		case "ip_cidr":

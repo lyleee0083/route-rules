@@ -2,13 +2,13 @@
 
 Generate proxy routing rules for the sing-box core with a Go command line tool. The source of truth for personal rules is `rules/custom-rules.json`; generated output is `config/custom-rules.json`.
 
-This branch merges custom rules with the full `217heidai/adblockfilters` upstream into one deduplicated reject SRS, then publishes it for use by sing-box. It keeps rule data separate from a user's sing-box outbounds and other private configuration.
+This branch merges and deduplicates custom policy with the full `217heidai/adblockfilters` upstream, then publishes a sing-box config and the upstream reject remainder for use. Custom rules take precedence over upstream reject; within custom rules, reject > direct > proxy.
 
 See the [implementation plan](docs/plan.md), [custom settings](docs/custom-settings.md), and [custom rules](rules/custom-rules.md).
 
 ## Status
 
-`config/custom-rules.json` puts the single global IPv6 reject rule first, then DNS interception, one combined custom+upstream reject rule-set, and custom direct/proxy rules. Direct-domain DNS uses AliDNS DoH; other DNS defaults to Cloudflare DoH through `PROXY`. The merged SRS is published to the `dist` branch every eight hours. See [upstream notices and output URL](UPSTREAM-NOTICE.md).
+`config/custom-rules.json` puts the single global IPv6 reject rule first, then DNS interception, custom reject/direct/proxy rules, and the deduplicated upstream reject remainder. Direct-domain DNS uses AliDNS DoH; other DNS defaults to Cloudflare DoH through `PROXY`. The generated config and upstream remainder SRS are published to the `dist` branch every eight hours. See [upstream notices and output URL](UPSTREAM-NOTICE.md).
 
 ## Generate locally
 
@@ -21,7 +21,7 @@ go run ./cmd/route-rules -upstream work/adblocksingbox.json -output config/custo
 sing-box rule-set compile --output dist/reject-rules.srs dist/reject-rules.json
 ```
 
-The generator merges custom reject entries with the upstream matchers, deduplicates normalized values across both sources, and emits one `::/0` reject rule first. Reject wins over direct, and direct wins over proxy; lower-priority entries fully covered by higher-priority rules are omitted. Additional IPv6 CIDRs are rejected. Use the sing-box 1.12.0 compiler to keep the SRS compatible with the documented minimum.
+The generator normalizes and deduplicates values across both sources, emits one `::/0` reject rule first, and removes upstream entries fully covered by custom rules. Custom rules win over upstream; within custom rules, reject wins over direct, and direct wins over proxy. Additional IPv6 CIDRs are rejected. Use the sing-box 1.12.0 compiler to keep the upstream remainder SRS compatible with the documented minimum.
 
 ## GitHub build artifacts
 
