@@ -12,7 +12,7 @@ See the [implementation plan](docs/plan.md), [custom settings](docs/custom-setti
 
 ## Local sing-box runtime config
 
-The complete TUN runtime config is generated locally from a private subscription file and is Git-ignored. The public repository contains only three sanitized outbound examples. See [sing-box runtime config](docs/sing-box-runtime.md).
+The complete TUN runtime config is generated locally from a private subscription document and is Git-ignored. A local exact-name allowlist can select nodes independently of subscription order. The public repository contains only three sanitized outbound examples. See [sing-box runtime config](docs/sing-box-runtime.md).
 
 ## Generate locally
 
