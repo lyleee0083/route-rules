@@ -301,6 +301,7 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 
 func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matcherSets) error {
 	refs := make(map[string]setReference)
+	referencedFiles := make(map[string]struct{})
 	for _, ref := range config.Route.RuleSet {
 		if ref.Tag == "" || ref.Path == "" || ref.Type != "local" || ref.Format != "binary" {
 			return fmt.Errorf("invalid local binary rule-set reference: %+v", ref)
@@ -317,9 +318,10 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 		if _, ok := sets[name]; !ok {
 			return fmt.Errorf("rule-set %q has no decompiled final SRS", ref.Tag)
 		}
+		referencedFiles[name] = struct{}{}
 	}
 	for name := range sets {
-		if _, ok := refs[name]; !ok {
+		if _, ok := referencedFiles[name]; !ok {
 			return fmt.Errorf("SRS output %q is not referenced by the runtime config", name)
 		}
 	}
