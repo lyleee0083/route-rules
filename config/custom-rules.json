@@ -1,0 +1,58 @@
+{
+  "route": {
+    "rules": [
+      {
+        "ip_cidr": [
+          "::/0"
+        ],
+        "action": {
+          "action": "reject"
+        }
+      },
+      {
+        "domain": [
+          "xiawenyun.com",
+          "k-channel.yucomic.com",
+          "hjqapi.aimeizhi.net"
+        ],
+        "action": {
+          "action": "route",
+          "outbound": "DIRECT"
+        }
+      },
+      {
+        "port": [123],
+        "action": {
+          "action": "route",
+          "outbound": "DIRECT"
+        }
+      },
+      {
+        "domain": [
+          "guzzoni.apple.com",
+          "gspe1-ssl.ls.apple.com",
+          "apple-relay.mask.apple-dns.net",
+          "apple-relay.fastly-edge.com",
+          "apple-relay.apple.com",
+          "apple-relay.cloudflare.com",
+          "apple-relay.akamaized.net",
+          "cp4.cloudflare.com",
+          "24bit.net"
+        ],
+        "action": {
+          "action": "route",
+          "outbound": "PROXY"
+        }
+      },
+      {
+        "domain_suffix": [
+          "smoot.apple.com"
+        ],
+        "action": {
+          "action": "route",
+          "outbound": "PROXY"
+        }
+      }
+    ]
+  }
+}

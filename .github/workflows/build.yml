@@ -1,0 +1,56 @@
+name: Build route-rules
+
+on:
+  push:
+    branches: [sing-box]
+    paths:
+      - "cmd/**"
+      - "config/**"
+      - "rules/**"
+      - "docs/**"
+      - "README.md"
+      - "go.mod"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Generate route rules
+        run: go run ./cmd/route-rules -input rules/custom-rules.json -output dist/custom-rules.json
+
+      - name: Build command line binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
+            IFS=/ read -r goos goarch <<< "$target"
+            extension=""
+            if [[ "$goos" == "windows" ]]; then extension=".exe"; fi
+            GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 \
+              go build -trimpath -ldflags="-s -w" \
+              -o "dist/route-rules-${goos}-${goarch}${extension}" ./cmd/route-rules
+          done
+          cp config/reject-rules.json dist/reject-rules.json
+
+      - name: Upload generated rules and binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: route-rules-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30

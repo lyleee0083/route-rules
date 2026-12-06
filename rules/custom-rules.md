@@ -1,0 +1,46 @@
+# 自定义分流规则
+
+本文件记录个人自定义规则。唯一的全局 IPv6 规则必须放在最终 sing-box `route.rules` 列表第一条，优先级最高；域名和端口规则仍保留在其后。
+
+规则输出按“匹配类型 + 匹配值 + 动作”归并：匹配类型和动作相同的规则合并为一条，匹配值去重；不同匹配类型或不同动作不能合并，以免改变规则语义。例如，多个 `domain` 直连项放在同一个规则中，`port` 规则单独保留。上游规则集保持为独立的 rule-set 引用。
+
+## 全局 IPv6 规则
+
+| 匹配条件 | 动作 | 说明 |
+| --- | --- | --- |
+| 目的 IPv6 `::/0` | `reject` | 单条最高优先级规则；当路由匹配时目标地址已是 IPv6，拒绝该连接，不受域名或端口规则影响。域名尚未解析为目标 IP 时是否命中，取决于完整配置的 DNS/路由流程 |
+
+## Direct
+
+| 类型 | 值 | 用途/备注 |
+| --- | --- | --- |
+| `domain` | `xiawenyun.com` | 自定义直连域名 |
+| `domain` | `k-channel.yucomic.com` | 自定义直连域名 |
+| `domain` | `hjqapi.aimeizhi.net` | 自定义直连域名 |
+| `port` | `123` | 对应 `DST-PORT,123,DIRECT`；未额外限制 TCP/UDP |
+
+## Proxy
+
+| 类型 | 值 | 用途/备注 |
+| --- | --- | --- |
+| `domain` | `guzzoni.apple.com` | Apple 服务 |
+| `domain` | `gspe1-ssl.ls.apple.com` | Apple 服务 |
+| `domain` | `apple-relay.mask.apple-dns.net` | Apple Private Relay |
+| `domain` | `apple-relay.fastly-edge.com` | Apple Private Relay |
+| `domain` | `apple-relay.apple.com` | Apple Private Relay |
+| `domain` | `apple-relay.cloudflare.com` | Apple Private Relay |
+| `domain` | `apple-relay.akamaized.net` | Apple Private Relay |
+| `domain` | `cp4.cloudflare.com` | Cloudflare |
+| `domain` | `24bit.net` | 自定义代理域名 |
+| `domain_suffix` | `smoot.apple.com` | Apple 服务；匹配主域及其子域 |
+
+## 优先级与合并顺序
+
+1. 全局 IPv6 `reject`（本文件唯一的全局 IPv6 规则）。
+2. 其他自定义规则；同策略内按具体到宽泛排序，动作冲突时 `reject` > `direct` > `proxy`。
+3. 上游 `217heidai/adblockfilters` `reject` 规则。
+4. 其他 `direct` 规则。
+5. 其他 `proxy` 规则。
+6. 无规则匹配时默认 `proxy`。
+
+对应 sing-box 片段见 [`config/custom-rules.json`](../config/custom-rules.json)。合并到完整配置时，必须把全局 IPv6 规则留在最终 `route.rules` 的第一条，再放其他自定义规则和上游规则。
