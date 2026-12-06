@@ -6,9 +6,17 @@
 
 ## 构建输入
 
-- `rules/custom-rules.json`：项目维护的自定义策略源文件，仅供 Actions 构建时分组匹配条件。
-- `217heidai/adblockfilters` Rule 12 JSON：<https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.json>
+- `custom/rules.json`：项目维护的自定义策略源文件，仅供 Actions 构建时分组匹配条件。
+- `217heidai/adblockfilters` Rule 13 sing-box SRS：<https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs>；Actions 用 sing-box decompile 转为临时 JSON 后合并。
 - 中国 IPv4 direct：<https://ispip.clang.cn/all_cn.txt> 与 <https://ispip.clang.cn/all_cn_apnic.txt>
+- Aethersailor 规则索引：<https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini>，用于检查类别、来源 URL 和原始目标组变化；六个已映射 MRS/YAML payload 下载后参与合并，MRS 由 Mihomo 转成文本。
+- Loyalsoldier GeoSite/GeoIP DAT：<https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat> 与 <https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat>，只解码手动映射的类别。
+
+## 固定手动映射与索引审查
+
+`upstream/aethersailor-policy-map.json` 是维护者的固定 DIRECT/PROXY 映射，不从索引的策略组推导或覆盖。当前索引语义基线保存在 `upstream/aethersailor-index-manifest.json`。每次工作流比较规则类别、来源和目标组；注释、顺序、格式与拉取间隔不触发审查。语义变化或出现未映射来源时，生成变更报告并暂停构建，直至人工审阅并更新基线或手动映射。
+
+规则数据内容的变化不改变固定动作映射；在索引映射保持稳定且来源已映射时，规则内容按优先级合并、去重并重建输出。
 
 ## 构建输出
 
@@ -16,7 +24,9 @@ Actions 下载并合并上游，只为非空规则集生成匹配条件 SRS，�
 
 ## 路由顺序
 
-全局 IPv6 `::/0` reject 第一条；接着当前配置中的 custom direct、custom proxy、上游 reject、中国 IPv4 direct。未命中时由运行模板的 PROXY final 接管。自定义策略整体高于上游 reject；自定义 reject 当前为空；自定义冲突按 reject > direct > proxy。
+全局 IPv6 `::/0` reject 第一条；接着 custom reject、custom direct、custom proxy、上游 reject、合并后的上游 direct、上游 proxy。未命中时由运行模板的 PROXY final 接管。中国 IPv4 列表合并进上游 direct。所有来源规则先规范化、去重，并裁剪被高优先级匹配条件覆盖的规则；空规则集不会输出。
+
+上游 GeoIP 和经典 IP 规则中的 IPv6 CIDR 不输出；模板中只保留第一条全局 `::/0` reject。非标准端口直连范围排除端口 53；80、443 也不在该规则覆盖范围内。
 
 DNS 不重定向或劫持。明确发送给 sing-box DNS 模块的直连域名查询走 AliDNS DoH/DIRECT，其余走 Cloudflare DoH/PROXY。
 

@@ -123,6 +123,12 @@
     "rule_set": [
       {
         "type": "local",
+        "tag": "custom-reject",
+        "format": "binary",
+        "path": "config/custom-reject.srs"
+      },
+      {
+        "type": "local",
         "tag": "custom-direct",
         "format": "binary",
         "path": "config/custom-direct.srs"
@@ -141,9 +147,15 @@
       },
       {
         "type": "local",
-        "tag": "direct-cn",
+        "tag": "direct-upstream",
         "format": "binary",
-        "path": "config/direct-cn.srs"
+        "path": "config/direct-upstream.srs"
+      },
+      {
+        "type": "local",
+        "tag": "proxy-upstream",
+        "format": "binary",
+        "path": "config/proxy-upstream.srs"
       }
     ],
     "rules": [
@@ -155,6 +167,12 @@
       },
       {
         "action": "sniff"
+      },
+      {
+        "rule_set": [
+          "custom-reject"
+        ],
+        "action": "reject"
       },
       {
         "rule_set": [
@@ -178,10 +196,17 @@
       },
       {
         "rule_set": [
-          "direct-cn"
+          "direct-upstream"
         ],
         "action": "route",
         "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "proxy-upstream"
+        ],
+        "action": "route",
+        "outbound": "PROXY"
       }
     ],
     "final": "PROXY",

@@ -5,7 +5,9 @@ on:
     branches: [sing-box]
     paths:
       - "cmd/**"
-      - "rules/**"
+      - "tools/**"
+      - "custom/**"
+      - "upstream/**"
       - "config/sing-box.runtime.template.json"
       - "docs/**"
       - "README.md"
@@ -43,26 +45,64 @@ jobs:
       - name: Download rule sources
         run: |
           set -euo pipefail
-          mkdir -p work/rulesets dist
+          mkdir -p work/rulesets work/upstream dist
           curl --fail --location --silent --show-error \
-            https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.json \
-            --output work/adblocksingbox.json
+            https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini \
+            --output work/aethersailor-index.ini
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs \
+            --output work/adblocksingbox.srs
           curl --fail --location --silent --show-error \
             https://ispip.clang.cn/all_cn.txt \
             --output work/all_cn.txt
           curl --fail --location --silent --show-error \
             https://ispip.clang.cn/all_cn_apnic.txt \
             --output work/all_cn_apnic.txt
+          curl --fail --location --silent --show-error \
+            https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat \
+            --output work/geosite.dat
+          curl --fail --location --silent --show-error \
+            https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat \
+            --output work/geoip.dat
+          while IFS='|' read -r name url; do
+            curl --fail --location --silent --show-error "$url" --output "work/upstream/$name"
+          done <<'EOF'
+          Custom_Direct_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Domain.mrs
+          Custom_Direct_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Classical_IP.yaml
+          Custom_Proxy_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Domain.mrs
+          Custom_Proxy_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Classical_IP.yaml
+          Steam_CDN_Classical.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Steam_CDN_Classical.yaml
+          Custom_Port_Direct.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Port_Direct.yaml
+          EOF
 
-      - name: Merge rule sources
+      - name: Compare upstream index with fixed manual mapping
+        id: index-check
+        continue-on-error: true
         run: |
-          go run ./cmd/route-rules \
-            -input rules/custom-rules.json \
-            -upstream work/adblocksingbox.json \
-            -reject-output work/rulesets/reject-upstream-residual.json \
-            -rules-output-dir work/rulesets \
-            -cn-ipnetdb work/all_cn.txt \
-            -cn-apnic work/all_cn_apnic.txt
+          set +e
+          go run ./tools/index-check \
+            -current work/aethersailor-index.ini \
+            -baseline upstream/aethersailor-index-manifest.json \
+            -policy upstream/aethersailor-policy-map.json \
+            -report work/index-change-report.md
+          status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Upload upstream index change report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-index-review-${{ github.sha }}
+          path: work/index-change-report.md
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Hold build for upstream index review
+        if: steps.index-check.outputs.status != '0'
+        run: |
+          echo "The upstream index changed or introduced an unmapped source. Review the upstream-index-review Artifact before publishing affected rules."
+          exit 1
 
       - name: Download latest stable sing-box compiler
         run: |
@@ -76,24 +116,68 @@ jobs:
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
 
+      - name: Decompile adblock SRS upstream
+        run: |
+          work/sing-box/sing-box rule-set decompile work/adblocksingbox.srs -o work/adblocksingbox.json
+
+      - name: Download Mihomo MRS converter
+        run: |
+          set -euo pipefail
+          version="$(curl --fail --location --silent --show-error https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.tag_name')"
+          test -n "$version"
+          curl --fail --location --silent --show-error \
+            "https://github.com/MetaCubeX/mihomo/releases/download/${version}/mihomo-linux-amd64-compatible-${version}.gz" \
+            --output work/mihomo.gz
+          gzip -dc work/mihomo.gz > work/mihomo
+          chmod +x work/mihomo
+          work/mihomo -v
+
+      - name: Convert Aethersailor MRS sources
+        run: |
+          set -euo pipefail
+          for name in Custom_Direct_Domain Custom_Proxy_Domain; do
+            work/mihomo convert-ruleset domain mrs \
+              "work/upstream/${name}.mrs" "work/upstream/${name}.mrs.txt"
+          done
+
+      - name: Import mapped upstream matchers
+        run: |
+          go run ./cmd/upstream-import \
+            -data-dir work/upstream \
+            -policy upstream/aethersailor-policy-map.json \
+            -geosite work/geosite.dat \
+            -geoip work/geoip.dat \
+            -output-dir work/rulesets
+
+      - name: Merge rule sources
+        run: |
+          go run ./cmd/route-rules \
+            -input custom/rules.json \
+            -upstream work/adblocksingbox.json \
+            -reject-output work/rulesets/reject-upstream-residual.json \
+            -rules-output-dir work/rulesets \
+            -cn-ipnetdb work/all_cn.txt \
+            -cn-apnic work/all_cn_apnic.txt \
+            -direct-upstream work/rulesets/direct-upstream.json \
+            -proxy-upstream work/rulesets/proxy-upstream.json
+
       - name: Compile matcher-only SRS files
         run: |
           set -euo pipefail
           compiler=work/sing-box/sing-box
           mkdir -p dist/config
+          cp config/sing-box.runtime.template.json work/sing-box.runtime.json
           while IFS='|' read -r tag output source; do
             source="work/rulesets/$source"
             count="$(jq '.rules | length' "$source")"
             if [ "$count" -eq 0 ]; then
-              if jq -e --arg tag "$tag" '(.route.rule_set | any(.tag == $tag)) or (.route.rules | any((.rule_set // []) | index($tag)))' config/sing-box.runtime.template.json >/dev/null; then
-                echo "Empty ruleset '$tag' is referenced by the runtime template. Remove the reference and route before publishing."
-                exit 1
-              fi
+              jq --arg tag "$tag" '(.route.rule_set) |= map(select(.tag != $tag)) | (.route.rules) |= map(select(((.rule_set // []) | index($tag)) == null))' work/sing-box.runtime.json > work/sing-box.runtime.json.tmp
+              mv work/sing-box.runtime.json.tmp work/sing-box.runtime.json
               echo "Skipping empty ruleset: $tag"
               continue
             fi
-            if ! jq -e --arg tag "$tag" '.route.rule_set | any(.tag == $tag)' config/sing-box.runtime.template.json >/dev/null || \
-               ! jq -e --arg tag "$tag" '.route.rules | any((.rule_set // []) | index($tag))' config/sing-box.runtime.template.json >/dev/null; then
+            if ! jq -e --arg tag "$tag" '.route.rule_set | any(.tag == $tag)' work/sing-box.runtime.json >/dev/null || \
+               ! jq -e --arg tag "$tag" '.route.rules | any((.rule_set // []) | index($tag))' work/sing-box.runtime.json >/dev/null; then
               echo "Warning: non-empty ruleset '$tag' is being published but is not fully routed by the runtime template. Add its rule-set reference and action before using it."
             fi
             "$compiler" rule-set compile --output "dist/config/$output.srs" "$source"
@@ -102,15 +186,16 @@ jobs:
           custom-direct|custom-direct|custom-direct.json
           custom-proxy|custom-proxy|custom-proxy.json
           reject-upstream-residual|reject-rules|reject-upstream-residual.json
-          direct-cn|direct-cn|direct-cn.json
+          direct-upstream|direct-upstream|direct-upstream.json
+          proxy-upstream|proxy-upstream|proxy-upstream.json
           EOF
           shopt -s nullglob
           compiled_srs=(dist/config/*.srs)
           if (( ${#compiled_srs[@]} > 0 )); then
             cp "${compiled_srs[@]}" config/
           fi
-          "$compiler" check -c config/sing-box.runtime.template.json
-          cp config/sing-box.runtime.template.json dist/config/sing-box.runtime.template.json
+          "$compiler" check -c work/sing-box.runtime.json
+          cp work/sing-box.runtime.json dist/config/sing-box.runtime.template.json
 
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@v7

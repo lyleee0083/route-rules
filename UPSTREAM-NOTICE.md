@@ -1,21 +1,48 @@
 # Upstream rule data notice
 
+GitHub-hosted projects are fetched from GitHub's official raw or release URLs. Non-GitHub publishers are fetched from their own official source domains. The Aethersailor index retains its declared CDN URL for change monitoring, while its six payload downloads use the mapped GitHub raw URLs below.
+
 ## Reject source
 
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
-- Build input (full sing-box JSON source / Rule 12): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.json`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.json)
-- Use: download during GitHub Actions, normalize and deduplicate matchers, remove entries fully shadowed by higher-priority custom policy, then compile the remaining reject matcher set to `config/reject-rules.srs`.
+- Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
+- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries covered by higher-priority custom rules, then compile the residual reject matchers to `reject-rules.srs`.
 - License: upstream identifies GPL-3.0; a copy is retained at [`LICENSES/217heidai-adblockfilters-LICENSE.txt`](LICENSES/217heidai-adblockfilters-LICENSE.txt).
 
 ## China IPv4 direct sources
 
 - IPNetDB list: [`https://ispip.clang.cn/all_cn.txt`](https://ispip.clang.cn/all_cn.txt)
 - APNIC list: [`https://ispip.clang.cn/all_cn_apnic.txt`](https://ispip.clang.cn/all_cn_apnic.txt)
-- Use: merge and deduplicate the IPv4 CIDR matchers, omit ranges covered by higher-priority reject/custom rules, then compile to `config/direct-cn.srs`.
+- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by higher-priority reject/custom rules, then compile to `direct-upstream.srs`.
 - Accuracy note: the publisher warns that the data may contain errors and is not suitable for use requiring absolute accuracy; see the [source homepage](https://ispip.clang.cn/).
+
+## Aethersailor sources and index monitoring
+
+- Index: [`Custom_Clash_Full.ini`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini)
+- Purpose: identify upstream rule categories, source references, and original target groups for change review. The index does not determine this repository's actions.
+- Fixed action map: [`upstream/aethersailor-policy-map.json`](upstream/aethersailor-policy-map.json). It preserves the maintainer's explicit DIRECT/PROXY choices and the repository precedence.
+- The index declares jsDelivr mirrors for Aethersailor payloads. `downloads` in the fixed map points those declarations to the same files on GitHub's `raw.githubusercontent.com` origin; the monitor still compares the index's original declarations.
+- Accepted semantic baseline: [`upstream/aethersailor-index-manifest.json`](upstream/aethersailor-index-manifest.json). Formatting, comments, ordering, and polling intervals are ignored. Changes to categories, URLs, or target groups produce a report and hold the build for review.
+- Imported payloads:
+  - DIRECT domain: [`Custom_Direct_Domain.mrs`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Domain.mrs)
+  - DIRECT classical IP/ports: [`Custom_Direct_Classical_IP.yaml`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Classical_IP.yaml)
+  - DIRECT Steam CDN domains/IPs: [`Steam_CDN_Classical.yaml`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Steam_CDN_Classical.yaml)
+  - DIRECT non-standard destination ports: [`Custom_Port_Direct.yaml`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Port_Direct.yaml)
+  - PROXY domain: [`Custom_Proxy_Domain.mrs`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Domain.mrs)
+  - PROXY classical IP: [`Custom_Proxy_Classical_IP.yaml`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Classical_IP.yaml)
+- Mapped MRS domain files are converted to text with Mihomo; classical YAML files are parsed into sing-box matchers. All selected categories and files enter the mapped DIRECT/PROXY sets, then are deduplicated and clipped by priority before compilation.
+- Direct sources include domain matchers, IPv4 CIDRs, source/destination ports, Steam CDN domain/IP entries, and non-standard destination port ranges. Proxy sources include domain matchers and IPv4 CIDRs. All IPv6 CIDRs from upstream sources are discarded; only the runtime template's first global `::/0` reject remains. Destination port 53 is excluded from the broad non-standard direct ranges.
+
+## Loyalsoldier GeoSite and GeoIP
+
+- Project: [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)
+- GeoSite data: [`geosite.dat`](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat)
+- GeoIP data: [`geoip.dat`](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat)
+- Use: decode only categories listed in the fixed Aethersailor action map. GeoSite domain types become `domain`, `domain_suffix`, `domain_keyword`, or `domain_regex`; GeoIP entries become IPv4 CIDRs. IPv6 CIDRs are discarded by policy.
+- License: upstream identifies GPL-3.0; see [`LICENSES/loyalsoldier-v2ray-rules-dat-LICENSE.txt`](LICENSES/loyalsoldier-v2ray-rules-dat-LICENSE.txt).
 
 ## Build and outputs
 
-GitHub Actions runs on push to `sing-box`, manual dispatch, and every eight hours. It resolves the current stable sing-box release to compile SRS. Each successful run uploads `config/sing-box.runtime.template.json` and all non-empty matcher-only SRS files as an Artifact retained for 30 days (currently four). All empty rule sets are omitted. The maintained custom policy input remains in `rules/custom-rules.json`; downloaded upstream JSON and generated intermediate JSON are temporary and are not uploaded. No command-line binaries or `dist` branch are published.
+GitHub Actions runs on push to `sing-box`, manual dispatch, and every eight hours. It decompiles the 217heidai SRS with the latest stable sing-box, converts Aethersailor MRS with Mihomo, decodes mapped Loyalsoldier DAT categories, merges all inputs by fixed priority, and compiles non-empty matcher-only SRS files. Each successful run uploads the rendered runtime template and non-empty SRS files as an Artifact retained for 30 days. Empty rule sets and temporary source data are omitted. Custom policy input lives under `custom/`; the fixed upstream mapping and index baseline live under `upstream/`. No command-line binaries or `dist` branch are published.
 
-The template JSON is a runtime configuration maintained in the repository; it is manually edited and contains no personal subscription data. SRS files contain matchers only; routing actions are defined by the runtime template.
+The template JSON is a runtime configuration maintained in the repository; it is manually edited and contains no personal subscription data. Custom policy input is maintained separately under `custom/`. SRS files contain matchers only; routing actions are defined by the runtime template.

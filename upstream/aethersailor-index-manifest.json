@@ -1,0 +1,257 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "target": "🐟 漏网之鱼",
+      "source": "FINAL"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "GEOIP:cn"
+    },
+    {
+      "target": "🌐 社交媒体",
+      "source": "GEOIP:facebook"
+    },
+    {
+      "target": "🇬 谷歌服务",
+      "source": "GEOIP:google"
+    },
+    {
+      "target": "🎥 Netflix",
+      "source": "GEOIP:netflix"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "GEOIP:private"
+    },
+    {
+      "target": "📨 Telegram",
+      "source": "GEOIP:telegram"
+    },
+    {
+      "target": "🌐 社交媒体",
+      "source": "GEOIP:twitter"
+    },
+    {
+      "target": "🤖 Claude",
+      "source": "GEOSITE:anthropic"
+    },
+    {
+      "target": "🍎 苹果服务",
+      "source": "GEOSITE:apple"
+    },
+    {
+      "target": "🎥 AppleTV+",
+      "source": "GEOSITE:apple-tvplus"
+    },
+    {
+      "target": "📺 Bahamut",
+      "source": "GEOSITE:bahamut"
+    },
+    {
+      "target": "🤖 Copilot",
+      "source": "GEOSITE:bing"
+    },
+    {
+      "target": "🤖 国外AI服务",
+      "source": "GEOSITE:category-ai-!cn"
+    },
+    {
+      "target": "🤖 国内AI服务",
+      "source": "GEOSITE:category-ai-cn"
+    },
+    {
+      "target": "💬 即时通讯",
+      "source": "GEOSITE:category-communication"
+    },
+    {
+      "target": "📦 容器服务",
+      "source": "GEOSITE:category-container"
+    },
+    {
+      "target": "🪙 加密货币",
+      "source": "GEOSITE:category-cryptocurrency"
+    },
+    {
+      "target": "💻 开发者服务",
+      "source": "GEOSITE:category-dev"
+    },
+    {
+      "target": "🛒 国外电商",
+      "source": "GEOSITE:category-ecommerce"
+    },
+    {
+      "target": "🎥 Emby",
+      "source": "GEOSITE:category-emby"
+    },
+    {
+      "target": "🌎 国外媒体",
+      "source": "GEOSITE:category-entertainment"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "GEOSITE:category-game-platforms-download"
+    },
+    {
+      "target": "🎮 游戏平台",
+      "source": "GEOSITE:category-games"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "GEOSITE:category-games@cn"
+    },
+    {
+      "target": "📰 新闻资讯",
+      "source": "GEOSITE:category-media"
+    },
+    {
+      "target": "⏬ PT站点",
+      "source": "GEOSITE:category-pt"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "GEOSITE:category-public-tracker"
+    },
+    {
+      "target": "📚 学术资源",
+      "source": "GEOSITE:category-scholar-!cn"
+    },
+    {
+      "target": "🌐 社交媒体",
+      "source": "GEOSITE:category-social-media-!cn"
+    },
+    {
+      "target": "🚀 测速工具",
+      "source": "GEOSITE:category-speedtest"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "GEOSITE:cn"
+    },
+    {
+      "target": "🎧 Discord",
+      "source": "GEOSITE:discord"
+    },
+    {
+      "target": "🎥 DisneyPlus",
+      "source": "GEOSITE:disney"
+    },
+    {
+      "target": "📦 容器服务",
+      "source": "GEOSITE:docker"
+    },
+    {
+      "target": "🌍 国外域名",
+      "source": "GEOSITE:geolocation-!cn"
+    },
+    {
+      "target": "🚀 手动选择",
+      "source": "GEOSITE:gfw"
+    },
+    {
+      "target": "🚀 GitHub",
+      "source": "GEOSITE:github"
+    },
+    {
+      "target": "🇬 谷歌服务",
+      "source": "GEOSITE:google"
+    },
+    {
+      "target": "🤖 Gemini",
+      "source": "GEOSITE:google-gemini"
+    },
+    {
+      "target": "📢 谷歌FCM",
+      "source": "GEOSITE:googlefcm"
+    },
+    {
+      "target": "🎥 HBO",
+      "source": "GEOSITE:hbo"
+    },
+    {
+      "target": "Ⓜ️ 微软服务",
+      "source": "GEOSITE:microsoft"
+    },
+    {
+      "target": "🎥 Netflix",
+      "source": "GEOSITE:netflix"
+    },
+    {
+      "target": "💾 OneDrive",
+      "source": "GEOSITE:onedrive"
+    },
+    {
+      "target": "🤖 ChatGPT",
+      "source": "GEOSITE:openai"
+    },
+    {
+      "target": "💳 PayPal",
+      "source": "GEOSITE:paypal"
+    },
+    {
+      "target": "🎥 PrimeVideo",
+      "source": "GEOSITE:primevideo"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "GEOSITE:private"
+    },
+    {
+      "target": "🎻 Spotify",
+      "source": "GEOSITE:spotify"
+    },
+    {
+      "target": "🎮 Steam",
+      "source": "GEOSITE:steam"
+    },
+    {
+      "target": "📞 Talkatone",
+      "source": "GEOSITE:talkatone"
+    },
+    {
+      "target": "📨 Telegram",
+      "source": "GEOSITE:telegram"
+    },
+    {
+      "target": "🎶 TikTok",
+      "source": "GEOSITE:tiktok"
+    },
+    {
+      "target": "🤖 Grok",
+      "source": "GEOSITE:xai"
+    },
+    {
+      "target": "📹 YouTube",
+      "source": "GEOSITE:youtube"
+    },
+    {
+      "target": "📹 Zoom",
+      "source": "GEOSITE:zoom"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Direct_Classical_IP.yaml"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Direct_Domain.mrs"
+    },
+    {
+      "target": "🔀 非标端口",
+      "source": "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Port_Direct.yaml"
+    },
+    {
+      "target": "🚀 手动选择",
+      "source": "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Proxy_Classical_IP.yaml"
+    },
+    {
+      "target": "🚀 手动选择",
+      "source": "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Proxy_Domain.mrs"
+    },
+    {
+      "target": "🎯 全球直连",
+      "source": "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Steam_CDN_Classical.yaml"
+    }
+  ]
+}
