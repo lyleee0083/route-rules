@@ -1,9 +1,9 @@
 # Upstream rule data notice
 
-The merged reject ruleset incorporates the full sing-box rules published by [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters). Its upstream sources, update policy, and license are described in that repository. The upstream repository identifies its license as GPL-3.0; a copy is retained at [`LICENSES/217heidai-adblockfilters-LICENSE.txt`](LICENSES/217heidai-adblockfilters-LICENSE.txt).
+Reject matching data is sourced from the full sing-box JSON feed published by [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters). The upstream repository identifies its license as GPL-3.0; a copy is retained at [`LICENSES/217heidai-adblockfilters-LICENSE.txt`](LICENSES/217heidai-adblockfilters-LICENSE.txt). The JSON source is downloaded for build-time normalization, deduplication, precedence filtering, and compilation. The published runtime rule file is `reject-rules.srs`.
 
-The build downloads the upstream Rule 12 sing-box JSON source, normalizes and deduplicates its matcher values, removes upstream entries fully covered by higher-priority custom rules, and compiles the remaining upstream reject rules into SRS with sing-box 1.12.0. Custom reject/direct/proxy rules are emitted in the generated config and take precedence over the upstream list. Rule 12 is the source JSON representation; Rule 13 is the upstream binary SRS representation.
+China IPv4 direct ranges are merged from [IPNetDB all_cn.txt](https://ispip.clang.cn/all_cn.txt) and [APNIC all_cn_apnic.txt](https://ispip.clang.cn/all_cn_apnic.txt), then published as `direct-cn.srs`. The two sources are deduplicated and ranges shadowed by higher-priority reject/custom rules are omitted.
 
-The generated `custom-rules.json`, `reject-rules.json`, and `reject-rules.srs` are available in the **Artifacts** section of each successful GitHub Actions run. Scheduled runs occur every eight hours; artifacts are retained for 30 days. The repository does not publish generated files to a separate branch.
+Each successful GitHub Actions run uploads `runtime-rules.json` and five matcher-only SRS files as an Artifact retained for 30 days. Temporary JSON source rule sets are not uploaded. Builds use the latest stable sing-box release to compile SRS. No generated `dist` branch or command-line binaries are published.
 
-The upstream's included lists may carry additional source-specific terms. Review the upstream's current notices before redistributing or modifying generated rule data.
+Review upstream notices and source terms before redistributing or modifying generated rule data.

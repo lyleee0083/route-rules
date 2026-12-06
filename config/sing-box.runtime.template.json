@@ -1,0 +1,203 @@
+{
+  "log": {
+    "level": "info"
+  },
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "address": [
+        "172.19.0.1/30",
+        "fdfe:dcba:9876::1/126"
+      ],
+      "auto_route": true,
+      "strict_route": true,
+      "dns_mode": "disabled"
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "type": "https",
+        "tag": "dns-alidns",
+        "server": "223.5.5.5",
+        "server_port": 443,
+        "path": "/dns-query",
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.alidns.com"
+        },
+        "detour": "DIRECT"
+      },
+      {
+        "type": "https",
+        "tag": "dns-cloudflare",
+        "server": "1.1.1.1",
+        "server_port": 443,
+        "path": "/dns-query",
+        "tls": {
+          "enabled": true,
+          "server_name": "cloudflare-dns.com"
+        },
+        "detour": "PROXY"
+      }
+    ],
+    "rules": [
+      {
+        "domain": [
+          "hjqapi.aimeizhi.net",
+          "k-channel.yucomic.com",
+          "xiawenyun.com"
+        ],
+        "action": "route",
+        "server": "dns-alidns"
+      }
+    ],
+    "final": "dns-cloudflare"
+  },
+  "outbounds": [
+    {
+      "type": "anytls",
+      "tag": "example-anytls",
+      "server": "anytls.example.invalid",
+      "server_port": 443,
+      "password": "REDACTED_ANYTLS_PASSWORD",
+      "tls": {
+        "enabled": true,
+        "server_name": "anytls.example.invalid",
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ],
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ]
+      }
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "example-shadowsocks",
+      "server": "ss.example.invalid",
+      "server_port": 8388,
+      "method": "chacha20-ietf-poly1305",
+      "password": "REDACTED_SHADOWSOCKS_PASSWORD"
+    },
+    {
+      "type": "vless",
+      "tag": "example-vless",
+      "server": "vless.example.invalid",
+      "server_port": 443,
+      "uuid": "00000000-0000-4000-8000-000000000000",
+      "tls": {
+        "enabled": true,
+        "server_name": "vless.example.invalid",
+        "alpn": [
+          "h2"
+        ]
+      }
+    },
+    {
+      "type": "selector",
+      "tag": "PROXY",
+      "outbounds": [
+        "example-anytls",
+        "example-shadowsocks",
+        "example-vless"
+      ],
+      "default": "example-anytls"
+    },
+    {
+      "type": "direct",
+      "tag": "DIRECT"
+    },
+    {
+      "type": "block",
+      "tag": "BLOCK"
+    }
+  ],
+  "route": {
+    "rule_set": [
+      {
+        "type": "local",
+        "tag": "custom-reject",
+        "format": "binary",
+        "path": "config/custom-reject.srs"
+      },
+      {
+        "type": "local",
+        "tag": "custom-direct",
+        "format": "binary",
+        "path": "config/custom-direct.srs"
+      },
+      {
+        "type": "local",
+        "tag": "custom-proxy",
+        "format": "binary",
+        "path": "config/custom-proxy.srs"
+      },
+      {
+        "type": "local",
+        "tag": "reject-upstream-residual",
+        "format": "binary",
+        "path": "config/reject-rules.srs"
+      },
+      {
+        "type": "local",
+        "tag": "direct-cn",
+        "format": "binary",
+        "path": "config/direct-cn.srs"
+      }
+    ],
+    "rules": [
+      {
+        "ip_cidr": [
+          "::/0"
+        ],
+        "action": "reject"
+      },
+      {
+        "action": "sniff"
+      },
+      {
+        "rule_set": [
+          "custom-reject"
+        ],
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "custom-direct"
+        ],
+        "action": "route",
+        "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "custom-proxy"
+        ],
+        "action": "route",
+        "outbound": "PROXY"
+      },
+      {
+        "rule_set": [
+          "reject-upstream-residual"
+        ],
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "direct-cn"
+        ],
+        "action": "route",
+        "outbound": "DIRECT"
+      }
+    ],
+    "final": "PROXY",
+    "auto_detect_interface": true,
+    "default_domain_resolver": "dns-alidns"
+  }
+}

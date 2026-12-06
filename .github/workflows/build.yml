@@ -1,4 +1,4 @@
-name: Build merged sing-box rules
+name: Build sing-box runtime rules and SRS files
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
     paths:
       - "cmd/**"
       - "rules/**"
+      - "config/sing-box.runtime.template.json"
       - "docs/**"
       - "README.md"
       - "UPSTREAM-NOTICE.md"
@@ -36,44 +37,59 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Download upstream source rules
+      - name: Download rule sources
         run: |
           set -euo pipefail
-          mkdir -p work dist
+          mkdir -p work/rulesets dist
           curl --fail --location --silent --show-error \
             https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.json \
             --output work/adblocksingbox.json
+          curl --fail --location --silent --show-error \
+            https://ispip.clang.cn/all_cn.txt \
+            --output work/all_cn.txt
+          curl --fail --location --silent --show-error \
+            https://ispip.clang.cn/all_cn_apnic.txt \
+            --output work/all_cn_apnic.txt
 
-      - name: Merge and deduplicate all rules
+      - name: Generate runtime routing config and SRS source rules
         run: |
           go run ./cmd/route-rules \
             -input rules/custom-rules.json \
             -upstream work/adblocksingbox.json \
-            -output dist/custom-rules.json \
-            -reject-output dist/reject-rules.json
+            -output dist/runtime-rules.json \
+            -reject-output work/rulesets/reject-upstream-residual.json \
+            -rules-output-dir work/rulesets \
+            -cn-ipnetdb work/all_cn.txt \
+            -cn-apnic work/all_cn_apnic.txt
 
-      - name: Download compatible sing-box compiler
+      - name: Download latest stable sing-box compiler
         run: |
           set -euo pipefail
+          version="$(curl --fail --location --silent --show-error https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -r '.tag_name | ltrimstr("v")')"
+          test -n "$version"
           mkdir -p work/sing-box
           curl --fail --location --silent --show-error \
-            https://github.com/SagerNet/sing-box/releases/download/v1.12.0/sing-box-1.12.0-linux-amd64.tar.gz \
+            "https://github.com/SagerNet/sing-box/releases/download/v${version}/sing-box-${version}-linux-amd64.tar.gz" \
             --output work/sing-box.tar.gz
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
 
-      - name: Compile merged reject ruleset
+      - name: Compile matcher-only SRS files
         run: |
-          work/sing-box/sing-box rule-set compile \
-            --output dist/reject-rules.srs \
-            dist/reject-rules.json
+          set -euo pipefail
+          compiler=work/sing-box/sing-box
+          "$compiler" rule-set compile --output dist/custom-reject.srs work/rulesets/custom-reject.json
+          "$compiler" rule-set compile --output dist/custom-direct.srs work/rulesets/custom-direct.json
+          "$compiler" rule-set compile --output dist/custom-proxy.srs work/rulesets/custom-proxy.json
+          "$compiler" rule-set compile --output dist/reject-rules.srs work/rulesets/reject-upstream-residual.json
+          "$compiler" rule-set compile --output dist/direct-cn.srs work/rulesets/direct-cn.json
 
-      - name: Upload JSON and SRS outputs
+      - name: Upload runtime JSON and SRS outputs
         uses: actions/upload-artifact@v7
         with:
           name: route-rules-${{ github.sha }}
           path: |
-            dist/*.json
+            dist/runtime-rules.json
             dist/*.srs
           if-no-files-found: error
           retention-days: 30

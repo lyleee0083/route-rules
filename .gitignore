@@ -2,4 +2,9 @@
 /work/
 /jeeyio.md
 /config/sing-box.local.json
+/config/runtime-rules.json
 /config/reject-rules.srs
+/config/custom-reject.srs
+/config/custom-direct.srs
+/config/custom-proxy.srs
+/config/direct-cn.srs
