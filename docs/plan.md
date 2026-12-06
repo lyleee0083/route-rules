@@ -64,13 +64,15 @@ Before output, combine entries only when both their matcher type and action are 
 
 ### Rule ordering
 
-The single global IPv6 reject rule in `config/custom-rules.json` must be the first entry in the final `route.rules` list. It rejects connections whose destination is IPv6 when the route matcher can see the IPv6 destination, regardless of later domain or port rules. Domain requests that have not resolved to an IP at matching time require compatible DNS/routing behavior for the same guarantee. Keep the other custom domain and port rules after it, followed by the upstream reject rule-set and other route rules. Unmatched traffic uses the user's final proxy policy.
+The single global IPv6 reject rule in `config/custom-rules.json` must be the first entry in the final `route.rules` list. DNS interception for TCP/UDP port 53 follows it, then the other custom domain and port rules, the upstream reject rule-set, and other route rules. It rejects connections whose destination is IPv6 when the route matcher can see the IPv6 destination, regardless of later domain or port rules. Domain requests that have not resolved to an IP at matching time require compatible DNS/routing behavior for the same guarantee. Unmatched traffic uses the user's final proxy policy.
 
 ## 6. Go generator and GitHub builds
 
 Use Go 1.23+ for a standard-library-only command line generator. The canonical custom-rule input is `rules/custom-rules.json`; the generated sing-box fragment is `config/custom-rules.json`.
 
-The generator always emits one global `::/0` IPv6 reject rule first and rejects additional custom IPv6 CIDRs. It merges values only when matcher type and action are the same, normalizes values before deduplication, and keeps different matcher types as separate route rules.
+The generator always emits one global `::/0` IPv6 reject rule first and rejects additional custom IPv6 CIDRs. It then emits DNS hijacking for TCP/UDP port 53, followed by the merged custom route rules. It merges values only when matcher type and action are the same, normalizes values before deduplication, and keeps different matcher types as separate route rules.
+
+The generated DNS section routes explicitly direct custom domains through AliDNS DoH over `DIRECT`. The default resolver is Cloudflare DoH over `PROXY`, using an IP literal with the matching TLS server name. `route.default_domain_resolver` uses AliDNS to bootstrap proxy endpoint hostnames and avoid a DNS/proxy loop. DNS requests must be intercepted by the relevant inbound for this policy to prevent system DNS bypass.
 
 GitHub Actions builds Linux, Windows, and macOS binaries for amd64 and arm64, generates the JSON fragment, and uploads both as a 30-day workflow artifact on pushes to `sing-box` or manual dispatch.
 

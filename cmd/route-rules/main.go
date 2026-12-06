@@ -27,16 +27,19 @@ type inputRule struct {
 
 type outputFile struct {
 	Route route `json:"route"`
+	DNS   dns    `json:"dns"`
 }
 
 type route struct {
-	Rules []routeRule `json:"rules"`
+	Rules                 []routeRule `json:"rules"`
+	DefaultDomainResolver string      `json:"default_domain_resolver,omitempty"`
 }
 
 type routeRule struct {
 	IPCIDR       []string    `json:"ip_cidr,omitempty"`
 	Domain       []string    `json:"domain,omitempty"`
 	DomainSuffix []string    `json:"domain_suffix,omitempty"`
+	Network      []string    `json:"network,omitempty"`
 	Port         []uint16    `json:"port,omitempty"`
 	Action       action      `json:"action"`
 }
@@ -44,6 +47,38 @@ type routeRule struct {
 type action struct {
 	Action   string `json:"action"`
 	Outbound string `json:"outbound,omitempty"`
+}
+
+type dns struct {
+	Servers []dnsServer `json:"servers"`
+	Rules   []dnsRule   `json:"rules,omitempty"`
+	Final   string      `json:"final"`
+}
+
+type dnsServer struct {
+	Type       string   `json:"type"`
+	Tag        string   `json:"tag"`
+	Server     string   `json:"server"`
+	ServerPort uint16   `json:"server_port"`
+	Path       string   `json:"path"`
+	TLS        dnsTLS   `json:"tls"`
+	Detour     string   `json:"detour"`
+}
+
+type dnsTLS struct {
+	Enabled    bool   `json:"enabled"`
+	ServerName string `json:"server_name"`
+}
+
+type dnsRule struct {
+	Domain       []string   `json:"domain,omitempty"`
+	DomainSuffix []string   `json:"domain_suffix,omitempty"`
+	Action       dnsAction  `json:"action"`
+}
+
+type dnsAction struct {
+	Action string `json:"action"`
+	Server string `json:"server"`
 }
 
 type groupKey struct {
@@ -56,7 +91,7 @@ var typeOrder = map[string]int{"ip_cidr": 0, "domain": 1, "domain_suffix": 2, "p
 
 func main() {
 	inputPath := flag.String("input", "rules/custom-rules.json", "Path to the source rules JSON")
-	outputPath := flag.String("output", "config/custom-rules.json", "Path for generated sing-box route JSON")
+	outputPath := flag.String("output", "config/custom-rules.json", "Path for generated sing-box route and DNS JSON")
 	flag.Parse()
 
 	if err := generate(*inputPath, *outputPath); err != nil {
@@ -85,7 +120,10 @@ func generate(inputPath, outputPath string) error {
 	if err != nil {
 		return err
 	}
-	output := outputFile{Route: route{Rules: rules}}
+	output := outputFile{
+		Route: route{Rules: rules, DefaultDomainResolver: "dns-alidns"},
+		DNS:   compileDNS(input.Rules),
+	}
 	encoded, err := json.MarshalIndent(output, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode output JSON: %w", err)
@@ -149,7 +187,10 @@ func compileRules(input []inputRule) ([]routeRule, error) {
 	})
 
 	// This is the single global IPv6 rule and always remains first.
-	out := []routeRule{{IPCIDR: []string{"::/0"}, Action: action{Action: "reject"}}}
+	out := []routeRule{
+		{IPCIDR: []string{"::/0"}, Action: action{Action: "reject"}},
+		{Network: []string{"tcp", "udp"}, Port: []uint16{53}, Action: action{Action: "hijack-dns"}},
+	}
 	for _, key := range keys {
 		values := make([]string, 0, len(groups[key]))
 		for value := range groups[key] {
@@ -232,6 +273,55 @@ func makeRouteRule(key groupKey, values []string) (routeRule, error) {
 		}
 	}
 	return result, nil
+}
+
+func compileDNS(input []inputRule) dns {
+	directDomains := map[string]map[string]struct{}{
+		"domain":        {},
+		"domain_suffix": {},
+	}
+	for _, rule := range input {
+		if strings.EqualFold(strings.TrimSpace(rule.Action), "direct") {
+			typeName := strings.ToLower(strings.TrimSpace(rule.Type))
+			if _, ok := directDomains[typeName]; !ok {
+				continue
+			}
+			for _, raw := range rule.Values {
+				value, _ := normalize(typeName, raw)
+				directDomains[typeName][value] = struct{}{}
+			}
+		}
+	}
+
+	servers := []dnsServer{
+		{
+			Type: "https", Tag: "dns-alidns", Server: "223.5.5.5", ServerPort: 443,
+			Path: "/dns-query", TLS: dnsTLS{Enabled: true, ServerName: "dns.alidns.com"}, Detour: "DIRECT",
+		},
+		{
+			Type: "https", Tag: "dns-cloudflare", Server: "1.1.1.1", ServerPort: 443,
+			Path: "/dns-query", TLS: dnsTLS{Enabled: true, ServerName: "cloudflare-dns.com"}, Detour: "PROXY",
+		},
+	}
+	rules := make([]dnsRule, 0, 2)
+	for _, typeName := range []string{"domain", "domain_suffix"} {
+		values := make([]string, 0, len(directDomains[typeName]))
+		for value := range directDomains[typeName] {
+			values = append(values, value)
+		}
+		sort.Strings(values)
+		if len(values) == 0 {
+			continue
+		}
+		rule := dnsRule{Action: dnsAction{Action: "route", Server: "dns-alidns"}}
+		if typeName == "domain" {
+			rule.Domain = values
+		} else {
+			rule.DomainSuffix = values
+		}
+		rules = append(rules, rule)
+	}
+	return dns{Servers: servers, Rules: rules, Final: "dns-cloudflare"}
 }
 
 func parentDir(path string) string {

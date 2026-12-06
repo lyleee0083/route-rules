@@ -1,6 +1,6 @@
 # 自定义分流规则
 
-本文件记录个人自定义规则。唯一的全局 IPv6 规则必须放在最终 sing-box `route.rules` 列表第一条，优先级最高；域名和端口规则仍保留在其后。
+本文件记录个人自定义规则。唯一的全局 IPv6 规则必须放在最终 sing-box `route.rules` 列表第一条，优先级最高；DNS 劫持规则紧随其后，其他自定义规则再放后面。
 
 规则输出按“匹配类型 + 匹配值 + 动作”归并：匹配类型和动作相同的规则合并为一条，匹配值去重；不同匹配类型或不同动作不能合并，以免改变规则语义。例如，多个 `domain` 直连项放在同一个规则中，`port` 规则单独保留。上游规则集保持为独立的 rule-set 引用。
 
@@ -43,4 +43,11 @@
 5. 其他 `proxy` 规则。
 6. 无规则匹配时默认 `proxy`。
 
-对应 sing-box 片段见 [`config/custom-rules.json`](../config/custom-rules.json)。合并到完整配置时，必须把全局 IPv6 规则留在最终 `route.rules` 的第一条，再放其他自定义规则和上游规则。
+对应 sing-box 片段见 [`config/custom-rules.json`](../config/custom-rules.json)。合并到完整配置时，必须把全局 IPv6 规则留在最终 `route.rules` 的第一条，DNS 劫持规则紧随其后，再放其他自定义规则和上游规则。
+
+## DNS 分流
+
+- 默认 DNS 使用 Cloudflare DoH，连接固定经 `PROXY` 出站；因此未列入直连策略的域名（包括默认代理域名和上游 reject 域名）不会把查询直接发往本地网络。
+- 命中本文件 `Direct` 域名规则的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站。
+- 端口直连规则无法单独决定 DNS 解析器，因为 DNS 查询发生时还没有目标连接端口；此类查询使用默认 Cloudflare DoH。
+- 生成片段包含 TCP/UDP 53 的 DNS 劫持规则。要防止系统 DNS 绕过 sing-box，完整配置必须让对应 inbound 接管这些请求；应用自带的 DoH/DoT 仍需由应用自身设置或其他策略处理。

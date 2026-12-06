@@ -5,7 +5,7 @@ on:
     branches: [sing-box]
     paths:
       - "cmd/**"
-      - "config/**"
+      - "config/reject-rules.json"
       - "rules/**"
       - "docs/**"
       - "README.md"

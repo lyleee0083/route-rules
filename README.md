@@ -8,7 +8,7 @@ See the [implementation plan](docs/plan.md), [custom settings](docs/custom-setti
 
 ## Status
 
-Initial integration. `config/custom-rules.json` puts the single global IPv6 reject rule first, followed by the retained custom domain and port rules. `config/reject-rules.json` loads the upstream full SRS list remotely and rejects matches. The upstream also publishes a smaller Lite variant.
+Initial integration. `config/custom-rules.json` puts the single global IPv6 reject rule first, then DNS interception and retained custom domain/port rules. It also routes direct-domain DNS through AliDNS DoH and defaults other DNS to Cloudflare DoH through `PROXY`. `config/reject-rules.json` loads the upstream full SRS list remotely and rejects matches. The upstream also publishes a smaller Lite variant.
 
 ## Generate locally
 
