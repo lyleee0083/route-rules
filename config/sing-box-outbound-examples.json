@@ -8,6 +8,7 @@
       "password": "REDACTED_ANYTLS_PASSWORD",
       "tls": {
         "enabled": true,
+          "insecure": true,
         "server_name": "REDACTED_SNI",
         "alpn": [
           "h2",

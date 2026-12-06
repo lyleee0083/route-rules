@@ -64,7 +64,7 @@ Aethersailor 索引的类别、来源地址或目标组发生变化时，工作�
 
 `config/sing-box-outbound-examples.json` 中的 VLESS 示例保留了订阅里的 XHTTP 参数以供字段对照。官方 sing-box VLESS 传输列表不包含 XHTTP，因此该示例不能直接用于运行；其他出站示例也使用了脱敏凭据。
 
-AnyTLS 订阅中的 `hpkp` 是完整服务器证书 SHA-256 指纹，不是浏览器客户端指纹。仓库模板和示例不配置服务器证书指纹校验，保持常规 CA 链与 `server_name` 校验；详见[运行配置说明](docs/sing-box-runtime.md)。
+AnyTLS 订阅的 `insecure=1` 会映射为运行模板中的 `tls.insecure: true`，即跳过服务端证书校验。订阅字段 `hpkp` 是完整服务器证书 SHA-256 指纹，不作为证书 pin 写入 sing-box 配置。详见[运行配置说明](docs/sing-box-runtime.md)。
 
 - [运行配置说明](docs/sing-box-runtime.md)
 - [自定义规则格式](docs/custom-rules.md)

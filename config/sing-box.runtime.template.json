@@ -85,6 +85,7 @@
       "password": "REDACTED_ANYTLS_PASSWORD",
       "tls": {
         "enabled": true,
+          "insecure": true,
         "server_name": "anytls.example.invalid",
         "alpn": [
           "h2",
