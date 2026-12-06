@@ -17,11 +17,27 @@ type matcherRule struct {
 	DomainSuffix    []string `json:"domain_suffix"`
 	DomainKeyword   []string `json:"domain_keyword"`
 	DomainRegex     []string `json:"domain_regex"`
-	IPCIDR          []string `json:"ip_cidr"`
+	IPCIDR          stringList `json:"ip_cidr"`
 	Port            []uint16 `json:"port"`
 	PortRange       []string `json:"port_range"`
 	SourcePort      []uint16 `json:"source_port"`
 	SourcePortRange []string `json:"source_port_range"`
+}
+
+type stringList []string
+
+func (values *stringList) UnmarshalJSON(data []byte) error {
+	var list []string
+	if err := json.Unmarshal(data, &list); err == nil {
+		*values = list
+		return nil
+	}
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*values = []string{value}
+	return nil
 }
 
 type ruleSetDocument struct {
@@ -229,7 +245,7 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 			fields := map[string][]string{
 				"domain": rule.Domain, "domain_suffix": rule.DomainSuffix,
 				"domain_keyword": rule.DomainKeyword, "domain_regex": rule.DomainRegex,
-				"ip_cidr": rule.IPCIDR, "port_range": rule.PortRange,
+				"ip_cidr": []string(rule.IPCIDR), "port_range": rule.PortRange,
 				"source_port_range": rule.SourcePortRange,
 			}
 			for kind, values := range fields {
