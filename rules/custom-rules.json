@@ -11,7 +11,9 @@
     },
     {
       "type": "port",
-      "values": ["123"],
+      "values": [
+        "123"
+      ],
       "action": "direct"
     },
     {
@@ -31,7 +33,23 @@
     },
     {
       "type": "domain_suffix",
-      "values": ["smoot.apple.com"],
+      "values": [
+        "smoot.apple.com"
+      ],
+      "action": "proxy"
+    },
+    {
+      "type": "ip_cidr",
+      "values": [
+        "223.5.5.5/32"
+      ],
+      "action": "direct"
+    },
+    {
+      "type": "ip_cidr",
+      "values": [
+        "1.1.1.1/32"
+      ],
       "action": "proxy"
     }
   ]

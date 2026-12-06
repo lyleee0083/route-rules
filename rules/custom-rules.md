@@ -18,6 +18,7 @@
 | `domain` | `k-channel.yucomic.com` | 自定义直连域名 |
 | `domain` | `hjqapi.aimeizhi.net` | 自定义直连域名 |
 | `port` | `123` | 对应 `DST-PORT,123,DIRECT`；未额外限制 TCP/UDP |
+| `ip_cidr` | `223.5.5.5/32` | AliDNS DoH 服务器 IP，直连 |
 
 ## Proxy
 
@@ -33,6 +34,7 @@
 | `domain` | `cp4.cloudflare.com` | Cloudflare |
 | `domain` | `24bit.net` | 自定义代理域名 |
 | `domain_suffix` | `smoot.apple.com` | Apple 服务；匹配主域及其子域 |
+| `ip_cidr` | `1.1.1.1/32` | Cloudflare DoH 服务器 IP，代理 |
 
 ## 优先级与合并顺序
 
@@ -47,6 +49,7 @@
 
 ## DNS 分流
 
+- AliDNS DoH 的 `223.5.5.5/32` 直连；Cloudflare DoH 的 `1.1.1.1/32` 代理。DNS server 的 `detour` 也分别固定为 `DIRECT` / `PROXY`。
 - 默认 DNS 使用 Cloudflare DoH，连接固定经 `PROXY` 出站；因此未列入直连策略的域名（包括默认代理域名和上游 reject 域名）不会把查询直接发往本地网络。
 - 命中本文件 `Direct` 域名规则的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站。
 - 端口直连规则无法单独决定 DNS 解析器，因为 DNS 查询发生时还没有目标连接端口；此类查询使用默认 Cloudflare DoH。
