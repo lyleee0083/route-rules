@@ -1,53 +1,70 @@
 # route-rules
 
-为 [sing-box](https://github.com/SagerNet/sing-box) 维护一份脱敏的 TUN 运行配置模板，并把自定义规则与上游规则合并、去重，编译成 sing-box `.srs` 规则集。
+[![Build](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml/badge.svg?branch=sing-box)](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml)
 
-本仓库不提供个人订阅、真实节点信息或已编译的本地配置。公开构建产物通过 GitHub Actions Artifact 下载。
+维护一份脱敏的 sing-box TUN 运行配置模板，并按固定策略合并自定义规则与多个上游规则源，生成 sing-box `.srs` 规则集。
 
-## 使用者
+## 功能
 
-### 下载文件
+- 提供完整的 TUN 运行配置模板和三种脱敏出站示例。
+- 合并自定义规则、广告拦截、GeoSite/GeoIP、Aethersailor 分类规则及中国 IPv4 地址段。
+- 对规则规范化、优先级裁剪和去重；SRS 文件只包含匹配条件，路由动作由运行配置定义。
+- 通过 GitHub Actions 定期检查上游并生成可下载的配置与规则集。
+- 不收录个人订阅、真实节点或认证凭据。
 
-1. 打开 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions)，选择最近一次成功的构建。
-2. 在 Artifacts 下载 `route-rules-<commit>` 并解压。
-3. 保留 `config/` 目录结构。运行模板会从该目录读取 `.srs` 文件。
+## 规则优先级
 
-Artifact 包含脱敏运行模板和非空 SRS 文件，保留 30 天。空规则集不会生成文件；仓库不发布 `dist` 分支或命令行程序。
+运行路由按以下顺序处理：
 
-### 本地使用前
+1. 全局 IPv6 `::/0` reject
+2. 自定义规则：reject > direct > proxy
+3. 上游 reject
+4. 上游 direct
+5. 上游 proxy
+6. 未命中时使用 `PROXY`
 
-- 模板使用 TUN 入站并接管设备流量；出站节点仅为脱敏示例。请在本地副本中替换节点地址和认证信息，并按自己的环境检查配置。
-- 不要把订阅链接、真实节点、口令、证书 pin 或个人配置提交到公开仓库。
-- 路由顺序为：全局 IPv6 `::/0` reject、自定义 reject/direct/proxy、上游 reject/direct/proxy，最后未命中走 `PROXY`。自定义规则优先级为 reject > direct > proxy。
-- 不做 DNS 重定向或劫持。明确发给 sing-box DNS 模块的查询使用配置中的 AliDNS DoH/DIRECT 或 Cloudflare DoH/PROXY；应用自带的 DoH/DoT 和其他 DNS 流量由应用或其他策略处理。
+除全局 `::/0` 外，不保留 IPv6 CIDR 规则。非标准端口直连范围不包含端口 53、80 或 443。
 
-详细说明： [运行配置](docs/sing-box-runtime.md) · [自定义规则](docs/custom-rules.md) · [自定义设置](docs/custom-settings.md)
+## 上游来源
 
-## 开发者
+| 来源 | 用途 |
+| --- | --- |
+| [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) | sing-box SRS reject 规则 |
+| [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | 按固定映射导入 GeoSite/GeoIP DAT 分类 |
+| [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | 固定映射的域名、IP、端口及服务分类 |
+| [IPNetDB](https://ispip.clang.cn/all_cn.txt)、[APNIC](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
 
-### 目录结构
+GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发布方的官方源。Aethersailor 索引中的 CDN 地址只用于识别索引声明，实际规则数据从 GitHub raw 下载。完整链接、格式及许可见[上游来源说明](UPSTREAM-NOTICE.md)。
+
+## 构建与下载
+
+工作流在推送到 `sing-box` 分支、手动触发以及每 8 小时运行。构建会下载上游数据，按规则优先级合并后，用 sing-box 最新稳定版编译 SRS。
+
+从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 `route-rules-<commit>`。工件包含运行配置模板及所有非空 SRS 文件，保留 30 天；请保留 `config/` 目录结构。
+
+Aethersailor 索引的类别、来源地址或目标组发生变化时，工作流生成审查报告并暂停发布。数据内容更新但索引语义未变化时，会按现有固定映射重新构建。空规则集不会生成 SRS，工件中的运行配置也会移除对应引用。
+
+## 仓库结构
 
 | 路径 | 内容 |
 | --- | --- |
-| `config/sing-box.runtime.template.json` | 手动维护的完整运行配置模板，包含路由动作、DNS、TUN 和脱敏出站示例 |
-| `config/sing-box-outbound-examples.json` | 脱敏出站节点写法示例 |
-| `custom/rules.json` | 人工维护的自定义规则输入 |
-| `upstream/` | 上游索引基线与维护者固定的动作映射 |
-| `cmd/route-rules/` | Go 规则归并、规范化、优先级处理与去重程序 |
-| `cmd/upstream-import/` | Go 解码 Loyalsoldier DAT 并导入映射的 Aethersailor 规则 |
-| `docs/` | 自定义规则、设置、运行配置和开发计划说明 |
-| `.github/workflows/` | 自动构建与 Artifact 发布流程 |
+| `config/sing-box.runtime.template.json` | TUN、DNS、路由动作和规则集引用模板 |
+| `config/sing-box-outbound-examples.json` | AnyTLS、Shadowsocks、VLESS 脱敏出站示例 |
+| `custom/rules.json` | 自定义规则输入 |
+| `upstream/` | 上游索引基线和固定动作映射 |
+| `cmd/` | Go 上游解析、规则合并与优先级处理程序 |
+| `docs/` | 自定义规则、运行模板及设置说明 |
+| `.github/workflows/` | 自动检查、构建和工件发布流程 |
 
-### 构建与更新
+## 配置说明
 
-推送到 `sing-box` 分支、手动触发工作流，或每 8 小时的定时任务都会运行构建。工作流下载 217heidai reject SRS、Aethersailor 规则数据、Loyalsoldier GeoSite/GeoIP DAT 与中国 IPv4 列表，按固定动作映射与 `custom/rules.json` 合并、去重和裁剪，再使用 sing-box 最新稳定版编译非空 SRS 并上传 Artifact。Aethersailor 的 MRS 由 Mihomo 转成文本后导入；217heidai 的 SRS 由 sing-box 解码。
+运行模板使用 TUN 接管流量，并提供 AliDNS DoH/DIRECT 与 Cloudflare DoH/PROXY。配置不重定向 DNS；只有明确交给 sing-box DNS 模块的查询按模板路由。实际使用前，请在本地副本中替换脱敏出站信息，不要把订阅链接、节点凭据、证书 pin 或个人配置提交到仓库。
 
-工作流同时检查 Aethersailor 索引中的规则来源和目标组。排序、注释和拉取间隔变化不会触发人工审查；规则类别、来源或目标组增删变化会生成变更报告并暂停构建，避免静默改变分流。现有类别始终使用仓库中的固定手动动作映射；新类别没有映射前不会进入输出。已映射类别及索引引用的 MRS/YAML 规则数据都会参与 SRS 合并输出。
+- [运行配置说明](docs/sing-box-runtime.md)
+- [自定义规则格式](docs/custom-rules.md)
+- [自定义设置与优先级](docs/custom-settings.md)
+- [上游来源与许可](UPSTREAM-NOTICE.md)
 
-修改 `custom/`、`upstream/`、运行配置模板或构建程序会触发工作流。运行模板由维护者手动编辑；新增规则集时，也要在模板中配置对应的 rule-set 和路由动作。当前构建所用原始规则数据由工作流临时下载，不会随 Artifact 一起发布。
+## 许可
 
-本地运行归并程序需要 Go 1.23 或更新版本。规则输入格式、优先级和数据来源见[自定义规则说明](docs/custom-rules.md)、[自定义设置](docs/custom-settings.md)及[上游来源与许可](UPSTREAM-NOTICE.md)。
-
-## 来源与许可
-
-本项目会合并第三方规则数据。使用、再分发或修改构建产物前，请阅读[上游来源与许可说明](UPSTREAM-NOTICE.md)以及各上游项目自己的许可和使用条款。
+本仓库合并第三方规则数据。使用、修改或再分发构建产物前，请阅读各上游项目的许可和[来源说明](UPSTREAM-NOTICE.md)。
