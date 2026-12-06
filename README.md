@@ -38,7 +38,7 @@ GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发
 
 ## 构建与下载
 
-工作流在推送到 `sing-box` 分支、手动触发以及每 8 小时运行。构建会下载上游数据，按规则优先级合并后，用 sing-box 最新稳定版编译 SRS。
+工作流在推送到 `sing-box` 分支、手动触发以及每 8 小时运行。每次运行会拉取上游数据并同步当前快照至 `upstream/data/`；有变化时由 Actions 机器人提交快照更新，再使用本轮数据按规则优先级合并，并用 sing-box 最新稳定版编译 SRS。
 
 从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 `route-rules-<commit>`。工件包含运行配置模板及所有非空 SRS 文件，保留 30 天；请保留 `config/` 目录结构。
 
@@ -51,6 +51,7 @@ Aethersailor 索引的类别、来源地址或目标组发生变化时，工作�
 | `config/sing-box.runtime.template.json` | TUN、DNS、路由动作和规则集引用模板 |
 | `config/sing-box-outbound-examples.json` | AnyTLS、Shadowsocks、VLESS 脱敏出站示例 |
 | `custom/rules.json` | 自定义规则输入 |
+| `upstream/data/` | 定时同步并版本管理的上游原始规则数据快照 |
 | `upstream/` | 上游索引基线和固定动作映射 |
 | `cmd/` | Go 上游解析、规则合并与优先级处理程序 |
 | `docs/` | 自定义规则、运行模板及设置说明 |

@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: merged-sing-box-rules
@@ -74,6 +74,32 @@ jobs:
           Steam_CDN_Classical.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Steam_CDN_Classical.yaml
           Custom_Port_Direct.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Port_Direct.yaml
           EOF
+
+      - name: Store and version upstream snapshots
+        id: upstream-snapshot
+        run: |
+          set -euo pipefail
+          mkdir -p upstream/data/217heidai upstream/data/ipnetdb upstream/data/loyalsoldier upstream/data/aethersailor/rule
+          cp work/adblocksingbox.srs upstream/data/217heidai/adblocksingbox.srs
+          cp work/all_cn.txt upstream/data/ipnetdb/all_cn.txt
+          cp work/all_cn_apnic.txt upstream/data/ipnetdb/all_cn_apnic.txt
+          cp work/geosite.dat upstream/data/loyalsoldier/geosite.dat
+          cp work/geoip.dat upstream/data/loyalsoldier/geoip.dat
+          cp work/aethersailor-index.ini upstream/data/aethersailor/Custom_Clash_Full.ini
+          cp work/upstream/Custom_Direct_Domain.mrs upstream/data/aethersailor/rule/
+          cp work/upstream/Custom_Direct_Classical_IP.yaml upstream/data/aethersailor/rule/
+          cp work/upstream/Custom_Proxy_Domain.mrs upstream/data/aethersailor/rule/
+          cp work/upstream/Custom_Proxy_Classical_IP.yaml upstream/data/aethersailor/rule/
+          cp work/upstream/Steam_CDN_Classical.yaml upstream/data/aethersailor/rule/
+          cp work/upstream/Custom_Port_Direct.yaml upstream/data/aethersailor/rule/
+          git add upstream/data
+          if ! git diff --cached --quiet -- upstream/data; then
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Sync upstream rule data snapshots"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Compare upstream index with fixed manual mapping
         id: index-check
@@ -200,7 +226,7 @@ jobs:
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@v7
         with:
-          name: route-rules-${{ github.sha }}
+          name: route-rules-${{ steps.upstream-snapshot.outputs.source_sha }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
