@@ -10,10 +10,22 @@
         }
       },
       {
+        "network": [
+          "tcp",
+          "udp"
+        ],
+        "port": [
+          53
+        ],
+        "action": {
+          "action": "hijack-dns"
+        }
+      },
+      {
         "domain": [
-          "xiawenyun.com",
+          "hjqapi.aimeizhi.net",
           "k-channel.yucomic.com",
-          "hjqapi.aimeizhi.net"
+          "xiawenyun.com"
         ],
         "action": {
           "action": "route",
@@ -21,7 +33,9 @@
         }
       },
       {
-        "port": [123],
+        "port": [
+          123
+        ],
         "action": {
           "action": "route",
           "outbound": "DIRECT"
@@ -29,15 +43,15 @@
       },
       {
         "domain": [
-          "guzzoni.apple.com",
-          "gspe1-ssl.ls.apple.com",
-          "apple-relay.mask.apple-dns.net",
-          "apple-relay.fastly-edge.com",
+          "24bit.net",
+          "apple-relay.akamaized.net",
           "apple-relay.apple.com",
           "apple-relay.cloudflare.com",
-          "apple-relay.akamaized.net",
+          "apple-relay.fastly-edge.com",
+          "apple-relay.mask.apple-dns.net",
           "cp4.cloudflare.com",
-          "24bit.net"
+          "gspe1-ssl.ls.apple.com",
+          "guzzoni.apple.com"
         ],
         "action": {
           "action": "route",
@@ -53,6 +67,49 @@
           "outbound": "PROXY"
         }
       }
-    ]
+    ],
+    "default_domain_resolver": "dns-alidns"
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "https",
+        "tag": "dns-alidns",
+        "server": "223.5.5.5",
+        "server_port": 443,
+        "path": "/dns-query",
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.alidns.com"
+        },
+        "detour": "DIRECT"
+      },
+      {
+        "type": "https",
+        "tag": "dns-cloudflare",
+        "server": "1.1.1.1",
+        "server_port": 443,
+        "path": "/dns-query",
+        "tls": {
+          "enabled": true,
+          "server_name": "cloudflare-dns.com"
+        },
+        "detour": "PROXY"
+      }
+    ],
+    "rules": [
+      {
+        "domain": [
+          "hjqapi.aimeizhi.net",
+          "k-channel.yucomic.com",
+          "xiawenyun.com"
+        ],
+        "action": {
+          "action": "route",
+          "server": "dns-alidns"
+        }
+      }
+    ],
+    "final": "dns-cloudflare"
   }
 }
