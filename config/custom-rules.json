@@ -3,7 +3,7 @@
     "rule_set": [
       {
         "type": "remote",
-        "tag": "reject-combined",
+        "tag": "reject-upstream-residual",
         "format": "binary",
         "url": "https://raw.githubusercontent.com/lyleee0083/route-rules/dist/reject-rules.srs",
         "update_interval": "8h"
@@ -28,14 +28,6 @@
         ],
         "action": {
           "action": "hijack-dns"
-        }
-      },
-      {
-        "rule_set": [
-          "reject-combined"
-        ],
-        "action": {
-          "action": "reject"
         }
       },
       {
@@ -82,6 +74,14 @@
         "action": {
           "action": "route",
           "outbound": "PROXY"
+        }
+      },
+      {
+        "rule_set": [
+          "reject-upstream-residual"
+        ],
+        "action": {
+          "action": "reject"
         }
       }
     ],
