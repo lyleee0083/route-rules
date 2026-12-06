@@ -26,7 +26,7 @@ Actions 每天、推送时或手动触发时下载上游，并在变化时先提
 
 全局 IPv6 `::/0` reject 第一条；接着 custom reject、custom direct、custom proxy、上游 reject、合并后的上游 direct、上游 proxy。未命中时由运行模板的 PROXY final 接管。中国 IPv4 列表合并进上游 direct。所有来源规则先规范化、去重，并裁剪被高优先级匹配条件覆盖的规则；空规则集不会输出。
 
-上游 GeoIP 和经典 IP 规则中的 IPv6 CIDR 不输出；模板中只保留第一条全局 `::/0` reject。非标准端口直连范围排除端口 53；80、443 也不在该规则覆盖范围内。
+上游 GeoIP 和经典 IP 规则中的 IPv6 CIDR 不输出；模板中只保留第一条全局 `::/0` reject。非标准端口直连范围排除端口 53、80、443、3478 和 19302。
 
 TUN 使用 native 模式将系统接口 DNS 指向 `172.19.0.2`，只把发往该地址的 53 端口查询送入 sing-box DNS 模块，不重定向发往其他 DNS 地址的流量。最终 DIRECT/reject 域名查询走默认直接拨号的 AliDNS DoH；PROXY 和未分类域名查询走经 PROXY 转发的 Cloudflare DoH。
 

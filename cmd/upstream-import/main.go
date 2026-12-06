@@ -100,8 +100,11 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir string
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
 				}
 			case ".yaml", ".yml":
-				excludePort53 := name == "Custom_Port_Direct.yaml"
-				if err := addClassicalYAML(path, action.set, excludePort53); err != nil {
+				var excludedDestinationPorts []int
+				if name == "Custom_Port_Direct.yaml" {
+					excludedDestinationPorts = []int{53, 3478, 19302}
+				}
+				if err := addClassicalYAML(path, action.set, excludedDestinationPorts); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
 				}
 			default:
@@ -321,7 +324,7 @@ func addMihomoDomainText(path string, destination sets) error {
 	return nil
 }
 
-func addClassicalYAML(path string, destination sets, excludePort53 bool) error {
+func addClassicalYAML(path string, destination sets, excludedDestinationPorts []int) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -388,7 +391,7 @@ func addClassicalYAML(path string, destination sets, excludePort53 bool) error {
 			if kind == "SRC-PORT" {
 				portType = "source_port"
 			}
-			if err := addPortValue(destination, portType, strings.Join(parts[1:], ","), excludePort53); err != nil {
+			if err := addPortValue(destination, portType, strings.Join(parts[1:], ","), excludedDestinationPorts); err != nil {
 				return fmt.Errorf("line %d: %w", lineNumber+1, err)
 			}
 		default:
@@ -398,7 +401,7 @@ func addClassicalYAML(path string, destination sets, excludePort53 bool) error {
 	return nil
 }
 
-func addPortValue(destination sets, kind, value string, excludePort53 bool) error {
+func addPortValue(destination sets, kind, value string, excludedDestinationPorts []int) error {
 	for _, part := range strings.Split(value, ",") {
 		part = strings.TrimSpace(part)
 		if strings.Contains(part, "-") {
@@ -411,27 +414,47 @@ func addPortValue(destination sets, kind, value string, excludePort53 bool) erro
 			if errStart != nil || errEnd != nil || start < 1 || end > 65535 || end < start {
 				return fmt.Errorf("invalid %s range %q", kind, part)
 			}
-			if excludePort53 && start <= 53 && 53 <= end {
-				if start < 53 {
-					destination.add(kind+"_range", fmt.Sprintf("%d:%d", start, 52))
-				}
-				if end > 53 {
-					destination.add(kind+"_range", fmt.Sprintf("%d:%d", 54, end))
-				}
-				continue
+			if kind == "port" && len(excludedDestinationPorts) > 0 {
+				addPortRangeExcluding(destination, kind, start, end, excludedDestinationPorts)
+			} else {
+				destination.add(kind+"_range", fmt.Sprintf("%d:%d", start, end))
 			}
-			destination.add(kind+"_range", fmt.Sprintf("%d:%d", start, end))
 			continue
 		}
 		port, err := strconv.Atoi(part)
 		if err != nil || port < 1 || port > 65535 {
 			return fmt.Errorf("invalid %s %q", kind, part)
 		}
-		if !excludePort53 || port != 53 {
+		if kind != "port" || !containsInt(excludedDestinationPorts, port) {
 			destination.add(kind, strconv.Itoa(port))
 		}
 	}
 	return nil
+}
+
+func addPortRangeExcluding(destination sets, kind string, start, end int, excludedPorts []int) {
+	cursor := start
+	for _, excludedPort := range excludedPorts {
+		if excludedPort < cursor || excludedPort > end {
+			continue
+		}
+		if cursor < excludedPort {
+			destination.add(kind+"_range", fmt.Sprintf("%d:%d", cursor, excludedPort-1))
+		}
+		cursor = excludedPort + 1
+	}
+	if cursor <= end {
+		destination.add(kind+"_range", fmt.Sprintf("%d:%d", cursor, end))
+	}
+}
+
+func containsInt(values []int, target int) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 
 func newSets() sets {

@@ -19,11 +19,15 @@
     "1-52",
     "54-79",
     "81-442",
-    "444-65535"
+    "444-3477",
+    "3479-19301",
+    "19303-65535"
   ],
   "excluded_matchers": [
     "IPv6 CIDR except global ::/0 reject",
-    "destination port 53"
+    "destination port 53",
+    "destination port 3478",
+    "destination port 19302"
   ],
   "downloads": {
     "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Direct_Domain.mrs": "https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Domain.mrs",

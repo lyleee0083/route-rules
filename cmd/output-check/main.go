@@ -473,15 +473,25 @@ func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error
 		return errors.New("dns-proxy-domains does not match the final PROXY domain rules")
 	}
 	if direct := sets["direct-upstream"]; direct != nil {
+		excludedPorts := []int{53, 80, 443, 3478, 19302}
 		for raw := range direct["port"] {
-			if raw == "53" {
-				return errors.New("direct-upstream contains forbidden destination port 53")
+			port, err := strconv.Atoi(raw)
+			if err == nil {
+				for _, excludedPort := range excludedPorts {
+					if port == excludedPort {
+						return fmt.Errorf("direct-upstream contains forbidden destination port %d", port)
+					}
+				}
 			}
 		}
 		for raw := range direct["port_range"] {
 			start, end, valid := parsePortRange(raw)
-			if valid && ((start <= 53 && 53 <= end) || (start <= 80 && 80 <= end) || (start <= 443 && 443 <= end)) {
-				return fmt.Errorf("direct-upstream range %q includes excluded port 53, 80, or 443", raw)
+			if valid {
+				for _, port := range excludedPorts {
+					if start <= port && port <= end {
+						return fmt.Errorf("direct-upstream range %q includes excluded destination port %d", raw, port)
+					}
+				}
 			}
 		}
 	}
