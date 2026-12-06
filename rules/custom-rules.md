@@ -54,3 +54,4 @@
 - 命中本文件 `Direct` 域名规则的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站。
 - 端口直连规则无法单独决定 DNS 解析器，因为 DNS 查询发生时还没有目标连接端口；此类查询使用默认 Cloudflare DoH。
 - 本项目不重定向或劫持 DNS，也不处理一般的 TCP/UDP 53 流量。AliDNS/Cloudflare 分流仅适用于明确发送给 sing-box DNS 模块的查询；应用自带 DoH/DoT 和其他 DNS 流量由应用自身或其他策略处理。
+- 运行模板的 `route.default_domain_resolver` 使用 AliDNS，为出站节点配置中的域名服务器地址做启动解析，这类查询会直连；代理业务目标域名仍按默认规则使用经 `PROXY` 转发的 Cloudflare DoH。严格避免节点地址查询直连时，可在本地使用节点 IP 或另行配置可启动的安全解析链路。详见[运行配置说明](../docs/sing-box-runtime.md)。
