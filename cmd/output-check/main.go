@@ -362,6 +362,20 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 			}
 		}
 	}
+	dnsPriority := []string{"dns-reject-domains", "dns-direct-domains", "dns-proxy-domains"}
+	var declaredDNSOrder, actionDNSOrder []string
+	for _, ref := range config.Route.RuleSet {
+		declaredDNSOrder = append(declaredDNSOrder, ref.Tag)
+	}
+	for _, rule := range config.DNS.Rules {
+		actionDNSOrder = append(actionDNSOrder, rule.RuleSet...)
+	}
+	if err := checkPriorityOrder("DNS rule-set declarations", declaredDNSOrder, dnsPriority); err != nil {
+		return err
+	}
+	if err := checkPriorityOrder("DNS rules", actionDNSOrder, dnsPriority); err != nil {
+		return err
+	}
 
 	var routeTags []string
 	for _, rule := range config.Route.Rules {
@@ -378,6 +392,15 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 		if ok && set.count() > 0 && !containsDNSRule(config.DNS.Rules, name) {
 			return fmt.Errorf("non-empty DNS rule set %q is not routed", name)
 		}
+	}
+	return nil
+}
+
+func checkPriorityOrder(name string, got, priority []string) error {
+	actual := filterExpectedRouteTags(got, priority)
+	want := filterExpectedRouteTags(priority, got)
+	if strings.Join(want, ",") != strings.Join(actual, ",") {
+		return fmt.Errorf("%s are out of priority order: %v", name, actual)
 	}
 	return nil
 }

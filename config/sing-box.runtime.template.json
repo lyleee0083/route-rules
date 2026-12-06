@@ -174,15 +174,15 @@
       },
       {
         "type": "local",
-        "tag": "dns-direct-domains",
-        "format": "binary",
-        "path": "config/dns-direct-domains.srs"
-      },
-      {
-        "type": "local",
         "tag": "dns-reject-domains",
         "format": "binary",
         "path": "config/dns-reject-domains.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-direct-domains",
+        "format": "binary",
+        "path": "config/dns-direct-domains.srs"
       },
       {
         "type": "local",
