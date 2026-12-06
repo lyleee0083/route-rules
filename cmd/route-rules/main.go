@@ -37,62 +37,6 @@ type headlessRule struct {
 	Port         []uint16 `json:"port,omitempty"`
 }
 
-type outputFile struct {
-	Route route `json:"route"`
-	DNS   dns   `json:"dns"`
-}
-
-type route struct {
-	RuleSet               []routeSet  `json:"rule_set"`
-	Rules                 []routeRule `json:"rules"`
-	DefaultDomainResolver string      `json:"default_domain_resolver"`
-}
-
-type routeSet struct {
-	Type   string `json:"type"`
-	Tag    string `json:"tag"`
-	Format string `json:"format"`
-	Path   string `json:"path"`
-}
-
-type routeRule struct {
-	IPCIDR       []string `json:"ip_cidr,omitempty"`
-	Domain       []string `json:"domain,omitempty"`
-	DomainSuffix []string `json:"domain_suffix,omitempty"`
-	Port         []uint16 `json:"port,omitempty"`
-	RuleSet      []string `json:"rule_set,omitempty"`
-	Action       string   `json:"action"`
-	Outbound     string   `json:"outbound,omitempty"`
-}
-
-type dns struct {
-	Servers []dnsServer `json:"servers"`
-	Rules   []dnsRule   `json:"rules,omitempty"`
-	Final   string      `json:"final"`
-}
-
-type dnsServer struct {
-	Type       string `json:"type"`
-	Tag        string `json:"tag"`
-	Server     string `json:"server"`
-	ServerPort uint16 `json:"server_port"`
-	Path       string `json:"path"`
-	TLS        dnsTLS `json:"tls"`
-	Detour     string `json:"detour"`
-}
-
-type dnsTLS struct {
-	Enabled    bool   `json:"enabled"`
-	ServerName string `json:"server_name"`
-}
-
-type dnsRule struct {
-	Domain       []string `json:"domain,omitempty"`
-	DomainSuffix []string `json:"domain_suffix,omitempty"`
-	Action       string   `json:"action"`
-	Server       string   `json:"server,omitempty"`
-}
-
 type groupKey struct {
 	typeName string
 	action   string
@@ -106,20 +50,19 @@ var typeOrder = map[string]int{"ip_cidr": 0, "domain": 1, "domain_suffix": 2, "p
 func main() {
 	inputPath := flag.String("input", "rules/custom-rules.json", "Path to custom rules JSON")
 	upstreamPath := flag.String("upstream", "work/adblocksingbox.json", "Path to upstream sing-box source rules JSON")
-	outputPath := flag.String("output", "dist/runtime-rules.json", "Path for generated sing-box runtime rules JSON")
 	rejectOutputPath := flag.String("reject-output", "work/rulesets/reject-upstream-residual.json", "Path for merged reject source JSON")
 	rulesOutputDir := flag.String("rules-output-dir", "work/rulesets", "Directory for temporary rule-set source JSON files")
 	cnIPNetDBPath := flag.String("cn-ipnetdb", "work/all_cn.txt", "IPNetDB China IPv4 CIDR source")
 	cnAPNICPath := flag.String("cn-apnic", "work/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
 	flag.Parse()
 
-	stats, err := generate(*inputPath, *upstreamPath, *outputPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath)
+	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("Generated runtime rules %s; upstream reject values %d -> %d; custom values %d; direct CN CIDRs %d.\n",
-		*outputPath, stats.upstreamInputValues, stats.upstreamRemaining, stats.customValues, stats.directCNValues)
+	fmt.Printf("Generated SRS source data; upstream reject values %d -> %d; custom values %d; direct CN CIDRs %d.\n",
+		stats.upstreamInputValues, stats.upstreamRemaining, stats.customValues, stats.directCNValues)
 }
 
 type generationStats struct {
@@ -129,7 +72,7 @@ type generationStats struct {
 	directCNValues      int
 }
 
-func generate(inputPath, upstreamPath, outputPath, rejectOutputPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath string) (generationStats, error) {
+func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -165,7 +108,7 @@ func generate(inputPath, upstreamPath, outputPath, rejectOutputPath, rulesOutput
 		}
 	}
 
-	directCN, err := readDirectCN(cidrsFromFiles(cnIPNetDBPath, cnAPNICPath))
+	directCN, err := readDirectCN([]string{cnIPNetDBPath, cnAPNICPath})
 	if err != nil {
 		return stats, err
 	}
@@ -180,35 +123,6 @@ func generate(inputPath, upstreamPath, outputPath, rejectOutputPath, rulesOutput
 		return stats, fmt.Errorf("write direct CN source: %w", err)
 	}
 
-	routeRules := []routeRule{
-		{IPCIDR: []string{"::/0"}, Action: "reject"},
-	}
-	routeRules = append(routeRules, policyRouteRuleSet("custom-reject", "reject")...)
-	routeRules = append(routeRules, policyRouteRuleSet("custom-direct", "direct")...)
-	routeRules = append(routeRules, policyRouteRuleSet("custom-proxy", "proxy")...)
-	routeRules = append(routeRules, routeRule{RuleSet: []string{"reject-upstream-residual"}, Action: "reject"})
-	routeRules = append(routeRules, routeRule{RuleSet: []string{"direct-cn"}, Action: "route", Outbound: "DIRECT"})
-	output := outputFile{
-		Route: route{
-			RuleSet: []routeSet{
-				{Type: "local", Tag: "custom-reject", Format: "binary", Path: "custom-reject.srs"},
-				{Type: "local", Tag: "custom-direct", Format: "binary", Path: "custom-direct.srs"},
-				{Type: "local", Tag: "custom-proxy", Format: "binary", Path: "custom-proxy.srs"},
-				{Type: "local", Tag: "reject-upstream-residual", Format: "binary", Path: "reject-rules.srs"},
-				{Type: "local", Tag: "direct-cn", Format: "binary", Path: "direct-cn.srs"},
-			},
-			Rules: routeRules, DefaultDomainResolver: "dns-alidns",
-		},
-		DNS: compileDNS(policies["direct"]),
-	}
-	encodedOutput, err := json.MarshalIndent(output, "", "  ")
-	if err != nil {
-		return stats, fmt.Errorf("encode sing-box config: %w", err)
-	}
-	encodedOutput = append(encodedOutput, '\n')
-	if err := writeFile(outputPath, encodedOutput); err != nil {
-		return stats, fmt.Errorf("write sing-box config: %w", err)
-	}
 	return stats, nil
 }
 
@@ -219,10 +133,6 @@ func writeSourceRuleSet(path string, sets matcherSets) error {
 		return err
 	}
 	return writeFile(path, append(encoded, '\n'))
-}
-
-func cidrsFromFiles(paths ...string) []string {
-	return paths
 }
 
 func readDirectCN(paths []string) (matcherSets, error) {
@@ -429,50 +339,6 @@ func toHeadlessRules(sets matcherSets) []headlessRule {
 		rules = append(rules, rule)
 	}
 	return rules
-}
-
-func policyRouteRuleSet(tag, policy string) []routeRule {
-	rule := routeRule{RuleSet: []string{tag}}
-	switch policy {
-	case "reject":
-		rule.Action = "reject"
-	case "direct":
-		rule.Action, rule.Outbound = "route", "DIRECT"
-	default:
-		rule.Action, rule.Outbound = "route", "PROXY"
-	}
-	return []routeRule{rule}
-}
-
-func compileDNS(direct matcherSets) dns {
-	rules := make([]dnsRule, 0, 2)
-	for _, typeName := range []string{"domain", "domain_suffix"} {
-		values := sortedValues(direct[typeName], false)
-		if len(values) == 0 {
-			continue
-		}
-		rule := dnsRule{Action: "route", Server: "dns-alidns"}
-		if typeName == "domain" {
-			rule.Domain = values
-		} else {
-			rule.DomainSuffix = values
-		}
-		rules = append(rules, rule)
-	}
-	return dns{
-		Servers: []dnsServer{
-			{
-				Type: "https", Tag: "dns-alidns", Server: "223.5.5.5", ServerPort: 443,
-				Path: "/dns-query", TLS: dnsTLS{Enabled: true, ServerName: "dns.alidns.com"}, Detour: "DIRECT",
-			},
-			{
-				Type: "https", Tag: "dns-cloudflare", Server: "1.1.1.1", ServerPort: 443,
-				Path: "/dns-query", TLS: dnsTLS{Enabled: true, ServerName: "cloudflare-dns.com"}, Detour: "PROXY",
-			},
-		},
-		Rules: rules,
-		Final: "dns-cloudflare",
-	}
 }
 
 func sortedValues(values map[string]struct{}, numeric bool) []string {

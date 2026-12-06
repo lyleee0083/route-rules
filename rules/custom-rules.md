@@ -43,7 +43,7 @@
 5. 剔除完全被自定义规则覆盖项后的上游 `reject` SRS。
 6. 无规则匹配时默认 `proxy`。
 
-构建后自定义匹配条件分别进入 `custom-reject.srs`、`custom-direct.srs`、`custom-proxy.srs`。动作与 SRS 引用由 `runtime-rules.json` 定义；完整脱敏模板见 [`config/sing-box.runtime.template.json`](../config/sing-box.runtime.template.json)。全局 IPv6 规则必须留在最终 `route.rules` 第一条。
+构建后自定义匹配条件分别进入 `custom-reject.srs`、`custom-direct.srs`、`custom-proxy.srs`。动作与 SRS 引用由手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)定义；全局 IPv6 规则必须留在最终 `route.rules` 第一条。
 
 ## DNS 分流
 

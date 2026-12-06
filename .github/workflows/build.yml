@@ -1,4 +1,4 @@
-name: Build sing-box runtime rules and SRS files
+name: Build sing-box runtime template and SRS files
 
 on:
   push:
@@ -51,12 +51,11 @@ jobs:
             https://ispip.clang.cn/all_cn_apnic.txt \
             --output work/all_cn_apnic.txt
 
-      - name: Generate runtime routing config and SRS source rules
+      - name: Merge rule sources
         run: |
           go run ./cmd/route-rules \
             -input rules/custom-rules.json \
             -upstream work/adblocksingbox.json \
-            -output dist/runtime-rules.json \
             -reject-output work/rulesets/reject-upstream-residual.json \
             -rules-output-dir work/rulesets \
             -cn-ipnetdb work/all_cn.txt \
@@ -78,18 +77,20 @@ jobs:
         run: |
           set -euo pipefail
           compiler=work/sing-box/sing-box
-          "$compiler" rule-set compile --output dist/custom-reject.srs work/rulesets/custom-reject.json
-          "$compiler" rule-set compile --output dist/custom-direct.srs work/rulesets/custom-direct.json
-          "$compiler" rule-set compile --output dist/custom-proxy.srs work/rulesets/custom-proxy.json
-          "$compiler" rule-set compile --output dist/reject-rules.srs work/rulesets/reject-upstream-residual.json
-          "$compiler" rule-set compile --output dist/direct-cn.srs work/rulesets/direct-cn.json
+          mkdir -p dist/config
+          "$compiler" rule-set compile --output dist/config/custom-reject.srs work/rulesets/custom-reject.json
+          "$compiler" rule-set compile --output dist/config/custom-direct.srs work/rulesets/custom-direct.json
+          "$compiler" rule-set compile --output dist/config/custom-proxy.srs work/rulesets/custom-proxy.json
+          "$compiler" rule-set compile --output dist/config/reject-rules.srs work/rulesets/reject-upstream-residual.json
+          "$compiler" rule-set compile --output dist/config/direct-cn.srs work/rulesets/direct-cn.json
+          cp dist/config/*.srs config/
+          "$compiler" check -c config/sing-box.runtime.template.json
+          cp config/sing-box.runtime.template.json dist/config/sing-box.runtime.template.json
 
-      - name: Upload runtime JSON and SRS outputs
+      - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@v7
         with:
           name: route-rules-${{ github.sha }}
-          path: |
-            dist/runtime-rules.json
-            dist/*.srs
+          path: dist/
           if-no-files-found: error
           retention-days: 30

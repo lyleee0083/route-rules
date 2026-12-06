@@ -123,12 +123,6 @@
     "rule_set": [
       {
         "type": "local",
-        "tag": "custom-reject",
-        "format": "binary",
-        "path": "config/custom-reject.srs"
-      },
-      {
-        "type": "local",
         "tag": "custom-direct",
         "format": "binary",
         "path": "config/custom-direct.srs"
@@ -161,12 +155,6 @@
       },
       {
         "action": "sniff"
-      },
-      {
-        "rule_set": [
-          "custom-reject"
-        ],
-        "action": "reject"
       },
       {
         "rule_set": [
