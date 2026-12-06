@@ -37,6 +37,12 @@ type sourcePolicy struct {
 	Downloads map[string]string `json:"downloads"`
 }
 
+type geoSiteSelection struct {
+	name      string
+	attribute string
+	dest      sets
+}
+
 type sets map[string]map[string]struct{}
 
 func main() {
@@ -117,18 +123,23 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy sets) error {
 	if err != nil {
 		return fmt.Errorf("read geosite.dat: %w", err)
 	}
-	wanted := make(map[string]sets)
+	wanted := make(map[string][]geoSiteSelection)
 	for _, entry := range policy.Direct {
 		if strings.HasPrefix(entry, "GEOSITE:") {
-			wanted[strings.ToLower(strings.TrimPrefix(entry, "GEOSITE:"))] = direct
+			addGeoSiteSelection(wanted, strings.TrimPrefix(entry, "GEOSITE:"), direct)
 		}
 	}
 	for _, entry := range policy.Proxy {
 		if strings.HasPrefix(entry, "GEOSITE:") {
-			wanted[strings.ToLower(strings.TrimPrefix(entry, "GEOSITE:"))] = proxy
+			addGeoSiteSelection(wanted, strings.TrimPrefix(entry, "GEOSITE:"), proxy)
 		}
 	}
 	found := make(map[string]bool)
+	for _, selections := range wanted {
+		for _, selection := range selections {
+			found[selection.name] = false
+		}
+	}
 	entries, err := bytesFields(data, 1)
 	if err != nil {
 		return fmt.Errorf("decode geosite.dat: %w", err)
@@ -139,11 +150,13 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy sets) error {
 			return fmt.Errorf("decode geosite entry: %w", err)
 		}
 		code := strings.ToLower(firstString(fields, 1))
-		destination, ok := wanted[code]
+		selections, ok := wanted[code]
 		if !ok {
 			continue
 		}
-		found[code] = true
+		for _, selection := range selections {
+			found[selection.name] = true
+		}
 		for _, rawDomain := range fields[2] {
 			domainFields, err := protoFields(rawDomain)
 			if err != nil {
@@ -158,10 +171,37 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy sets) error {
 			if typeName == "domain" || typeName == "domain_suffix" || typeName == "domain_keyword" {
 				value = strings.TrimSuffix(strings.ToLower(value), ".")
 			}
-			destination.add(typeName, value)
+			for _, selection := range selections {
+				if selection.attribute == "" || hasGeoSiteAttribute(domainFields[3], selection.attribute) {
+					selection.dest.add(typeName, value)
+				}
+			}
 		}
 	}
-	return requireCategories("geosite", wanted, found)
+	return requireCategoryNames("geosite", found)
+}
+
+func addGeoSiteSelection(wanted map[string][]geoSiteSelection, raw string, destination sets) {
+	name := strings.ToLower(raw)
+	category, attribute, hasAttribute := strings.Cut(name, "@")
+	selection := geoSiteSelection{name: name, dest: destination}
+	if hasAttribute {
+		selection.attribute = attribute
+	}
+	wanted[category] = append(wanted[category], selection)
+}
+
+func hasGeoSiteAttribute(rawAttributes [][]byte, wanted string) bool {
+	for _, raw := range rawAttributes {
+		fields, err := protoFields(raw)
+		if err != nil || !strings.EqualFold(firstString(fields, 1), wanted) {
+			continue
+		}
+		if len(fields[2]) == 0 || firstVarint(fields, 2) != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func addGeoIP(path string, policy sourcePolicy, direct, proxy sets) error {
@@ -181,6 +221,9 @@ func addGeoIP(path string, policy sourcePolicy, direct, proxy sets) error {
 		}
 	}
 	found := make(map[string]bool)
+	for category := range wanted {
+		found[category] = false
+	}
 	entries, err := bytesFields(data, 1)
 	if err != nil {
 		return fmt.Errorf("decode geoip.dat: %w", err)
@@ -216,12 +259,12 @@ func addGeoIP(path string, policy sourcePolicy, direct, proxy sets) error {
 			destination.add("ip_cidr", netip.PrefixFrom(addr, int(prefix)).Masked().String())
 		}
 	}
-	return requireCategories("geoip", wanted, found)
+	return requireCategoryNames("geoip", found)
 }
 
-func requireCategories(kind string, wanted map[string]sets, found map[string]bool) error {
+func requireCategoryNames(kind string, found map[string]bool) error {
 	missing := make([]string, 0)
-	for category := range wanted {
+	for category := range found {
 		if !found[category] {
 			missing = append(missing, category)
 		}
