@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: merged-sing-box-rules
@@ -68,43 +68,12 @@ jobs:
             --output dist/reject-rules.srs \
             dist/reject-rules.json
 
-      - name: Build command line binaries
-        shell: bash
-        run: |
-          set -euo pipefail
-          for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
-            IFS=/ read -r goos goarch <<< "$target"
-            extension=""
-            if [[ "$goos" == "windows" ]]; then extension=".exe"; fi
-            GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 \
-              go build -trimpath -ldflags="-s -w" \
-              -o "dist/route-rules-${goos}-${goarch}${extension}" ./cmd/route-rules
-          done
-          cp LICENSES/217heidai-adblockfilters-LICENSE.txt dist/LICENSE-adblockfilters.txt
-          cp UPSTREAM-NOTICE.md dist/UPSTREAM-NOTICE.md
-
-      - name: Publish merged rules to dist branch
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          mkdir -p work/publish
-          cp dist/custom-rules.json dist/reject-rules.json dist/reject-rules.srs \
-            dist/LICENSE-adblockfilters.txt dist/UPSTREAM-NOTICE.md work/publish/
-          git -C work/publish init --initial-branch=dist
-          git -C work/publish config user.name "github-actions[bot]"
-          git -C work/publish config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C work/publish add .
-          if ! git -C work/publish diff --cached --quiet; then
-            git -C work/publish commit -m "Update merged sing-box rules from ${GITHUB_SHA}"
-            git -C work/publish remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-            git -C work/publish push --force origin HEAD:dist
-          fi
-
-      - name: Upload merged config, ruleset, and binaries
+      - name: Upload JSON and SRS outputs
         uses: actions/upload-artifact@v7
         with:
           name: route-rules-${{ github.sha }}
-          path: dist/*
+          path: |
+            dist/*.json
+            dist/*.srs
           if-no-files-found: error
           retention-days: 30

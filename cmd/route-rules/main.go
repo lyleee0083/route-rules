@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-const mergedRuleSetURL = "https://raw.githubusercontent.com/lyleee0083/route-rules/dist/reject-rules.srs"
+const mergedRuleSetPath = "reject-rules.srs"
 
 type inputFile struct {
 	Rules []inputRule `json:"rules"`
@@ -54,8 +54,7 @@ type routeSet struct {
 	Type           string `json:"type"`
 	Tag            string `json:"tag"`
 	Format         string `json:"format"`
-	URL            string `json:"url"`
-	UpdateInterval string `json:"update_interval"`
+	Path           string `json:"path"`
 }
 
 type routeRule struct {
@@ -183,8 +182,8 @@ func generate(inputPath, upstreamPath, outputPath, rejectOutputPath string) (gen
 	output := outputFile{
 		Route: route{
 			RuleSet: []routeSet{{
-				Type: "remote", Tag: "reject-upstream-residual", Format: "binary",
-				URL: mergedRuleSetURL, UpdateInterval: "8h",
+				Type: "local", Tag: "reject-upstream-residual", Format: "binary",
+				Path: mergedRuleSetPath,
 			}},
 			Rules: routeRules, DefaultDomainResolver: "dns-alidns",
 		},

@@ -11,10 +11,10 @@ The project generates matching data and route/DNS fragments. It does not generat
 The first usable version should:
 
 1. Download `217heidai/adblockfilters` Rule 12, its full sing-box JSON source, as the mergeable upstream input.
-2. Merge upstream and custom reject matchers, compile one SRS with the sing-box 1.12.0 compiler, and publish it to this repository's `dist` branch every eight hours.
-3. Emit a mergeable route/DNS fragment referencing the generated SRS at its stable URL.
+2. Merge upstream and custom reject matchers, compile one SRS with the sing-box 1.12.0 compiler, and upload the generated JSON/SRS files as a GitHub Actions artifact every eight hours.
+3. Emit a mergeable route/DNS fragment referencing a local SRS file.
 4. Keep Rule 12'/13' documented as a future Lite alternative for smaller, domestic-domain-only coverage.
-5. Preserve upstream attribution and license information; publish generated data to a separate output branch, not the source branch.
+5. Preserve upstream attribution and license information in the source repository; keep generated outputs in workflow artifacts only.
 
 Parsing adblock subscription syntax, combining unrelated external lists, automatic policy classification, country databases, and editing a user's full sing-box config are out of the first milestone.
 
@@ -33,7 +33,7 @@ docs/
   custom-settings.md       # user-specific routing and rule preferences
 ```
 
-The upstream source is downloaded during builds, not committed. The `dist` branch stores the merged source JSON, compiled SRS, generated config, and upstream notice/license for direct use.
+The upstream source is downloaded during builds, not committed. The workflow's temporary `dist/` directory stages the merged source JSON, compiled SRS, and generated config before upload; it is not a Git branch.
 
 ## 4. Upstream
 
@@ -49,9 +49,9 @@ The upstream repository is GPL-3.0. Keep its attribution and license visible alo
 
 ## 5. Output contract
 
-### Remote rule set
+### Local rule set
 
-The snippet declares one `remote` rule set with `format: binary`, a stable tag, this repository's generated SRS URL, and `update_interval: 8h`.
+The snippet declares one `local` rule set with `format: binary`, the stable tag `reject-upstream-residual`, and path `reject-rules.srs`. Place this file beside the full local runtime config; the runtime-config generator resolves the path to an absolute local path.
 
 ### Route snippet
 
@@ -73,11 +73,11 @@ The generator always emits one global `::/0` IPv6 reject rule first and rejects 
 
 The generated DNS section routes explicitly direct custom domains through AliDNS DoH over `DIRECT`. The default resolver is Cloudflare DoH over `PROXY`, using an IP literal with the matching TLS server name. `route.default_domain_resolver` uses AliDNS to bootstrap proxy endpoint hostnames and avoid a DNS/proxy loop. The fragment does not redirect or hijack DNS traffic; these settings are used only when a query is explicitly sent to sing-box's DNS module. Applications and other DNS policies may handle their own DNS traffic.
 
-GitHub Actions downloads upstream JSON, merges and deduplicates it with custom rules, compiles the merged SRS with sing-box 1.12.0, publishes a stable config/SRS on the `dist` branch, builds Linux/Windows/macOS binaries for amd64 and arm64, and uploads all outputs as a 30-day workflow artifact. It runs on push, every eight hours, or manual dispatch.
+GitHub Actions downloads upstream JSON, merges and deduplicates it with custom rules, compiles the merged SRS with sing-box 1.12.0, and uploads only the generated JSON/SRS files as a 30-day workflow artifact. It runs on push, every eight hours, or manual dispatch; it does not publish a `dist` branch or build CLI binaries.
 
 ## 7. Validation and compatibility
 
-- Keep the upstream URL, SRS format, and eight-hour refresh interval aligned.
+- Keep the upstream URL, SRS format, and eight-hour workflow schedule aligned.
 - The upstream identifies its sing-box outputs as compatible with sing-box 1.12+; record this minimum in the integration docs.
 - Keep route-rule actions aligned with the current sing-box action schema.
 - Do not silently fall back to an alternate upstream if this URL is unavailable; a stale or changed feed should be visible to the user.
@@ -86,8 +86,8 @@ GitHub Actions downloads upstream JSON, merges and deduplicates it with custom r
 
 1. Download the upstream JSON source.
 2. Normalize/deduplicate it and remove values fully covered by custom policy.
-3. Compile and publish the residual upstream SRS and generated config.
-4. Keep upstream licensing and attribution alongside published data.
+3. Compile the residual upstream SRS and upload generated JSON/SRS files as an Actions artifact.
+4. Keep upstream licensing and attribution in the source repository.
 
 ## 9. Decisions still needed
 

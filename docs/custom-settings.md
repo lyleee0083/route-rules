@@ -10,7 +10,7 @@
 | reject 规则上游 | [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) |
 | 上游合并输入 | 完整版 Rule 12，sing-box JSON 源规则 |
 | 上游最终规则集 | 被自定义规则优先级消解、去重后的上游 reject SRS；自定义 reject/direct/proxy 规则由同一生成配置应用 |
-| 上游剩余规则集地址 | `https://raw.githubusercontent.com/lyleee0083/route-rules/dist/reject-rules.srs` |
+| 上游剩余规则集文件 | 从 GitHub Actions artifact 下载 `reject-rules.srs`；本地完整运行配置默认读取 `config/reject-rules.srs` |
 | 自动刷新 | GitHub Actions 每 8 小时下载上游并重新生成 |
 | 命中后的动作 | `reject` |
 | 无规则匹配时的默认策略 | `proxy` |
@@ -34,7 +34,7 @@
 - 具体的自定义域名、IP 和策略条目记录在 [自定义规则文档](../rules/custom-rules.md)。
 - 唯一的全局 IPv6 拒绝规则必须为第一条、最高优先级；之后按 reject、direct、proxy 顺序输出自定义规则，再匹配合并后的上游 reject SRS。未命中时默认 proxy。详见[自定义规则文档](../rules/custom-rules.md)。
 - 自定义规则整体高于上游 reject；自定义内部策略冲突按 `reject` > `direct` > `proxy` 解决。完全被自定义规则覆盖的上游值从上游 SRS 剔除；同类规则归并，值规范化后去重。
-- 自定义规则源为 `rules/custom-rules.json`；Go 生成器输出到 `config/custom-rules.json`。GitHub Actions 编译多平台二进制并上传生成文件作为 workflow artifact。
+- 自定义规则源为 `rules/custom-rules.json`；Go 生成器输出到 `config/custom-rules.json`。GitHub Actions 将 JSON 和 SRS 文件上传为 workflow artifact，不生成多平台二进制。
 - 代理流量的 DNS 默认使用 Cloudflare DoH，DoH 连接必须经 `PROXY`；匹配直连策略的自定义域名使用 AliDNS DoH 并经 `DIRECT`。DoH 上游用 IP 连接并保留 TLS 主机名，避免先通过明文 DNS 查询 DoH 主机名。
 - 将生成配置并入完整配置时，保留 `route.default_domain_resolver: dns-alidns` 作为代理节点域名的引导解析。本项目不重定向 DNS；只有明确发送给 sing-box DNS 模块的查询才使用这里配置的 AliDNS/Cloudflare 分流。应用自带 DoH/DoT 和其他 DNS 策略由应用或其他配置处理。
 - sing-box 配置同时引用自定义策略和经过自定义优先级处理的上游 SRS；相同类型且相同值的重复项只输出一次。

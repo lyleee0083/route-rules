@@ -2,11 +2,10 @@
   "route": {
     "rule_set": [
       {
-        "type": "remote",
+        "type": "local",
         "tag": "reject-upstream-residual",
         "format": "binary",
-        "url": "https://raw.githubusercontent.com/lyleee0083/route-rules/dist/reject-rules.srs",
-        "update_interval": "8h"
+        "path": "reject-rules.srs"
       }
     ],
     "rules": [
