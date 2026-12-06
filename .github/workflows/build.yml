@@ -78,12 +78,35 @@ jobs:
           set -euo pipefail
           compiler=work/sing-box/sing-box
           mkdir -p dist/config
-          "$compiler" rule-set compile --output dist/config/custom-reject.srs work/rulesets/custom-reject.json
-          "$compiler" rule-set compile --output dist/config/custom-direct.srs work/rulesets/custom-direct.json
-          "$compiler" rule-set compile --output dist/config/custom-proxy.srs work/rulesets/custom-proxy.json
-          "$compiler" rule-set compile --output dist/config/reject-rules.srs work/rulesets/reject-upstream-residual.json
-          "$compiler" rule-set compile --output dist/config/direct-cn.srs work/rulesets/direct-cn.json
-          cp dist/config/*.srs config/
+          while IFS='|' read -r tag output source; do
+            source="work/rulesets/$source"
+            count="$(jq '.rules | length' "$source")"
+            if [ "$count" -eq 0 ]; then
+              if jq -e --arg tag "$tag" '.route.rule_set | any(.tag == $tag)' config/sing-box.runtime.template.json >/dev/null; then
+                echo "Empty ruleset '$tag' is still referenced by the runtime template. Remove its reference before publishing."
+                exit 1
+              fi
+              echo "Skipping empty ruleset: $tag"
+              continue
+            fi
+            if ! jq -e --arg tag "$tag" '.route.rule_set | any(.tag == $tag)' config/sing-box.runtime.template.json >/dev/null || \
+               ! jq -e --arg tag "$tag" '.route.rules | any((.rule_set // []) | index($tag))' config/sing-box.runtime.template.json >/dev/null; then
+              echo "Non-empty ruleset '$tag' must be referenced and routed in the runtime template."
+              exit 1
+            fi
+            "$compiler" rule-set compile --output "dist/config/$output.srs" "$source"
+          done <<'EOF'
+          custom-reject|custom-reject|custom-reject.json
+          custom-direct|custom-direct|custom-direct.json
+          custom-proxy|custom-proxy|custom-proxy.json
+          reject-upstream-residual|reject-rules|reject-upstream-residual.json
+          direct-cn|direct-cn|direct-cn.json
+          EOF
+          shopt -s nullglob
+          compiled_srs=(dist/config/*.srs)
+          if (( ${#compiled_srs[@]} > 0 )); then
+            cp "${compiled_srs[@]}" config/
+          fi
           "$compiler" check -c config/sing-box.runtime.template.json
           cp config/sing-box.runtime.template.json dist/config/sing-box.runtime.template.json
 

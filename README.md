@@ -11,11 +11,11 @@ Actions 每 8 小时、推送 `sing-box` 分支或手动触发时，下载并处
 - `config/reject-rules.srs`：上游 reject 匹配集。
 - `config/direct-cn.srs`：中国 IPv4 直连匹配集。
 
-SRS 只存规则匹配条件，不含动作。构建用的 JSON 源仅放在临时目录，不上传。工件保留 30 天；不生成可执行文件，也不发布 `dist` 分支。
+SRS 只存规则匹配条件，不含动作。所有空规则集都跳过，不输出空 SRS；非空规则集必须在运行模板中引用并配置路由动作。构建用的 JSON 源仅放在临时目录，不上传。工件保留 30 天；不生成可执行文件，也不发布 `dist` 分支。
 
 ## 规则优先级
 
-全局 IPv6 `::/0` reject 是运行路由第一条；之后依次为自定义 reject、direct、proxy、上游 reject、中国 IPv4 direct。未命中时由完整配置的 `final: PROXY` 处理。自定义规则整体优先于上游 reject；自定义冲突按 reject > direct > proxy。
+全局 IPv6 `::/0` reject 是运行路由第一条；当前随后为自定义 direct、proxy、上游 reject、中国 IPv4 direct。自定义 reject 目前为空；任一规则集为空都不输出对应 SRS。规则集非空时，模板需包含对应引用和路由动作。未命中时由完整配置的 `final: PROXY` 处理。自定义规则整体优先于上游 reject；自定义冲突按 reject > direct > proxy。
 
 两个中国 IPv4 上游合并去重；被 reject 或自定义规则覆盖的 CIDR 不加入直连集。DNS 不重定向或劫持：明确发送到 sing-box DNS 的直连域名查询走 AliDNS DoH/DIRECT，其余走 Cloudflare DoH/PROXY。
 

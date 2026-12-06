@@ -15,7 +15,7 @@
 ## 文件职责
 
 - `config/sing-box.runtime.template.json` 是手动维护的完整运行模板，定义规则集引用、路由动作、DNS、TUN 和脱敏出站示例。
-- 当前输出四个 SRS，只保存匹配条件：自定义 direct/proxy、剩余上游 reject、中国 IPv4 direct。自定义 reject 规则为空，因此不输出空文件；以后增加时由用户手动更新模板及路由。
+- 当前输出四个非空 SRS，只保存匹配条件：自定义 direct/proxy、剩余上游 reject、中国 IPv4 direct。所有空规则集都不输出 SRS；规则集变空或新增规则集时，需手动同步运行模板引用与路由。
 - JSON 源文件只在 GitHub Actions 临时构建中使用，不是运行规则输出。
 - 本地个人订阅配置生成器不属于公开仓库；个人节点通过手动修改本地副本维护。
 

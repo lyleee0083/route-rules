@@ -15,6 +15,6 @@
 
 ## Build and outputs
 
-GitHub Actions runs on push to `sing-box`, manual dispatch, and every eight hours. It resolves the current stable sing-box release to compile SRS. Each successful run uploads `config/sing-box.runtime.template.json` and four non-empty matcher-only SRS files as an Artifact retained for 30 days. An empty custom reject set is omitted. Temporary JSON rule sources are not uploaded. No command-line binaries or `dist` branch are published.
+GitHub Actions runs on push to `sing-box`, manual dispatch, and every eight hours. It resolves the current stable sing-box release to compile SRS. Each successful run uploads `config/sing-box.runtime.template.json` and four non-empty matcher-only SRS files as an Artifact retained for 30 days. All empty rule sets are omitted. Temporary JSON rule sources are not uploaded. No command-line binaries or `dist` branch are published.
 
 The template JSON is a runtime configuration maintained in the repository; it is manually edited and contains no personal subscription data. SRS files contain matchers only; routing actions are defined by the runtime template.
