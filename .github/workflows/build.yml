@@ -79,10 +79,10 @@ jobs:
         id: upstream-snapshot
         run: |
           set -euo pipefail
-          mkdir -p upstream/data/217heidai upstream/data/ipnetdb upstream/data/loyalsoldier upstream/data/aethersailor/rule
+          mkdir -p upstream/data/217heidai upstream/data/china-ipv4 upstream/data/loyalsoldier upstream/data/aethersailor/rule
           cp work/adblocksingbox.srs upstream/data/217heidai/adblocksingbox.srs
-          cp work/all_cn.txt upstream/data/ipnetdb/all_cn.txt
-          cp work/all_cn_apnic.txt upstream/data/ipnetdb/all_cn_apnic.txt
+          cp work/all_cn.txt upstream/data/china-ipv4/all_cn.txt
+          cp work/all_cn_apnic.txt upstream/data/china-ipv4/all_cn_apnic.txt
           cp work/geosite.dat upstream/data/loyalsoldier/geosite.dat
           cp work/geoip.dat upstream/data/loyalsoldier/geoip.dat
           cp work/aethersailor-index.ini upstream/data/aethersailor/Custom_Clash_Full.ini
