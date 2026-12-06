@@ -18,9 +18,9 @@ type matcherRule struct {
 	DomainKeyword   []string `json:"domain_keyword"`
 	DomainRegex     []string `json:"domain_regex"`
 	IPCIDR          stringList `json:"ip_cidr"`
-	Port            []uint16 `json:"port"`
+	Port            uint16List `json:"port"`
 	PortRange       []string `json:"port_range"`
-	SourcePort      []uint16 `json:"source_port"`
+	SourcePort      uint16List `json:"source_port"`
 	SourcePortRange []string `json:"source_port_range"`
 }
 
@@ -37,6 +37,22 @@ func (values *stringList) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*values = []string{value}
+	return nil
+}
+
+type uint16List []uint16
+
+func (values *uint16List) UnmarshalJSON(data []byte) error {
+	var list []uint16
+	if err := json.Unmarshal(data, &list); err == nil {
+		*values = list
+		return nil
+	}
+	var value uint16
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*values = []uint16{value}
 	return nil
 }
 
@@ -264,12 +280,12 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 					}
 				}
 			}
-			for _, port := range rule.Port {
+			for _, port := range []uint16(rule.Port) {
 				if err := addUnique(set, "port", strconv.Itoa(int(port)), name); err != nil {
 					return nil, err
 				}
 			}
-			for _, port := range rule.SourcePort {
+			for _, port := range []uint16(rule.SourcePort) {
 				if err := addUnique(set, "source_port", strconv.Itoa(int(port)), name); err != nil {
 					return nil, err
 				}
