@@ -70,6 +70,7 @@ type setReference struct {
 
 type routeRule struct {
 	IPCIDR  []string `json:"ip_cidr"`
+	Port    []uint16 `json:"port"`
 	RuleSet []string `json:"rule_set"`
 	Action  string   `json:"action"`
 	Outbound string  `json:"outbound"`
@@ -97,6 +98,7 @@ type runtimeConfig struct {
 		AutoRoute  bool   `json:"auto_route"`
 		StrictRoute bool  `json:"strict_route"`
 		DNSMode    string `json:"dns_mode"`
+		DNSAddress []string `json:"dns_address"`
 	} `json:"inbounds"`
 	DNS struct {
 		Servers []dnsServer `json:"servers"`
@@ -191,9 +193,6 @@ func checkRuntime(config runtimeConfig) error {
 				}
 			}
 		}
-		if rule.Action == "hijack-dns" {
-			return errors.New("runtime config must not redirect DNS")
-		}
 	}
 	if ipv6Rules != 1 {
 		return fmt.Errorf("runtime has %d IPv6 route matchers, want exactly one", ipv6Rules)
@@ -201,17 +200,29 @@ func checkRuntime(config runtimeConfig) error {
 	tunFound := false
 	for _, inbound := range config.Inbounds {
 		if inbound.Type == "dns" {
-			return errors.New("runtime config must not add a DNS inbound or redirect")
+			return errors.New("runtime config must not add a standalone DNS inbound")
 		}
 		if inbound.Type == "tun" {
 			tunFound = true
-			if !inbound.AutoRoute || !inbound.StrictRoute || inbound.DNSMode != "disabled" {
-				return errors.New("TUN must enable auto_route/strict_route and disable DNS interception")
+			if !inbound.AutoRoute || !inbound.StrictRoute || inbound.DNSMode != "native" || len(inbound.DNSAddress) != 1 || inbound.DNSAddress[0] != "172.19.0.2" {
+				return errors.New("TUN must enable auto_route/strict_route and native DNS at 172.19.0.2")
 			}
 		}
 	}
 	if !tunFound {
 		return errors.New("runtime config has no TUN inbound")
+	}
+	if len(config.Route.Rules) < 3 {
+		return errors.New("runtime route must include IPv6 reject, scoped DNS handling, and sniff")
+	}
+	dnsRule := config.Route.Rules[1]
+	if dnsRule.Action != "hijack-dns" || len(dnsRule.IPCIDR) != 1 || dnsRule.IPCIDR[0] != "172.19.0.2/32" || len(dnsRule.Port) != 1 || dnsRule.Port[0] != 53 {
+		return errors.New("the second route rule must handle only port 53 sent to the TUN DNS address")
+	}
+	for ruleIndex, rule := range config.Route.Rules {
+		if rule.Action == "hijack-dns" && ruleIndex != 1 {
+			return errors.New("DNS handling must only match the configured TUN DNS address")
+		}
 	}
 	if config.DNS.Final != "dns-cloudflare" {
 		return fmt.Errorf("dns.final = %q, want dns-cloudflare", config.DNS.Final)

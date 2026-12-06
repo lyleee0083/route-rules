@@ -6,7 +6,9 @@
 
 本地使用时可直接复制模板并手动替换占位节点。真实节点地址、认证口令和证书 pin 只保存在自己的本地配置中，不要提交到公开仓库、issue 或构建工件。
 
-模板使用 TUN 全局入口、`PROXY` 选择器、AliDNS `DIRECT` 和 Cloudflare DoH `PROXY`。当前路由顺序为全局 IPv6 `::/0` reject 第一条、sniff、自定义 reject/direct/proxy、上游 reject/direct/proxy；中国 IPv4 CIDR 已并入上游 direct；未命中时走 PROXY。除全局 `::/0` 外不保留 IPv6 CIDR。所有进入 TUN 的目标 IPv6 连接都会由首条规则拒绝；绕过 TUN 的流量不受 sing-box 路由控制。DNS 不被重定向；应用自带 DNS/DoH 由应用或其他策略处理。
+模板使用 TUN 全局入口、`PROXY` 选择器、AliDNS `DIRECT` 和 Cloudflare DoH `PROXY`。当前路由顺序为全局 IPv6 `::/0` reject 第一条、仅匹配 TUN DNS 地址 `172.19.0.2:53` 的 DNS 处理、sniff、自定义 reject/direct/proxy、上游 reject/direct/proxy；中国 IPv4 CIDR 已并入上游 direct；未命中时走 PROXY。除全局 `::/0` 外不保留 IPv6 CIDR。所有进入 TUN 的目标 IPv6 连接都会由首条规则拒绝；绕过 TUN 的流量不受 sing-box 路由控制。
+
+TUN 使用 `dns_mode: native`，运行时将系统接口 DNS 指向 `172.19.0.2`，该地址收到的 53 端口查询进入 sing-box DNS 模块；发往其他 DNS 地址的连接不被重定向，应用自带 DoH/DoT 按普通连接路由。停止 sing-box 时，TUN 虚拟接口随进程关闭，接口 DNS 配置随之撤销；物理网卡原有 DNS 设置不由此模板改写。
 
 最终 DIRECT 和 reject 域名规则集使用 AliDNS DoH；最终 PROXY 和未分类域名使用 Cloudflare DoH。DNS 专用 SRS 仅包含域名匹配项，由构建流程从最终合并后的动作规则生成。reject 域名解析后，目标连接仍会被 reject 路由规则拒绝。
 

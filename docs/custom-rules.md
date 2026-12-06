@@ -1,6 +1,6 @@
 # 自定义分流规则
 
-本文件记录个人自定义规则。唯一的全局 IPv6 规则必须放在最终 sing-box `route.rules` 列表第一条，优先级最高；随后是自定义策略和上游 reject 规则。本项目不重定向或劫持 DNS。
+本文件记录个人自定义规则。唯一的全局 IPv6 规则必须放在最终 sing-box `route.rules` 列表第一条，优先级最高；随后是自定义策略和上游 reject 规则。本项目不对发往其他 DNS 地址的查询做全局重定向或劫持。
 
 规则输出按“匹配类型 + 动作”归并，匹配值规范化后去重。自定义规则整体优先于上游 reject；自定义内部冲突按 `reject` > `direct` > `proxy` 消解。完全被自定义规则覆盖的上游值从剩余 SRS 中移除。不同匹配类型仍各自成规则，避免改变语义。
 
@@ -55,5 +55,5 @@
 - 命中最终 `DIRECT` 域名规则集的 DNS 查询使用 AliDNS DoH，经 `DIRECT` 出站；包括自定义和所有上游 direct 域名。
 - 命中最终 `PROXY` 域名规则集的 DNS 查询使用 Cloudflare DoH，经 `PROXY` 出站；未命中其它域名规则时也使用 Cloudflare DoH。
 - 端口直连规则无法单独决定 DNS 解析器，因为 DNS 查询发生时还没有目标连接端口；此类查询使用默认 Cloudflare DoH。
-- 本项目不重定向或劫持 DNS，也不处理一般的 TCP/UDP 53 流量。AliDNS/Cloudflare 分流仅适用于明确发送给 sing-box DNS 模块的查询；应用自带 DoH/DoT 和其他 DNS 流量由应用自身或其他策略处理。
+- TUN 使用 `dns_mode: native` 把系统接口 DNS 指向 `172.19.0.2`；只有发往该地址的 53 端口查询交给 sing-box DNS 模块，发往其他 DNS 地址的流量不重定向到 DNS 模块。应用自带 DoH/DoT 按普通连接路由。
 - 运行模板的 `route.default_domain_resolver` 使用 AliDNS，为出站节点配置中的域名服务器地址做启动解析，这类查询会直连；代理业务目标域名仍按默认规则使用经 `PROXY` 转发的 Cloudflare DoH。严格避免节点地址查询直连时，可在本地使用节点 IP 或另行配置可启动的安全解析链路。详见[运行配置说明](../docs/sing-box-runtime.md)。
