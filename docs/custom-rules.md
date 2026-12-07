@@ -33,6 +33,7 @@
 | `domain` | `apple-relay.akamaized.net` | Apple Private Relay |
 | `domain` | `cp4.cloudflare.com` | Cloudflare |
 | `domain` | `24bit.net` | 自定义代理域名 |
+| `domain` | `registry.npmjs.org` | npm Registry，经代理访问 |
 | `domain_suffix` | `smoot.apple.com` | Apple 服务；匹配主域及其子域 |
 | `ip_cidr` | `1.1.1.1/32` | Cloudflare DoH 服务器 IP，代理 |
 
