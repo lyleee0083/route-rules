@@ -8,6 +8,7 @@
 | 中国 IPv4 直连上游 | [Clang IPNetDB all_cn.txt](https://ispip.clang.cn/all_cn.txt)；[Clang APNIC all_cn_apnic.txt](https://ispip.clang.cn/all_cn_apnic.txt) |
 | GeoSite/GeoIP 上游 | [Loyalsoldier geosite.dat](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat)；[geoip.dat](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat)；只导入手动映射的分类 |
 | GeoSite 类别包含关系 | 父类别递归包含另一个单独映射的类别时，从父类别贡献中扣除该子类别；子类别仍按自己的 direct/proxy 映射导入 |
+| GeoSite include 变更检查 | 同步任务从 `v2fly/domain-list-community` 生成并提交关系快照；构建仅用已提交快照与接受基线及排除映射比对。关系增删或映射不一致会生成报告并暂停构建 |
 | Aethersailor 上游 | [索引](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini) 及索引中固定映射的 6 个 MRS/YAML 文件；MRS 用 Mihomo 转换，YAML 直接解析 |
 | 自定义规则优先级 | reject > direct > proxy；自定义整体高于上游 reject |
 | 上游规则次序 | reject > merged direct > proxy；中国 IPv4 列表并入 merged direct |

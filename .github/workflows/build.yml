@@ -39,6 +39,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Set up Go for GeoSite snapshot
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
       - name: Download upstream sources
         run: |
           set -euo pipefail
@@ -61,6 +67,20 @@ jobs:
           curl --fail --location --silent --show-error \
             https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat \
             --output work/geoip.dat
+          geosite_source_sha="$(curl --fail --location --silent --show-error \
+            https://api.github.com/repos/v2fly/domain-list-community/commits/master | jq -r '.sha')"
+          test -n "$geosite_source_sha"
+          test "$geosite_source_sha" != "null"
+          curl --fail --location --silent --show-error \
+            "https://codeload.github.com/v2fly/domain-list-community/zip/${geosite_source_sha}" \
+            --output work/domain-list-community.zip
+          mkdir -p work/domain-list-community
+          unzip -q work/domain-list-community.zip -d work/domain-list-community
+          geosite_source_dir="$(find work/domain-list-community -mindepth 1 -maxdepth 1 -type d -name 'domain-list-community-*' -print -quit)/data"
+          go run ./tools/geosite-include-check \
+            -source-dir "$geosite_source_dir" \
+            -policy upstream/aethersailor-policy-map.json \
+            -write-snapshot work/geosite-include-snapshot.json
           while IFS='|' read -r name url; do
             curl --fail --location --silent --show-error "$url" --output "work/upstream/$name"
           done <<'EOF'
@@ -76,7 +96,7 @@ jobs:
         id: sync
         run: |
           set -euo pipefail
-          mkdir -p upstream/data/217heidai upstream/data/clang upstream/data/loyalsoldier upstream/data/aethersailor/rule
+          mkdir -p upstream/data/217heidai upstream/data/clang upstream/data/loyalsoldier upstream/data/aethersailor/rule upstream/data/v2fly
           cp work/adblocksingbox.srs upstream/data/217heidai/adblocksingbox.srs
           cp work/all_cn.txt upstream/data/clang/all_cn.txt
           cp work/all_cn_apnic.txt upstream/data/clang/all_cn_apnic.txt
@@ -89,6 +109,7 @@ jobs:
           cp work/upstream/Custom_Proxy_Classical_IP.yaml upstream/data/aethersailor/rule/
           cp work/upstream/Steam_CDN_Classical.yaml upstream/data/aethersailor/rule/
           cp work/upstream/Custom_Port_Direct.yaml upstream/data/aethersailor/rule/
+          cp work/geosite-include-snapshot.json upstream/data/v2fly/geosite-include-snapshot.json
           git add upstream/data
           if ! git diff --cached --quiet -- upstream/data; then
             git -c user.name='github-actions[bot]' \
@@ -130,6 +151,29 @@ jobs:
           cp upstream/data/aethersailor/Custom_Clash_Full.ini work/aethersailor-index.ini
           cp upstream/data/aethersailor/rule/* work/upstream/
 
+      - name: Compare GeoSite include snapshot with accepted baseline
+        id: geosite-include-check
+        continue-on-error: true
+        run: |
+          set +e
+          go run ./tools/geosite-include-check \
+            -snapshot upstream/data/v2fly/geosite-include-snapshot.json \
+            -baseline upstream/geosite-include-manifest.json \
+            -policy upstream/aethersailor-policy-map.json \
+            -report work/geosite-include-change-report.md
+          status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Upload GeoSite include change report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: geosite-include-review-${{ needs.sync-upstream.outputs.source_sha }}
+          path: work/geosite-include-change-report.md
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Compare upstream index with fixed manual mapping
         id: index-check
         continue-on-error: true
@@ -153,10 +197,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Hold build for upstream index review
-        if: steps.index-check.outputs.status != '0'
+      - name: Hold build until upstream reviews pass
+        if: steps.geosite-include-check.outputs.status != '0' || steps.index-check.outputs.status != '0'
         run: |
-          echo "The upstream index changed or introduced an unmapped source. Review the upstream-index-review Artifact before publishing affected rules."
+          echo "GeoSite include check status: ${{ steps.geosite-include-check.outputs.status }}"
+          echo "Aethersailor index check status: ${{ steps.index-check.outputs.status }}"
+          echo "Review the uploaded GeoSite and Aethersailor reports before compiling."
           exit 1
 
       - name: Download latest stable sing-box compiler
