@@ -27,7 +27,8 @@
         "apple-relay.cloudflare.com",
         "apple-relay.akamaized.net",
         "cp4.cloudflare.com",
-        "24bit.net"
+        "24bit.net",
+        "registry.npmjs.org"
       ],
       "action": "proxy"
     },
