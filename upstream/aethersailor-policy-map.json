@@ -37,6 +37,18 @@
     "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Proxy_Domain.mrs": "https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Domain.mrs",
     "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Proxy_Classical_IP.yaml": "https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Classical_IP.yaml"
   },
+  "geosite_exclusions": {
+    "apple": ["apple-tvplus"],
+    "category-ai-!cn": ["anthropic", "openai", "xai"],
+    "category-communication": ["discord", "telegram"],
+    "category-dev": ["category-container", "docker", "github"],
+    "category-entertainment": ["apple-tvplus", "bahamut", "disney", "hbo", "netflix", "primevideo", "spotify", "steam", "tiktok", "youtube"],
+    "category-games": ["steam"],
+    "cn": ["category-ai-cn", "tiktok"],
+    "geolocation-!cn": ["anthropic", "apple", "apple-tvplus", "bahamut", "bing", "category-ai-!cn", "category-communication", "category-container", "category-cryptocurrency", "category-dev", "category-ecommerce", "category-entertainment", "category-media", "category-scholar-!cn", "category-social-media-!cn", "discord", "disney", "docker", "github", "google", "googlefcm", "hbo", "microsoft", "netflix", "onedrive", "openai", "paypal", "primevideo", "spotify", "steam", "telegram", "tiktok", "xai", "youtube", "zoom"],
+    "google": ["googlefcm", "youtube"],
+    "microsoft": ["bing", "github", "onedrive"]
+  },
   "direct": [
     "GEOSITE:private",
     "GEOIP:private",
