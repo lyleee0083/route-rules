@@ -32,15 +32,17 @@ type matcher struct {
 }
 
 type sourcePolicy struct {
-	Direct    []string          `json:"direct"`
-	Proxy     []string          `json:"proxy"`
-	Downloads map[string]string `json:"downloads"`
+	Direct            []string            `json:"direct"`
+	Proxy             []string            `json:"proxy"`
+	Downloads         map[string]string   `json:"downloads"`
+	GeoSiteExclusions map[string][]string `json:"geosite_exclusions"`
 }
 
 type geoSiteSelection struct {
 	name      string
 	attribute string
-	dest      sets
+	matchers  sets
+	action    sets
 }
 
 type sets map[string]map[string]struct{}
@@ -176,9 +178,29 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy sets) error {
 			}
 			for _, selection := range selections {
 				if selection.attribute == "" || hasGeoSiteAttribute(domainFields[3], selection.attribute) {
-					selection.dest.add(typeName, value)
+					selection.matchers.add(typeName, value)
 				}
 			}
+		}
+	}
+	for parent, children := range policy.GeoSiteExclusions {
+		if len(wanted[parent]) == 0 {
+			return fmt.Errorf("geosite exclusions reference unmapped parent category %q", parent)
+		}
+		for _, child := range children {
+			if len(wanted[child]) == 0 {
+				return fmt.Errorf("geosite exclusions for %q reference unmapped child category %q", parent, child)
+			}
+		}
+	}
+	for category, selections := range wanted {
+		for _, selection := range selections {
+			for _, child := range policy.GeoSiteExclusions[category] {
+				for _, childSelection := range wanted[child] {
+					subtractSets(selection.matchers, childSelection.matchers)
+				}
+			}
+			mergeSets(selection.action, selection.matchers)
 		}
 	}
 	return requireCategoryNames("geosite", found)
@@ -187,7 +209,7 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy sets) error {
 func addGeoSiteSelection(wanted map[string][]geoSiteSelection, raw string, destination sets) {
 	name := strings.ToLower(raw)
 	category, attribute, hasAttribute := strings.Cut(name, "@")
-	selection := geoSiteSelection{name: name, dest: destination}
+	selection := geoSiteSelection{name: name, matchers: newSets(), action: destination}
 	if hasAttribute {
 		selection.attribute = attribute
 	}
@@ -462,6 +484,22 @@ func newSets() sets {
 }
 
 func (s sets) add(kind, value string) { s[kind][value] = struct{}{} }
+
+func mergeSets(destination, source sets) {
+	for kind, values := range source {
+		for value := range values {
+			destination.add(kind, value)
+		}
+	}
+}
+
+func subtractSets(destination, excluded sets) {
+	for kind, values := range excluded {
+		for value := range values {
+			delete(destination[kind], value)
+		}
+	}
+}
 
 func writeRuleSet(path string, values sets) error {
 	result := ruleSet{Version: 2}
