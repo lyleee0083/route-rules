@@ -338,14 +338,27 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 }
 
 func loadSourceSets(dir string) (map[string]matcherSets, error) {
-	names := []string{
-		"custom-reject", "custom-direct", "custom-proxy", "reject-rules",
-		"direct-upstream", "proxy-upstream", "direct-geosite-deferred", "proxy-geosite-exceptions",
-		"dns-reject-domains", "dns-direct-domains", "dns-proxy-domains", "dns-proxy-geosite-exceptions",
+	names := []struct {
+		name string
+		file string
+	}{
+		{"custom-reject", "custom-reject"},
+		{"custom-direct", "custom-direct"},
+		{"custom-proxy", "custom-proxy"},
+		{"reject-rules", "reject-upstream-residual"},
+		{"direct-upstream", "direct-upstream"},
+		{"proxy-upstream", "proxy-upstream"},
+		{"direct-geosite-deferred", "direct-geosite-deferred"},
+		{"proxy-geosite-exceptions", "proxy-geosite-exceptions"},
+		{"dns-reject-domains", "dns-reject-domains"},
+		{"dns-direct-domains", "dns-direct-domains"},
+		{"dns-proxy-domains", "dns-proxy-domains"},
+		{"dns-proxy-geosite-exceptions", "dns-proxy-geosite-exceptions"},
 	}
 	sets := make(map[string]matcherSets, len(names))
-	for _, name := range names {
-		file := filepath.Join(dir, name+".json")
+	for _, sourceFile := range names {
+		name := sourceFile.name
+		file := filepath.Join(dir, sourceFile.file+".json")
 		data, err := os.ReadFile(file)
 		if err != nil {
 			return nil, fmt.Errorf("read intermediate %s: %w", name, err)
