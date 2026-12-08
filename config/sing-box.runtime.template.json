@@ -212,7 +212,7 @@
         ],
         "action": "route",
         "outbound": "DIRECT"
-      },
+      }
     ],
     "final": "PROXY",
     "auto_detect_interface": true,
