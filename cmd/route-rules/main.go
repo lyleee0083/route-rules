@@ -172,6 +172,29 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	proxyDomains := selectDomainMatchers(policies["proxy"], proxyUpstream)
 	dnsProxyExceptions := selectDomainMatchers(proxyExceptions)
 	rejectDomains := selectDomainMatchers(policies["reject"], upstreamRemaining)
+
+	routeReject := newMatcherSets()
+	mergeMatcherSets(routeReject, policies["reject"])
+	mergeMatcherSets(routeReject, upstreamRemaining)
+	routeDirect := newMatcherSets()
+	mergeMatcherSets(routeDirect, policies["direct"])
+	mergeMatcherSets(routeDirect, directUpstream)
+	mergeMatcherSets(routeDirect, deferredDirect)
+	routeDirect = withoutCovered(routeDirect, routeReject)
+	routeProxy := newMatcherSets()
+	mergeMatcherSets(routeProxy, policies["proxy"])
+	mergeMatcherSets(routeProxy, proxyUpstream)
+	higherThanRouteProxy := newMatcherSets()
+	mergeMatcherSets(higherThanRouteProxy, routeReject)
+	mergeMatcherSets(higherThanRouteProxy, routeDirect)
+	routeProxy = withoutCovered(routeProxy, higherThanRouteProxy)
+
+	// Rebuild DNS domain groups from the finalized route groups so both
+	// purposes obey the same reject > direct > proxy matcher uniqueness.
+	rejectDomains = selectDomainMatchers(routeReject)
+	directDomains = selectDomainMatchers(routeDirect)
+	proxyDomains = selectDomainMatchers(routeProxy)
+
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-upstream-direct.json"), directUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream direct source: %w", err)
 	}
@@ -197,16 +220,6 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 		return stats, fmt.Errorf("write reject DNS domain source: %w", err)
 	}
 
-	routeReject := newMatcherSets()
-	mergeMatcherSets(routeReject, policies["reject"])
-	mergeMatcherSets(routeReject, upstreamRemaining)
-	routeDirect := newMatcherSets()
-	mergeMatcherSets(routeDirect, policies["direct"])
-	mergeMatcherSets(routeDirect, directUpstream)
-	mergeMatcherSets(routeDirect, deferredDirect)
-	routeProxy := newMatcherSets()
-	mergeMatcherSets(routeProxy, policies["proxy"])
-	mergeMatcherSets(routeProxy, proxyUpstream)
 	for _, output := range []struct {
 		name string
 		sets matcherSets
@@ -625,10 +638,16 @@ func coveredByHigher(typeName, value string, higher matcherSets) bool {
 	case "domain_suffix":
 		return hasCoveringDomainSuffix(value, higher["domain_suffix"])
 	case "domain_regex":
-		for suffix := range higher["domain_suffix"] {
-			if regexCoveredBySuffix(value, suffix) {
+		tail := regexTailLiteral(value)
+		for candidate := tail; candidate != ""; {
+			if _, ok := higher["domain_suffix"][candidate]; ok {
 				return true
 			}
+			dot := strings.IndexByte(candidate, '.')
+			if dot < 0 {
+				break
+			}
+			candidate = candidate[dot+1:]
 		}
 	case "ip_cidr":
 		valuePrefix, err := netip.ParsePrefix(value)
@@ -660,9 +679,14 @@ func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
 }
 
 func regexCoveredBySuffix(pattern, suffix string) bool {
+	value := regexTailLiteral(pattern)
+	return value != "" && (value == suffix || strings.HasSuffix(value, "."+suffix))
+}
+
+func regexTailLiteral(pattern string) string {
 	parsed, err := syntax.Parse(pattern, syntax.Perl)
 	if err != nil || parsed.Op != syntax.OpConcat || len(parsed.Sub) == 0 || parsed.Sub[len(parsed.Sub)-1].Op != syntax.OpEndText {
-		return false
+		return ""
 	}
 	var literals []string
 	for index := len(parsed.Sub) - 2; index >= 0; index-- {
@@ -677,7 +701,7 @@ func regexCoveredBySuffix(pattern, suffix string) bool {
 		tail.WriteString(literals[index])
 	}
 	value := strings.TrimPrefix(strings.ToLower(tail.String()), ".")
-	return value != "" && (value == suffix || strings.HasSuffix(value, "."+suffix))
+	return value
 }
 
 func fixedRegexLiteral(parsed *syntax.Regexp) (string, bool) {
