@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"regexp/syntax"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,15 +33,15 @@ type sourceFile struct {
 }
 
 type headlessRule struct {
-	Domain           []string `json:"domain,omitempty"`
-	DomainSuffix     []string `json:"domain_suffix,omitempty"`
-	DomainKeyword    []string `json:"domain_keyword,omitempty"`
-	DomainRegex      []string `json:"domain_regex,omitempty"`
-	IPCIDR           []string `json:"ip_cidr,omitempty"`
-	SourcePort       []uint16 `json:"source_port,omitempty"`
-	SourcePortRange  []string `json:"source_port_range,omitempty"`
-	Port             []uint16 `json:"port,omitempty"`
-	PortRange        []string `json:"port_range,omitempty"`
+	Domain          []string `json:"domain,omitempty"`
+	DomainSuffix    []string `json:"domain_suffix,omitempty"`
+	DomainKeyword   []string `json:"domain_keyword,omitempty"`
+	DomainRegex     []string `json:"domain_regex,omitempty"`
+	IPCIDR          []string `json:"ip_cidr,omitempty"`
+	SourcePort      []uint16 `json:"source_port,omitempty"`
+	SourcePortRange []string `json:"source_port_range,omitempty"`
+	Port            []uint16 `json:"port,omitempty"`
+	PortRange       []string `json:"port_range,omitempty"`
 }
 
 type groupKey struct {
@@ -65,9 +66,11 @@ func main() {
 	cnAPNICPath := flag.String("cn-apnic", "work/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
 	directUpstreamPath := flag.String("direct-upstream", "work/rulesets/direct-upstream.json", "Merged upstream direct matcher JSON")
 	proxyUpstreamPath := flag.String("proxy-upstream", "work/rulesets/proxy-upstream.json", "Merged upstream proxy matcher JSON")
+	deferredDirectPath := flag.String("geosite-direct-deferred", "work/rulesets/geosite-direct-deferred.json", "Direct GeoSite parents deferred behind explicit proxy child exceptions")
+	proxyExceptionsPath := flag.String("geosite-proxy-exceptions", "work/rulesets/geosite-proxy-exceptions.json", "Proxy child matchers that override explicitly including direct parents")
 	flag.Parse()
 
-	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath)
+	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath, *deferredDirectPath, *proxyExceptionsPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
@@ -84,7 +87,7 @@ type generationStats struct {
 	proxyValues         int
 }
 
-func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
+func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath, directUpstreamPath, proxyUpstreamPath, deferredDirectPath, proxyExceptionsPath string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -128,6 +131,14 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	if err != nil {
 		return stats, fmt.Errorf("read upstream proxy rules: %w", err)
 	}
+	deferredDirect, err := readMatcherRuleSet(deferredDirectPath)
+	if err != nil {
+		return stats, fmt.Errorf("read deferred GeoSite direct rules: %w", err)
+	}
+	proxyExceptions, err := readMatcherRuleSet(proxyExceptionsPath)
+	if err != nil {
+		return stats, fmt.Errorf("read GeoSite proxy exceptions: %w", err)
+	}
 
 	directCN, err := readDirectCN([]string{cnIPNetDBPath, cnAPNICPath})
 	if err != nil {
@@ -142,20 +153,36 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	mergeMatcherSets(higherThanDirect, upstreamRemaining)
 	mergeMatcherSets(directUpstream, directCN)
 	directUpstream = withoutCovered(directUpstream, higherThanDirect)
+	higherThanDirectAll := newMatcherSets()
+	mergeMatcherSets(higherThanDirectAll, higherThanDirect)
+	mergeMatcherSets(higherThanDirectAll, directUpstream)
+	proxyExceptions = withoutCovered(proxyExceptions, higherThanDirectAll)
+	deferredDirect = withoutCovered(deferredDirect, higherThanDirectAll)
 	higherThanProxy := newMatcherSets()
-	mergeMatcherSets(higherThanProxy, higherThanDirect)
-	mergeMatcherSets(higherThanProxy, directUpstream)
+	mergeMatcherSets(higherThanProxy, higherThanDirectAll)
+	mergeMatcherSets(higherThanProxy, proxyExceptions)
+	mergeMatcherSets(higherThanProxy, deferredDirect)
 	proxyUpstream = withoutCovered(proxyUpstream, higherThanProxy)
-	stats.directValues = directUpstream.count()
+	stats.directValues = directUpstream.count() + deferredDirect.count()
 	stats.proxyValues = proxyUpstream.count()
-	directDomains := selectDomainMatchers(policies["direct"], directUpstream)
-	proxyDomains := selectDomainMatchers(policies["proxy"], proxyUpstream)
+	directDomains := selectDomainMatchers(policies["direct"], directUpstream, deferredDirect)
+	proxyDomains := selectDomainMatchers(policies["proxy"], proxyUpstream, proxyExceptions)
+	dnsProxyExceptions := selectDomainMatchers(proxyExceptions)
 	rejectDomains := selectDomainMatchers(policies["reject"], upstreamRemaining)
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "direct-upstream.json"), directUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream direct source: %w", err)
 	}
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "proxy-upstream.json"), proxyUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream proxy source: %w", err)
+	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "direct-geosite-deferred.json"), deferredDirect); err != nil {
+		return stats, fmt.Errorf("write deferred GeoSite direct source: %w", err)
+	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "proxy-geosite-exceptions.json"), proxyExceptions); err != nil {
+		return stats, fmt.Errorf("write GeoSite proxy exception source: %w", err)
+	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-proxy-geosite-exceptions.json"), dnsProxyExceptions); err != nil {
+		return stats, fmt.Errorf("write GeoSite proxy DNS exceptions: %w", err)
 	}
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-direct-domains.json"), directDomains); err != nil {
 		return stats, fmt.Errorf("write direct DNS domain source: %w", err)
@@ -311,12 +338,12 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 			name   string
 			values []uint16
 		}{{"source_port", rule.SourcePort}, {"port", rule.Port}} {
-		for _, port := range field.values {
-			if port == 0 {
-				return nil, nil, stats, fmt.Errorf("upstream rule %d: invalid port 0", ruleIndex+1)
+			for _, port := range field.values {
+				if port == 0 {
+					return nil, nil, stats, fmt.Errorf("upstream rule %d: invalid port 0", ruleIndex+1)
+				}
+				upstreamRejects.add(field.name, strconv.Itoa(int(port)))
 			}
-			upstreamRejects.add(field.name, strconv.Itoa(int(port)))
-		}
 		}
 	}
 
@@ -396,6 +423,12 @@ func withoutCovered(candidate, higher matcherSets) matcherSets {
 	result := newMatcherSets()
 	for typeName, values := range candidate {
 		for value := range values {
+			if typeName == "ip_cidr" {
+				for _, remainder := range subtractCoveredIPCIDR(value, higher[typeName]) {
+					result.add(typeName, remainder)
+				}
+				continue
+			}
 			if typeName == "port" || typeName == "source_port" {
 				if portCovered(typeName, value, higher) {
 					continue
@@ -413,6 +446,68 @@ func withoutCovered(candidate, higher matcherSets) matcherSets {
 		}
 	}
 	return result
+}
+
+func subtractCoveredIPCIDR(value string, blockers map[string]struct{}) []string {
+	base, err := netip.ParsePrefix(value)
+	if err != nil {
+		return nil
+	}
+	remaining := []netip.Prefix{base.Masked()}
+	for raw := range blockers {
+		blocked, err := netip.ParsePrefix(raw)
+		if err != nil || blocked.Addr().Is4() != base.Addr().Is4() {
+			continue
+		}
+		blocked = blocked.Masked()
+		var next []netip.Prefix
+		for _, current := range remaining {
+			next = append(next, subtractPrefix(current, blocked)...)
+		}
+		remaining = next
+		if len(remaining) == 0 {
+			return nil
+		}
+	}
+	result := make([]string, 0, len(remaining))
+	for _, prefix := range remaining {
+		result = append(result, prefix.String())
+	}
+	sort.Strings(result)
+	return result
+}
+
+func subtractPrefix(candidate, blocked netip.Prefix) []netip.Prefix {
+	candidate = candidate.Masked()
+	blocked = blocked.Masked()
+	if candidate.Addr().Is4() != blocked.Addr().Is4() || !candidate.Contains(blocked.Addr()) && !blocked.Contains(candidate.Addr()) {
+		return []netip.Prefix{candidate}
+	}
+	if blocked.Bits() <= candidate.Bits() && blocked.Contains(candidate.Addr()) {
+		return nil
+	}
+	if candidate.Bits() >= candidate.Addr().BitLen() {
+		return nil
+	}
+
+	left, right := splitPrefix(candidate)
+	return append(subtractPrefix(left, blocked), subtractPrefix(right, blocked)...)
+}
+
+func splitPrefix(prefix netip.Prefix) (netip.Prefix, netip.Prefix) {
+	childBits := prefix.Bits() + 1
+	leftAddress := prefix.Masked().Addr()
+	var rightAddress netip.Addr
+	if leftAddress.Is4() {
+		raw := leftAddress.As4()
+		raw[prefix.Bits()/8] |= byte(1 << (7 - prefix.Bits()%8))
+		rightAddress = netip.AddrFrom4(raw)
+	} else {
+		raw := leftAddress.As16()
+		raw[prefix.Bits()/8] |= byte(1 << (7 - prefix.Bits()%8))
+		rightAddress = netip.AddrFrom16(raw)
+	}
+	return netip.PrefixFrom(leftAddress, childBits).Masked(), netip.PrefixFrom(rightAddress, childBits).Masked()
 }
 
 func portCovered(typeName, value string, higher matcherSets) bool {
@@ -500,6 +595,12 @@ func coveredByHigher(typeName, value string, higher matcherSets) bool {
 		return hasCoveringDomainSuffix(value, higher["domain_suffix"])
 	case "domain_suffix":
 		return hasCoveringDomainSuffix(value, higher["domain_suffix"])
+	case "domain_regex":
+		for suffix := range higher["domain_suffix"] {
+			if regexCoveredBySuffix(value, suffix) {
+				return true
+			}
+		}
 	case "ip_cidr":
 		valuePrefix, err := netip.ParsePrefix(value)
 		if err != nil {
@@ -527,6 +628,46 @@ func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
 		candidate = candidate[dot+1:]
 	}
 	return false
+}
+
+func regexCoveredBySuffix(pattern, suffix string) bool {
+	parsed, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil || parsed.Op != syntax.OpConcat || len(parsed.Sub) == 0 || parsed.Sub[len(parsed.Sub)-1].Op != syntax.OpEndText {
+		return false
+	}
+	var literals []string
+	for index := len(parsed.Sub) - 2; index >= 0; index-- {
+		literal, ok := fixedRegexLiteral(parsed.Sub[index])
+		if !ok {
+			break
+		}
+		literals = append(literals, literal)
+	}
+	var tail strings.Builder
+	for index := len(literals) - 1; index >= 0; index-- {
+		tail.WriteString(literals[index])
+	}
+	value := strings.TrimPrefix(strings.ToLower(tail.String()), ".")
+	return value != "" && (value == suffix || strings.HasSuffix(value, "."+suffix))
+}
+
+func fixedRegexLiteral(parsed *syntax.Regexp) (string, bool) {
+	switch parsed.Op {
+	case syntax.OpLiteral:
+		return string(parsed.Rune), true
+	case syntax.OpCapture:
+		if len(parsed.Sub) == 1 {
+			return fixedRegexLiteral(parsed.Sub[0])
+		}
+	case syntax.OpRepeat:
+		if parsed.Min == parsed.Max && len(parsed.Sub) == 1 {
+			literal, ok := fixedRegexLiteral(parsed.Sub[0])
+			if ok {
+				return strings.Repeat(literal, parsed.Min), true
+			}
+		}
+	}
+	return "", false
 }
 
 func toHeadlessRules(sets matcherSets) []headlessRule {

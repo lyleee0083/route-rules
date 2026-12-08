@@ -62,6 +62,13 @@
       },
       {
         "rule_set": [
+          "dns-proxy-geosite-exceptions"
+        ],
+        "action": "route",
+        "server": "dns-cloudflare"
+      },
+      {
+        "rule_set": [
           "dns-direct-domains"
         ],
         "action": "route",
@@ -169,6 +176,18 @@
       },
       {
         "type": "local",
+        "tag": "proxy-geosite-exceptions",
+        "format": "binary",
+        "path": "config/proxy-geosite-exceptions.srs"
+      },
+      {
+        "type": "local",
+        "tag": "direct-geosite-deferred",
+        "format": "binary",
+        "path": "config/direct-geosite-deferred.srs"
+      },
+      {
+        "type": "local",
         "tag": "proxy-upstream",
         "format": "binary",
         "path": "config/proxy-upstream.srs"
@@ -178,6 +197,12 @@
         "tag": "dns-reject-domains",
         "format": "binary",
         "path": "config/dns-reject-domains.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-proxy-geosite-exceptions",
+        "format": "binary",
+        "path": "config/dns-proxy-geosite-exceptions.srs"
       },
       {
         "type": "local",
@@ -240,6 +265,20 @@
       {
         "rule_set": [
           "direct-upstream"
+        ],
+        "action": "route",
+        "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "proxy-geosite-exceptions"
+        ],
+        "action": "route",
+        "outbound": "PROXY"
+      },
+      {
+        "rule_set": [
+          "direct-geosite-deferred"
         ],
         "action": "route",
         "outbound": "DIRECT"

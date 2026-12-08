@@ -129,8 +129,8 @@
       {
         "category": "category-dev",
         "action": "proxy",
-        "matcher_count": 623,
-        "sha256": "c924d10970d62219709dd4ad1a60e6cd0d3c42d74a83cd321b792f84e1094f50"
+        "matcher_count": 622,
+        "sha256": "20898e1b26faed0b26305bc5e3d3b4fdfc49b948442ed350be308697c04568a7"
       },
       {
         "category": "category-ecommerce",
@@ -195,8 +195,8 @@
       {
         "category": "geolocation-!cn",
         "action": "proxy",
-        "matcher_count": 17843,
-        "sha256": "50074a77be93a10e947d4410c1fe83da5d5a121f773b4b62535b11363d6907d7"
+        "matcher_count": 17817,
+        "sha256": "98b6dff37a72772555adac4264fe8e2686eb6d225f0ba6f1832aa69ffb0f284d"
       },
       {
         "category": "gfw",
@@ -213,8 +213,8 @@
       {
         "category": "google",
         "action": "proxy",
-        "matcher_count": 896,
-        "sha256": "d522e9617a6a31dcb386196545c9422b6b0c6ad2fdc43e37cbb341fc1c2970de"
+        "matcher_count": 895,
+        "sha256": "bfa4385caed62f58cbfcea7bcbc886f3b65f88e51100b3787ea485c5c93657c9"
       },
       {
         "category": "google-gemini",

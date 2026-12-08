@@ -11,6 +11,8 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
+	"regexp/syntax"
 	"sort"
 	"strconv"
 	"strings"
@@ -120,12 +122,13 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snaps
 	}
 	geositeDirect, geositeProxy := newSets(), newSets()
 	geoipDirect, geoipProxy := newSets(), newSets()
+	geositeDeferredDirect, geositeProxyExceptions := newSets(), newSets()
 	var geositeDigest, geoipDigest *artifactDigest
 	if snapshotOutput != "" {
 		geositeDigest = &snapshot.GeoSite
 		geoipDigest = &snapshot.GeoIP
 	}
-	if err := addGeoSite(geoSitePath, policy, geositeDirect, geositeProxy, geositeDigest); err != nil {
+	if err := addGeoSite(geoSitePath, policy, geositeDirect, geositeProxy, geositeDeferredDirect, geositeProxyExceptions, geositeDigest); err != nil {
 		return err
 	}
 	if err := addGeoIP(geoIPPath, policy, geoipDirect, geoipProxy, geoipDigest); err != nil {
@@ -187,10 +190,16 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snaps
 	if err := writeRuleSet(filepath.Join(outputDir, "proxy-upstream.json"), proxy); err != nil {
 		return fmt.Errorf("write proxy rules: %w", err)
 	}
+	if err := writeRuleSet(filepath.Join(outputDir, "geosite-direct-deferred.json"), geositeDeferredDirect); err != nil {
+		return fmt.Errorf("write deferred GeoSite direct rules: %w", err)
+	}
+	if err := writeRuleSet(filepath.Join(outputDir, "geosite-proxy-exceptions.json"), geositeProxyExceptions); err != nil {
+		return fmt.Errorf("write GeoSite proxy exceptions: %w", err)
+	}
 	return nil
 }
 
-func addGeoSite(path string, policy sourcePolicy, direct, proxy sets, digest *artifactDigest) error {
+func addGeoSite(path string, policy sourcePolicy, direct, proxy, deferredDirect, proxyExceptions sets, digest *artifactDigest) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read geosite.dat: %w", err)
@@ -263,13 +272,37 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy sets, digest *ar
 			}
 		}
 	}
-	for category, selections := range wanted {
-		for _, selection := range selections {
-			for _, child := range policy.GeoSiteExclusions[category] {
-				for _, childSelection := range wanted[child] {
-					subtractSets(selection.matchers, childSelection.matchers)
+
+	// Calculate every category's effective entries from immutable raw sets first.
+	// This avoids map iteration order changing nested exclusion results.
+	effective := effectiveGeoSiteSelections(wanted, policy.GeoSiteExclusions)
+
+	deferredParents := make(map[string]bool)
+	for parent, children := range policy.GeoSiteExclusions {
+		for _, parentSelection := range effective[parent] {
+			if parentSelection.actionName != "direct" {
+				continue
+			}
+			for _, child := range children {
+				for _, childSelection := range effective[child] {
+					if childSelection.actionName != "proxy" {
+						continue
+					}
+					if unresolved := unsupportedGeoSiteIntersections(parentSelection.matchers, childSelection.matchers); len(unresolved) > 0 {
+						return fmt.Errorf("GeoSite proxy child %q overlaps direct parent %q with matchers whose intersection cannot be represented safely: %s", childSelection.name, parentSelection.name, strings.Join(unresolved, ", "))
+					}
+					intersections := intersectGeoSiteMatchers(parentSelection.matchers, childSelection.matchers)
+					mergeSets(proxyExceptions, intersections)
+					if matcherCount(intersections) > 0 {
+						deferredParents[parent] = true
+					}
 				}
 			}
+		}
+	}
+
+	for category, selections := range effective {
+		for _, selection := range selections {
 			if digest != nil {
 				categorySnapshot, err := digestCategory(selection.name, selection.attribute, selection.actionName, selection.matchers)
 				if err != nil {
@@ -277,13 +310,461 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy sets, digest *ar
 				}
 				digest.MappedCategories = append(digest.MappedCategories, categorySnapshot)
 			}
-			mergeSets(selection.action, selection.matchers)
+			destination := selection.action
+			if selection.actionName == "direct" && deferredParents[category] {
+				destination = deferredDirect
+			}
+			mergeSets(destination, selection.matchers)
 		}
 	}
 	if digest != nil {
 		sortCategoryDigests(digest.MappedCategories)
 	}
 	return requireCategoryNames("geosite", found)
+}
+
+func cloneSets(source sets) sets {
+	clone := newSets()
+	mergeSets(clone, source)
+	return clone
+}
+
+func effectiveGeoSiteSelections(wanted map[string][]geoSiteSelection, exclusions map[string][]string) map[string][]geoSiteSelection {
+	effective := make(map[string][]geoSiteSelection, len(wanted))
+	for category, selections := range wanted {
+		for _, selection := range selections {
+			selection.matchers = cloneSets(selection.matchers)
+			for _, child := range exclusions[category] {
+				for _, childSelection := range wanted[child] {
+					subtractGeoSiteMatchers(selection.matchers, childSelection.matchers)
+				}
+			}
+			effective[category] = append(effective[category], selection)
+		}
+	}
+	return effective
+}
+
+func subtractGeoSiteMatchers(parent, child sets) {
+	for kind, values := range parent {
+		for value := range values {
+			if geoSiteMatcherCovered(kind, value, child) {
+				delete(parent[kind], value)
+			}
+		}
+	}
+}
+
+func geoSiteMatcherCovered(kind, value string, other sets) bool {
+	if _, ok := other[kind][value]; ok {
+		return true
+	}
+	switch kind {
+	case "domain":
+		if _, ok := other["domain_suffix"][value]; ok {
+			return true
+		}
+		for index := 0; ; {
+			dot := strings.IndexByte(value[index:], '.')
+			if dot < 0 {
+				break
+			}
+			index += dot + 1
+			if _, ok := other["domain_suffix"][value[index:]]; ok {
+				return true
+			}
+		}
+		for keyword := range other["domain_keyword"] {
+			if strings.Contains(value, keyword) {
+				return true
+			}
+		}
+		for pattern := range other["domain_regex"] {
+			if matched, err := regexp.MatchString(pattern, value); err == nil && matched {
+				return true
+			}
+		}
+	case "domain_suffix":
+		for suffix := range other["domain_suffix"] {
+			if domainMatchesSuffix(value, suffix) {
+				return true
+			}
+		}
+	case "domain_keyword":
+		for keyword := range other["domain_keyword"] {
+			if strings.Contains(value, keyword) {
+				return true
+			}
+		}
+	case "domain_regex":
+		// Different regular expressions are not assumed to be equivalent.
+	}
+	return false
+}
+
+func domainMatchesSuffix(domain, suffix string) bool {
+	return domain == suffix || strings.HasSuffix(domain, "."+suffix)
+}
+
+func intersectGeoSiteMatchers(left, right sets) sets {
+	result := newSets()
+	for domain := range left["domain"] {
+		if geoSiteMatcherCovered("domain", domain, right) {
+			result.add("domain", domain)
+		}
+	}
+	for domain := range right["domain"] {
+		if geoSiteMatcherCovered("domain", domain, left) {
+			result.add("domain", domain)
+		}
+	}
+	for leftSuffix := range left["domain_suffix"] {
+		for rightSuffix := range right["domain_suffix"] {
+			switch {
+			case domainMatchesSuffix(leftSuffix, rightSuffix):
+				result.add("domain_suffix", leftSuffix)
+			case domainMatchesSuffix(rightSuffix, leftSuffix):
+				result.add("domain_suffix", rightSuffix)
+			}
+		}
+	}
+	for suffix := range left["domain_suffix"] {
+		for keyword := range right["domain_keyword"] {
+			if strings.Contains(suffix, keyword) {
+				result.add("domain_suffix", suffix)
+			}
+		}
+		for pattern := range right["domain_regex"] {
+			if regexCoveredBySuffix(pattern, suffix) {
+				result.add("domain_regex", pattern)
+			}
+		}
+	}
+	for suffix := range right["domain_suffix"] {
+		for keyword := range left["domain_keyword"] {
+			if strings.Contains(suffix, keyword) {
+				result.add("domain_suffix", suffix)
+			}
+		}
+		for pattern := range left["domain_regex"] {
+			if regexCoveredBySuffix(pattern, suffix) {
+				result.add("domain_regex", pattern)
+			}
+		}
+	}
+	for leftKeyword := range left["domain_keyword"] {
+		for rightKeyword := range right["domain_keyword"] {
+			switch {
+			case strings.Contains(leftKeyword, rightKeyword):
+				result.add("domain_keyword", leftKeyword)
+			case strings.Contains(rightKeyword, leftKeyword):
+				result.add("domain_keyword", rightKeyword)
+			}
+		}
+	}
+	for pattern := range left["domain_regex"] {
+		if _, ok := right["domain_regex"][pattern]; ok {
+			result.add("domain_regex", pattern)
+		}
+	}
+	return result
+}
+
+func unsupportedGeoSiteIntersections(left, right sets) []string {
+	var unresolved []string
+	for suffix := range left["domain_suffix"] {
+		for pattern := range right["domain_regex"] {
+			if regexMayPartiallyOverlapSuffix(pattern, suffix) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain_regex %q", suffix, pattern))
+			}
+			if len(unresolved) >= 5 {
+				break
+			}
+		}
+		if len(unresolved) >= 5 {
+			break
+		}
+	}
+	for pattern := range left["domain_regex"] {
+		for suffix := range right["domain_suffix"] {
+			if regexMayPartiallyOverlapSuffix(pattern, suffix) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_suffix %q", pattern, suffix))
+			}
+			if len(unresolved) >= 5 {
+				break
+			}
+		}
+		for keyword := range right["domain_keyword"] {
+			unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_keyword %q", pattern, keyword))
+			if len(unresolved) >= 5 {
+				break
+			}
+		}
+		for childPattern := range right["domain_regex"] {
+			if pattern != childPattern {
+				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_regex %q", pattern, childPattern))
+			}
+			if len(unresolved) >= 5 {
+				break
+			}
+		}
+		if len(unresolved) >= 5 {
+			break
+		}
+	}
+	for keyword := range left["domain_keyword"] {
+		for pattern := range right["domain_regex"] {
+			unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain_regex %q", keyword, pattern))
+			if len(unresolved) >= 5 {
+				break
+			}
+		}
+		if len(unresolved) >= 5 {
+			break
+		}
+	}
+	for leftKeyword := range left["domain_keyword"] {
+		for rightKeyword := range right["domain_keyword"] {
+			if !strings.Contains(leftKeyword, rightKeyword) && !strings.Contains(rightKeyword, leftKeyword) {
+				unresolved = append(unresolved, "overlapping domain_keyword values")
+				break
+			}
+		}
+		if len(unresolved) > 0 {
+			break
+		}
+	}
+	for suffix := range left["domain_suffix"] {
+		for keyword := range right["domain_keyword"] {
+			if !strings.Contains(suffix, keyword) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain_keyword %q", suffix, keyword))
+				break
+			}
+		}
+		if len(unresolved) > 0 {
+			break
+		}
+	}
+	for suffix := range right["domain_suffix"] {
+		for keyword := range left["domain_keyword"] {
+			if !strings.Contains(suffix, keyword) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain_suffix %q", keyword, suffix))
+				break
+			}
+		}
+		if len(unresolved) > 0 {
+			break
+		}
+	}
+	sort.Strings(unresolved)
+	return uniqueStrings(unresolved)
+}
+
+func regexCoveredBySuffix(pattern, suffix string) bool {
+	literalSuffix, ok := regexTrailingLiteral(pattern)
+	return ok && domainMatchesSuffix(literalSuffix, suffix)
+}
+
+func regexMayPartiallyOverlapSuffix(pattern, suffix string) bool {
+	if regexCoveredBySuffix(pattern, suffix) {
+		return false
+	}
+	if literalSuffix, ok := regexTrailingLiteral(pattern); ok {
+		return domainMatchesSuffix(suffix, literalSuffix) && !domainMatchesSuffix(literalSuffix, suffix)
+	}
+	return regexMayMatchDomainSuffix(pattern, suffix)
+}
+
+// regexMayMatchDomainSuffix checks whether an end-anchored GeoSite regex can
+// match any hostname ending in the supplied suffix. The arbitrary prefix
+// search uses the hostname alphabet; this is a conservative regular-language
+// intersection check rather than a finite sample of example hostnames.
+func regexMayMatchDomainSuffix(pattern, suffix string) bool {
+	parsed, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return true
+	}
+	if matches, matchErr := regexp.MatchString(pattern, suffix); matchErr == nil && matches {
+		return true
+	}
+	if containsRegexOp(parsed, syntax.OpWordBoundary) || containsRegexOp(parsed, syntax.OpNoWordBoundary) {
+		return true
+	}
+	if !containsRegexOp(parsed, syntax.OpEndText) {
+		return true
+	}
+	prog, err := syntax.Compile(parsed.Simplify())
+	if err != nil {
+		return true
+	}
+	start := regexEpsilonClosure(prog, map[uint32]struct{}{uint32(prog.Start): {}}, true, false)
+	queue := []map[uint32]struct{}{start}
+	seen := map[string]struct{}{regexStateKey(start): {}}
+	alphabet := ".-0123456789abcdefghijklmnopqrstuvwxyz"
+	tail := "." + strings.TrimPrefix(strings.ToLower(suffix), ".")
+	for len(queue) > 0 {
+		states := queue[0]
+		queue = queue[1:]
+		current := states
+		for _, char := range tail {
+			current = regexStep(prog, current, char, false)
+			if len(current) == 0 {
+				break
+			}
+		}
+		if regexHasMatch(prog, regexEpsilonClosure(prog, current, false, true)) {
+			return true
+		}
+		for _, char := range alphabet {
+			next := regexStep(prog, states, char, false)
+			if len(next) == 0 {
+				continue
+			}
+			key := regexStateKey(next)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			queue = append(queue, next)
+		}
+	}
+	return false
+}
+
+func containsRegexOp(re *syntax.Regexp, op syntax.Op) bool {
+	if re.Op == op {
+		return true
+	}
+	for _, child := range re.Sub {
+		if containsRegexOp(child, op) {
+			return true
+		}
+	}
+	return false
+}
+
+func regexEpsilonClosure(prog *syntax.Prog, states map[uint32]struct{}, atStart, atEnd bool) map[uint32]struct{} {
+	closed := make(map[uint32]struct{})
+	stack := make([]uint32, 0, len(states))
+	for pc := range states {
+		stack = append(stack, pc)
+	}
+	for len(stack) > 0 {
+		pc := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if _, ok := closed[pc]; ok || int(pc) >= len(prog.Inst) {
+			continue
+		}
+		closed[pc] = struct{}{}
+		inst := prog.Inst[pc]
+		switch inst.Op {
+		case syntax.InstAlt, syntax.InstAltMatch:
+			stack = append(stack, inst.Out, inst.Arg)
+		case syntax.InstCapture, syntax.InstNop:
+			stack = append(stack, inst.Out)
+		case syntax.InstEmptyWidth:
+			required := syntax.EmptyOp(inst.Arg)
+			if required&syntax.EmptyBeginText != 0 && !atStart || required&syntax.EmptyEndText != 0 && !atEnd {
+				continue
+			}
+			if required&(syntax.EmptyWordBoundary|syntax.EmptyNoWordBoundary) != 0 {
+				continue
+			}
+			stack = append(stack, inst.Out)
+		}
+	}
+	return closed
+}
+
+func regexStep(prog *syntax.Prog, states map[uint32]struct{}, char rune, atEnd bool) map[uint32]struct{} {
+	next := make(map[uint32]struct{})
+	for pc := range states {
+		inst := prog.Inst[pc]
+		switch inst.Op {
+		case syntax.InstRune, syntax.InstRune1, syntax.InstRuneAny, syntax.InstRuneAnyNotNL:
+			if inst.MatchRune(char) {
+				next[inst.Out] = struct{}{}
+			}
+		}
+	}
+	return regexEpsilonClosure(prog, next, false, atEnd)
+}
+
+func regexHasMatch(prog *syntax.Prog, states map[uint32]struct{}) bool {
+	for pc := range states {
+		if prog.Inst[pc].Op == syntax.InstMatch {
+			return true
+		}
+	}
+	return false
+}
+
+func regexStateKey(states map[uint32]struct{}) string {
+	pcs := make([]int, 0, len(states))
+	for pc := range states {
+		pcs = append(pcs, int(pc))
+	}
+	sort.Ints(pcs)
+	var key strings.Builder
+	for _, pc := range pcs {
+		key.WriteString(strconv.Itoa(pc))
+		key.WriteByte(',')
+	}
+	return key.String()
+}
+
+func regexTrailingLiteral(pattern string) (string, bool) {
+	parsed, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil || parsed.Op != syntax.OpConcat || len(parsed.Sub) == 0 || parsed.Sub[len(parsed.Sub)-1].Op != syntax.OpEndText {
+		return "", false
+	}
+	var literals []string
+	for index := len(parsed.Sub) - 2; index >= 0; index-- {
+		literal, ok := fixedRegexLiteral(parsed.Sub[index])
+		if !ok {
+			break
+		}
+		literals = append(literals, literal)
+	}
+	var suffix strings.Builder
+	for index := len(literals) - 1; index >= 0; index-- {
+		suffix.WriteString(literals[index])
+	}
+	value := strings.TrimPrefix(strings.ToLower(suffix.String()), ".")
+	return value, value != ""
+}
+
+func fixedRegexLiteral(parsed *syntax.Regexp) (string, bool) {
+	switch parsed.Op {
+	case syntax.OpLiteral:
+		return string(parsed.Rune), true
+	case syntax.OpCapture:
+		if len(parsed.Sub) == 1 {
+			return fixedRegexLiteral(parsed.Sub[0])
+		}
+	case syntax.OpRepeat:
+		if parsed.Min == parsed.Max && len(parsed.Sub) == 1 {
+			literal, ok := fixedRegexLiteral(parsed.Sub[0])
+			if ok {
+				return strings.Repeat(literal, parsed.Min), true
+			}
+		}
+	}
+	return "", false
+}
+
+func uniqueStrings(values []string) []string {
+	if len(values) < 2 {
+		return values
+	}
+	sort.Strings(values)
+	result := values[:1]
+	for _, value := range values[1:] {
+		if value != result[len(result)-1] {
+			result = append(result, value)
+		}
+	}
+	return result
 }
 
 func addGeoSiteSelection(wanted map[string][]geoSiteSelection, raw, actionName string, destination sets) {
@@ -633,6 +1114,14 @@ func mergeSets(destination, source sets) {
 			destination.add(kind, value)
 		}
 	}
+}
+
+func matcherCount(values sets) int {
+	count := 0
+	for _, entries := range values {
+		count += len(entries)
+	}
+	return count
 }
 
 func subtractSets(destination, excluded sets) {

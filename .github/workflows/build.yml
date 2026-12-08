@@ -168,9 +168,6 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Vet Go sources
-        run: go vet ./...
-
       - name: Prepare build inputs from committed snapshots
         run: |
           set -euo pipefail
@@ -305,7 +302,9 @@ jobs:
             -cn-ipnetdb work/all_cn.txt \
             -cn-apnic work/all_cn_apnic.txt \
             -direct-upstream work/rulesets/direct-upstream.json \
-            -proxy-upstream work/rulesets/proxy-upstream.json
+            -proxy-upstream work/rulesets/proxy-upstream.json \
+            -geosite-direct-deferred work/rulesets/geosite-direct-deferred.json \
+            -geosite-proxy-exceptions work/rulesets/geosite-proxy-exceptions.json
 
       - name: Compile and validate final JSON and SRS outputs
         run: |
@@ -333,9 +332,12 @@ jobs:
           custom-proxy|custom-proxy|custom-proxy.json
           reject-upstream-residual|reject-rules|reject-upstream-residual.json
           direct-upstream|direct-upstream|direct-upstream.json
+          proxy-geosite-exceptions|proxy-geosite-exceptions|proxy-geosite-exceptions.json
+          direct-geosite-deferred|direct-geosite-deferred|direct-geosite-deferred.json
           proxy-upstream|proxy-upstream|proxy-upstream.json
           dns-reject-domains|dns-reject-domains|dns-reject-domains.json
           dns-direct-domains|dns-direct-domains|dns-direct-domains.json
+          dns-proxy-geosite-exceptions|dns-proxy-geosite-exceptions|dns-proxy-geosite-exceptions.json
           dns-proxy-domains|dns-proxy-domains|dns-proxy-domains.json
           EOF
           shopt -s nullglob

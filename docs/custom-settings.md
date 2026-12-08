@@ -7,11 +7,11 @@
 | reject SRS 地址 | <https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs> |
 | 中国 IPv4 直连上游 | [Clang IPNetDB all_cn.txt](https://ispip.clang.cn/all_cn.txt)；[Clang APNIC all_cn_apnic.txt](https://ispip.clang.cn/all_cn_apnic.txt) |
 | GeoSite/GeoIP 上游 | [Loyalsoldier geosite.dat](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat)；[geoip.dat](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat)；只导入手动映射的分类 |
-| GeoSite 类别包含关系 | 父类别递归包含另一个单独映射的类别时，从父类别贡献中扣除该子类别；子类别仍按自己的 direct/proxy 映射导入 |
+| GeoSite 类别包含关系 | 父类别递归包含另一个单独映射的类别时，按有效 matcher 从父类贡献中扣除；子类别仍按自己的 direct/proxy 动作保留 |
 | GeoSite include 变更检查 | 同步任务从 `v2fly/domain-list-community` 生成并提交关系快照；构建仅用已提交快照与接受基线及排除映射比对。关系增删或映射不一致会生成报告并暂停构建 |
 | Aethersailor 上游 | [索引](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini) 及索引中固定映射的 6 个 MRS/YAML 文件；MRS 用 Mihomo 转换，YAML 直接解析 |
 | 自定义规则优先级 | reject > direct > proxy；自定义整体高于上游 reject |
-| 上游规则次序 | reject > merged direct > proxy；中国 IPv4 列表并入 merged direct |
+| 上游规则次序 | reject > 普通 direct > 显式 proxy 子类例外 > 延后匹配的 direct 父类 > 普通 proxy；中国 IPv4 列表并入普通 direct |
 | 未命中策略 | PROXY |
 | DNS | TUN 使用 native 系统 DNS `172.19.0.2`；只处理发往该地址的 53 端口查询。reject 域名在 DNS 层返回 `REFUSED`，并由路由层继续拒绝连接；DIRECT 使用 AliDNS DoH 默认直接拨号；PROXY/未分类使用 Cloudflare DoH 经 PROXY；应用自带 DoH/DoT 按普通连接路由 |
 | 自动构建 | 推送、手动触发及每天北京时间 00:00（GitHub Actions 使用 UTC 16:00）；先更新并提交上游快照，再从快照构建；Artifact 保留 30 天 |
@@ -19,7 +19,7 @@
 ## 文件职责
 
 - `config/sing-box.runtime.template.json` 是手动维护的完整运行模板，定义规则集引用、路由动作、DNS、TUN 和脱敏出站示例。
-- 输出非空 matcher-only SRS：自定义 reject/direct/proxy、剩余上游 reject、合并后的上游 direct/proxy。中国 IPv4、Aethersailor 以及 DAT 分类都按映射进入相应上游集合。空规则集不输出；Actions 会同步从交付版运行配置中移除空集合的引用。
+- 输出非空 matcher-only SRS：自定义 reject/direct/proxy、剩余上游 reject、direct、GeoSite proxy 子类例外、延后匹配的 GeoSite direct 父类、proxy，以及 DNS 专用集合。中国 IPv4、Aethersailor 及 DAT 分类按映射进入相应集合。空规则集不输出；Actions 会同步从交付版运行配置中移除空集合的引用。
 - `custom/rules.json` 是仓库维护的自定义策略输入，不是运行时规则文件；下载的上游数据与合并中间文件只在 Actions 临时目录中使用，不上传 Artifact。
 - 本地个人订阅配置生成器不属于公开仓库；个人节点通过手动修改本地副本维护。
 

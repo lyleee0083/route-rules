@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp/syntax"
 	"strconv"
 	"strings"
 )
@@ -69,19 +70,19 @@ type setReference struct {
 }
 
 type routeRule struct {
-	IPCIDR  []string `json:"ip_cidr"`
-	Port    []uint16 `json:"port"`
-	RuleSet []string `json:"rule_set"`
-	Action  string   `json:"action"`
-	Outbound string  `json:"outbound"`
+	IPCIDR   []string `json:"ip_cidr"`
+	Port     []uint16 `json:"port"`
+	RuleSet  []string `json:"rule_set"`
+	Action   string   `json:"action"`
+	Outbound string   `json:"outbound"`
 }
 
 type dnsServer struct {
-	Type       string `json:"type"`
-	Tag        string `json:"tag"`
-	Server     string `json:"server"`
-	Detour     string `json:"detour"`
-	TLS        struct {
+	Type   string `json:"type"`
+	Tag    string `json:"tag"`
+	Server string `json:"server"`
+	Detour string `json:"detour"`
+	TLS    struct {
 		ServerName string `json:"server_name"`
 	} `json:"tls"`
 }
@@ -96,11 +97,11 @@ type dnsRule struct {
 
 type runtimeConfig struct {
 	Inbounds []struct {
-		Type       string `json:"type"`
-		AutoRoute  bool   `json:"auto_route"`
-		StrictRoute bool  `json:"strict_route"`
-		DNSMode    string `json:"dns_mode"`
-		DNSAddress []string `json:"dns_address"`
+		Type        string   `json:"type"`
+		AutoRoute   bool     `json:"auto_route"`
+		StrictRoute bool     `json:"strict_route"`
+		DNSMode     string   `json:"dns_mode"`
+		DNSAddress  []string `json:"dns_address"`
 	} `json:"inbounds"`
 	DNS struct {
 		DisableCache  bool   `json:"disable_cache"`
@@ -117,7 +118,7 @@ type runtimeConfig struct {
 	Route struct {
 		RuleSet []setReference `json:"rule_set"`
 		Rules   []routeRule    `json:"rules"`
-		Final   string          `json:"final"`
+		Final   string         `json:"final"`
 	} `json:"route"`
 }
 
@@ -355,11 +356,13 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 		}
 	}
 	expectedActions := map[string]struct{ action, outbound string }{
-		"custom-reject":           {"reject", ""},
-		"custom-direct":           {"route", "DIRECT"},
-		"custom-proxy":            {"route", "PROXY"},
+		"custom-reject":            {"reject", ""},
+		"custom-direct":            {"route", "DIRECT"},
+		"custom-proxy":             {"route", "PROXY"},
 		"reject-upstream-residual": {"reject", ""},
 		"direct-upstream":          {"route", "DIRECT"},
+		"proxy-geosite-exceptions": {"route", "PROXY"},
+		"direct-geosite-deferred":  {"route", "DIRECT"},
 		"proxy-upstream":           {"route", "PROXY"},
 	}
 	for _, rule := range config.Route.Rules {
@@ -380,7 +383,7 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 			}
 		}
 	}
-	dnsPriority := []string{"dns-reject-domains", "dns-direct-domains", "dns-proxy-domains"}
+	dnsPriority := []string{"dns-reject-domains", "dns-proxy-geosite-exceptions", "dns-direct-domains", "dns-proxy-domains"}
 	var declaredDNSOrder, actionDNSOrder []string
 	for _, ref := range config.Route.RuleSet {
 		declaredDNSOrder = append(declaredDNSOrder, ref.Tag)
@@ -399,13 +402,13 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 	for _, rule := range config.Route.Rules {
 		routeTags = append(routeTags, rule.RuleSet...)
 	}
-	order := []string{"custom-reject", "custom-direct", "custom-proxy", "reject-upstream-residual", "direct-upstream", "proxy-upstream"}
+	order := []string{"custom-reject", "custom-direct", "custom-proxy", "reject-upstream-residual", "direct-upstream", "proxy-geosite-exceptions", "direct-geosite-deferred", "proxy-upstream"}
 	filtered := filterExpectedRouteTags(routeTags, order)
 	wantOrder := filterExpectedRouteTags(order, routeTags)
 	if strings.Join(wantOrder, ",") != strings.Join(filtered, ",") {
 		return fmt.Errorf("route action groups are out of priority order: %v", routeTags)
 	}
-	for _, name := range []string{"dns-reject-domains", "dns-direct-domains", "dns-proxy-domains"} {
+	for _, name := range []string{"dns-reject-domains", "dns-proxy-geosite-exceptions", "dns-direct-domains", "dns-proxy-domains"} {
 		set, ok := sets[name]
 		if ok && set.count() > 0 && !containsDNSRule(config.DNS.Rules, name) {
 			return fmt.Errorf("non-empty DNS rule set %q is not routed", name)
@@ -439,17 +442,21 @@ func checkPriority(sets map[string]matcherSets) error {
 	customProxy := sets["custom-proxy"]
 	rejectUpstream := sets["reject-rules"]
 	directUpstream := sets["direct-upstream"]
+	proxyExceptions := sets["proxy-geosite-exceptions"]
+	deferredDirect := sets["direct-geosite-deferred"]
 	proxyUpstream := sets["proxy-upstream"]
 	checks := []struct {
-		name     string
-		lower    matcherSets
-		higher   []matcherSets
+		name   string
+		lower  matcherSets
+		higher []matcherSets
 	}{
 		{"custom direct", customDirect, []matcherSets{customReject}},
 		{"custom proxy", customProxy, []matcherSets{customReject, customDirect}},
 		{"upstream reject", rejectUpstream, []matcherSets{customReject, customDirect, customProxy}},
 		{"upstream direct", directUpstream, []matcherSets{customReject, customDirect, customProxy, rejectUpstream}},
-		{"upstream proxy", proxyUpstream, []matcherSets{customReject, customDirect, customProxy, rejectUpstream, directUpstream}},
+		{"deferred GeoSite direct", deferredDirect, []matcherSets{customReject, customDirect, customProxy, rejectUpstream, directUpstream}},
+		{"GeoSite proxy exception", proxyExceptions, []matcherSets{customReject, customDirect, customProxy, rejectUpstream, directUpstream}},
+		{"upstream proxy", proxyUpstream, []matcherSets{customReject, customDirect, customProxy, rejectUpstream, directUpstream, proxyExceptions, deferredDirect}},
 	}
 	for _, check := range checks {
 		for _, higher := range check.higher {
@@ -458,13 +465,17 @@ func checkPriority(sets map[string]matcherSets) error {
 			}
 		}
 	}
+	if proxyExceptions.count() > 0 && countCovered(proxyExceptions, deferredDirect) != proxyExceptions.count() {
+		return errors.New("GeoSite proxy exceptions must each be covered by an explicitly deferred direct parent")
+	}
 	return nil
 }
 
 func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error {
 	wantReject := selectDomainMatchers(sets["custom-reject"], sets["reject-rules"])
-	wantDirect := selectDomainMatchers(sets["custom-direct"], sets["direct-upstream"])
-	wantProxy := selectDomainMatchers(sets["custom-proxy"], sets["proxy-upstream"])
+	wantDirect := selectDomainMatchers(sets["custom-direct"], sets["direct-upstream"], sets["direct-geosite-deferred"])
+	wantProxy := selectDomainMatchers(sets["custom-proxy"], sets["proxy-upstream"], sets["proxy-geosite-exceptions"])
+	wantProxyExceptions := selectDomainMatchers(sets["proxy-geosite-exceptions"])
 	if !sameMatchers(wantReject, sets["dns-reject-domains"]) {
 		return errors.New("dns-reject-domains does not match the final reject domain rules")
 	}
@@ -473,6 +484,9 @@ func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error
 	}
 	if !sameMatchers(wantProxy, sets["dns-proxy-domains"]) {
 		return errors.New("dns-proxy-domains does not match the final PROXY domain rules")
+	}
+	if !sameMatchers(wantProxyExceptions, sets["dns-proxy-geosite-exceptions"]) {
+		return errors.New("dns-proxy-geosite-exceptions does not match the GeoSite proxy exception domains")
 	}
 	if direct := sets["direct-upstream"]; direct != nil {
 		excludedPorts := []int{53, 80, 443, 3478, 19302}
@@ -505,6 +519,7 @@ func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error
 		method string
 	}{
 		{"dns-reject-domains", wantReject, "reject", "", "default"},
+		{"dns-proxy-geosite-exceptions", wantProxyExceptions, "route", "dns-cloudflare", ""},
 		{"dns-direct-domains", wantDirect, "route", "dns-alidns", ""},
 		{"dns-proxy-domains", wantProxy, "route", "dns-cloudflare", ""},
 	} {
@@ -639,6 +654,12 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 			}
 			candidate = candidate[dot+1:]
 		}
+	case "domain_regex":
+		for suffix := range higher["domain_suffix"] {
+			if regexCoveredBySuffix(value, suffix) {
+				return true
+			}
+		}
 	case "ip_cidr":
 		prefix, err := netip.ParsePrefix(value)
 		if err == nil {
@@ -679,6 +700,46 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 		}
 	}
 	return false
+}
+
+func regexCoveredBySuffix(pattern, suffix string) bool {
+	parsed, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil || parsed.Op != syntax.OpConcat || len(parsed.Sub) == 0 || parsed.Sub[len(parsed.Sub)-1].Op != syntax.OpEndText {
+		return false
+	}
+	var literals []string
+	for index := len(parsed.Sub) - 2; index >= 0; index-- {
+		literal, ok := fixedRegexLiteral(parsed.Sub[index])
+		if !ok {
+			break
+		}
+		literals = append(literals, literal)
+	}
+	var tail strings.Builder
+	for index := len(literals) - 1; index >= 0; index-- {
+		tail.WriteString(literals[index])
+	}
+	value := strings.TrimPrefix(strings.ToLower(tail.String()), ".")
+	return value != "" && (value == suffix || strings.HasSuffix(value, "."+suffix))
+}
+
+func fixedRegexLiteral(parsed *syntax.Regexp) (string, bool) {
+	switch parsed.Op {
+	case syntax.OpLiteral:
+		return string(parsed.Rune), true
+	case syntax.OpCapture:
+		if len(parsed.Sub) == 1 {
+			return fixedRegexLiteral(parsed.Sub[0])
+		}
+	case syntax.OpRepeat:
+		if parsed.Min == parsed.Max && len(parsed.Sub) == 1 {
+			literal, ok := fixedRegexLiteral(parsed.Sub[0])
+			if ok {
+				return strings.Repeat(literal, parsed.Min), true
+			}
+		}
+	}
+	return "", false
 }
 
 func parsePortRange(value string) (int, int, bool) {
