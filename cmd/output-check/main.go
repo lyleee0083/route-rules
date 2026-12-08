@@ -464,6 +464,7 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 		}
 	}
 	dnsPriority := []string{"dns-reject", "dns-proxy", "dns-direct"}
+	dnsDeclarationOrder := []string{"dns-reject", "dns-direct", "dns-proxy"}
 	var declaredDNSOrder, actionDNSOrder []string
 	for _, ref := range config.Route.RuleSet {
 		declaredDNSOrder = append(declaredDNSOrder, ref.Tag)
@@ -471,7 +472,7 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 	for _, rule := range config.DNS.Rules {
 		actionDNSOrder = append(actionDNSOrder, rule.RuleSet...)
 	}
-	if err := checkPriorityOrder("DNS rule-set declarations", declaredDNSOrder, dnsPriority); err != nil {
+	if err := checkPriorityOrder("DNS rule-set declarations", declaredDNSOrder, dnsDeclarationOrder); err != nil {
 		return err
 	}
 	if err := checkPriorityOrder("DNS rules", actionDNSOrder, dnsPriority); err != nil {
