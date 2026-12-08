@@ -46,6 +46,8 @@ jobs:
           cache: false
 
       - name: Download upstream sources
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p work/upstream
@@ -61,16 +63,36 @@ jobs:
           curl --fail --location --silent --show-error \
             https://ispip.clang.cn/all_cn_apnic.txt \
             --output work/all_cn_apnic.txt
-          curl --fail --location --silent --show-error \
-            https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat \
-            --output work/geosite.dat
-          curl --fail --location --silent --show-error \
-            https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat \
-            --output work/geoip.dat
-          geosite_source_sha="$(curl --fail --location --silent --show-error \
-            https://api.github.com/repos/v2fly/domain-list-community/commits/master | jq -r '.sha')"
-          test -n "$geosite_source_sha"
-          test "$geosite_source_sha" != "null"
+          release_json="$(curl --fail --location --silent --show-error \
+            -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest)"
+          rules_data_release="$(jq -er '.tag_name' <<<"$release_json")"
+          test -n "$rules_data_release"
+          for name in geosite.dat geoip.dat geosite.dat.sha256sum geoip.dat.sha256sum; do
+            curl --fail --location --silent --show-error \
+              "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${rules_data_release}/${name}" \
+              --output "work/${name}"
+          done
+          (cd work && sha256sum -c geosite.dat.sha256sum geoip.dat.sha256sum)
+
+          source_head() {
+            git ls-remote --exit-code "https://github.com/$1.git" "refs/heads/$2" | awk 'NR == 1 {print $1}'
+          }
+          geosite_source_sha="$(source_head v2fly/domain-list-community master)"
+          domain_list_custom_sha="$(source_head Loyalsoldier/domain-list-custom master)"
+          rules_dat_source_sha="$(source_head Loyalsoldier/v2ray-rules-dat master)"
+          geoip_source_sha="$(source_head Loyalsoldier/geoip master)"
+          for sha in "$geosite_source_sha" "$domain_list_custom_sha" "$rules_dat_source_sha" "$geoip_source_sha"; do
+            test -n "$sha"
+          done
+          jq -n \
+            --arg v2fly "$geosite_source_sha" \
+            --arg domain_list_custom "$domain_list_custom_sha" \
+            --arg rules_dat "$rules_dat_source_sha" \
+            --arg geoip "$geoip_source_sha" \
+            '{"v2fly/domain-list-community":$v2fly,"Loyalsoldier/domain-list-custom":$domain_list_custom,"Loyalsoldier/v2ray-rules-dat":$rules_dat,"Loyalsoldier/geoip":$geoip}' \
+            > work/geodata-provenance.json
           curl --fail --location --silent --show-error \
             "https://codeload.github.com/v2fly/domain-list-community/zip/${geosite_source_sha}" \
             --output work/domain-list-community.zip
@@ -80,7 +102,16 @@ jobs:
           go run ./tools/geosite-include-check \
             -source-dir "$geosite_source_dir" \
             -policy upstream/aethersailor-policy-map.json \
+            -source-revision "$geosite_source_sha" \
             -write-snapshot work/geosite-include-snapshot.json
+          go run ./cmd/upstream-import \
+            -snapshot-only \
+            -snapshot-output work/geodata-content-snapshot.json \
+            -release-tag "$rules_data_release" \
+            -provenance work/geodata-provenance.json \
+            -policy upstream/aethersailor-policy-map.json \
+            -geosite work/geosite.dat \
+            -geoip work/geoip.dat
           while IFS='|' read -r name url; do
             curl --fail --location --silent --show-error "$url" --output "work/upstream/$name"
           done <<'EOF'
@@ -102,6 +133,7 @@ jobs:
           cp work/all_cn_apnic.txt upstream/data/clang/all_cn_apnic.txt
           cp work/geosite.dat upstream/data/loyalsoldier/geosite.dat
           cp work/geoip.dat upstream/data/loyalsoldier/geoip.dat
+          cp work/geodata-content-snapshot.json upstream/data/loyalsoldier/geodata-content-snapshot.json
           cp work/aethersailor-index.ini upstream/data/aethersailor/Custom_Clash_Full.ini
           cp work/upstream/Custom_Direct_Domain.mrs upstream/data/aethersailor/rule/
           cp work/upstream/Custom_Direct_Classical_IP.yaml upstream/data/aethersailor/rule/
@@ -148,6 +180,17 @@ jobs:
           cp upstream/data/clang/all_cn_apnic.txt work/all_cn_apnic.txt
           cp upstream/data/loyalsoldier/geosite.dat work/geosite.dat
           cp upstream/data/loyalsoldier/geoip.dat work/geoip.dat
+          jq -e '.observed_source_heads' upstream/data/loyalsoldier/geodata-content-snapshot.json > work/geodata-provenance.json
+          rules_data_release="$(jq -er '.loyalsoldier_release' upstream/data/loyalsoldier/geodata-content-snapshot.json)"
+          go run ./cmd/upstream-import \
+            -snapshot-only \
+            -snapshot-output work/geodata-content-snapshot.json \
+            -release-tag "$rules_data_release" \
+            -provenance work/geodata-provenance.json \
+            -policy upstream/aethersailor-policy-map.json \
+            -geosite work/geosite.dat \
+            -geoip work/geoip.dat
+          cmp work/geodata-content-snapshot.json upstream/data/loyalsoldier/geodata-content-snapshot.json
           cp upstream/data/aethersailor/Custom_Clash_Full.ini work/aethersailor-index.ini
           cp upstream/data/aethersailor/rule/* work/upstream/
 

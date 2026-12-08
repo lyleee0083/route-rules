@@ -40,6 +40,8 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - GeoSite data: [`geosite.dat`](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat)
 - GeoIP data: [`geoip.dat`](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat)
 - Use: decode only categories listed in the fixed Aethersailor action map. GeoSite domain types become `domain`, `domain_suffix`, `domain_keyword`, or `domain_regex`; GeoIP entries become IPv4 CIDRs. IPv6 CIDRs are discarded by policy.
+- Audit: both files are downloaded from one release tag and checked against upstream SHA-256 files. `upstream/data/loyalsoldier/geodata-content-snapshot.json` fingerprints the effective mapped category contents after this project's GeoSite attribute/exclusion and GeoIP IPv4 policies, so changes from Loyalsoldier processing and GeoIP data are visible by category.
+- Provenance: the snapshot records current observed source HEADs for V2Fly, Loyalsoldier's builder and source repositories. Loyalsoldier does not publish a complete per-release input revision manifest, so those HEADs are not asserted as the exact commits used to build the tagged artifact.
 - License: upstream identifies GPL-3.0; see [`LICENSES/loyalsoldier-v2ray-rules-dat-LICENSE.txt`](LICENSES/loyalsoldier-v2ray-rules-dat-LICENSE.txt).
 
 ## GeoSite include relationship snapshot

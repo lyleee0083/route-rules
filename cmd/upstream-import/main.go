@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -15,20 +17,20 @@ import (
 )
 
 type ruleSet struct {
-	Version int      `json:"version"`
+	Version int       `json:"version"`
 	Rules   []matcher `json:"rules"`
 }
 
 type matcher struct {
-	Domain           []string `json:"domain,omitempty"`
-	DomainSuffix     []string `json:"domain_suffix,omitempty"`
-	DomainKeyword    []string `json:"domain_keyword,omitempty"`
-	DomainRegex      []string `json:"domain_regex,omitempty"`
-	IPCIDR           []string `json:"ip_cidr,omitempty"`
-	SourcePort       []uint16 `json:"source_port,omitempty"`
-	SourcePortRange  []string `json:"source_port_range,omitempty"`
-	Port             []uint16 `json:"port,omitempty"`
-	PortRange        []string `json:"port_range,omitempty"`
+	Domain          []string `json:"domain,omitempty"`
+	DomainSuffix    []string `json:"domain_suffix,omitempty"`
+	DomainKeyword   []string `json:"domain_keyword,omitempty"`
+	DomainRegex     []string `json:"domain_regex,omitempty"`
+	IPCIDR          []string `json:"ip_cidr,omitempty"`
+	SourcePort      []uint16 `json:"source_port,omitempty"`
+	SourcePortRange []string `json:"source_port_range,omitempty"`
+	Port            []uint16 `json:"port,omitempty"`
+	PortRange       []string `json:"port_range,omitempty"`
 }
 
 type sourcePolicy struct {
@@ -39,10 +41,39 @@ type sourcePolicy struct {
 }
 
 type geoSiteSelection struct {
-	name      string
-	attribute string
-	matchers  sets
-	action    sets
+	name       string
+	attribute  string
+	actionName string
+	matchers   sets
+	action     sets
+}
+
+type geoIPSelection struct {
+	actionName string
+	matchers   sets
+	action     sets
+}
+
+type categoryDigest struct {
+	Category     string `json:"category"`
+	Attribute    string `json:"attribute,omitempty"`
+	Action       string `json:"action"`
+	MatcherCount int    `json:"matcher_count"`
+	SHA256       string `json:"sha256"`
+}
+
+type artifactDigest struct {
+	SHA256           string           `json:"sha256"`
+	SizeBytes        int              `json:"size_bytes"`
+	MappedCategories []categoryDigest `json:"mapped_categories"`
+}
+
+type geodataSnapshot struct {
+	SchemaVersion       int               `json:"schema_version"`
+	LoyalsoldierRelease string            `json:"loyalsoldier_release,omitempty"`
+	Provenance          map[string]string `json:"observed_source_heads,omitempty"`
+	GeoSite             artifactDigest    `json:"geosite"`
+	GeoIP               artifactDigest    `json:"geoip"`
 }
 
 type sets map[string]map[string]struct{}
@@ -53,15 +84,19 @@ func main() {
 	geoSitePath := flag.String("geosite", "work/geosite.dat", "Loyalsoldier geosite.dat")
 	geoIPPath := flag.String("geoip", "work/geoip.dat", "Loyalsoldier geoip.dat")
 	outputDir := flag.String("output-dir", "work/rulesets", "Temporary rule-set source directory")
+	snapshotOutput := flag.String("snapshot-output", "", "Write a content snapshot for mapped GeoSite and GeoIP categories")
+	snapshotOnly := flag.Bool("snapshot-only", false, "Only decode GeoSite/GeoIP data and write the snapshot")
+	releaseTag := flag.String("release-tag", "", "Loyalsoldier v2ray-rules-dat release tag for the downloaded artifacts")
+	provenancePath := flag.String("provenance", "", "JSON file with observed upstream source HEAD commits")
 	flag.Parse()
 
-	if err := importSources(*dataDir, *policyPath, *geoSitePath, *geoIPPath, *outputDir); err != nil {
+	if err := importSources(*dataDir, *policyPath, *geoSitePath, *geoIPPath, *outputDir, *snapshotOutput, *snapshotOnly, *releaseTag, *provenancePath); err != nil {
 		fmt.Fprintln(os.Stderr, "upstream-import:", err)
 		os.Exit(1)
 	}
 }
 
-func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir string) error {
+func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snapshotOutput string, snapshotOnly bool, releaseTag, provenancePath string) error {
 	policyData, err := os.ReadFile(policyPath)
 	if err != nil {
 		return fmt.Errorf("read policy map: %w", err)
@@ -70,13 +105,45 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir string
 	if err := json.Unmarshal(policyData, &policy); err != nil {
 		return fmt.Errorf("parse policy map: %w", err)
 	}
+	if snapshotOnly && snapshotOutput == "" {
+		return errors.New("-snapshot-output is required with -snapshot-only")
+	}
+	snapshot := geodataSnapshot{SchemaVersion: 1, LoyalsoldierRelease: releaseTag}
+	if provenancePath != "" {
+		data, err := os.ReadFile(provenancePath)
+		if err != nil {
+			return fmt.Errorf("read source provenance: %w", err)
+		}
+		if err := json.Unmarshal(data, &snapshot.Provenance); err != nil {
+			return fmt.Errorf("parse source provenance: %w", err)
+		}
+	}
+	geositeDirect, geositeProxy := newSets(), newSets()
+	geoipDirect, geoipProxy := newSets(), newSets()
+	var geositeDigest, geoipDigest *artifactDigest
+	if snapshotOutput != "" {
+		geositeDigest = &snapshot.GeoSite
+		geoipDigest = &snapshot.GeoIP
+	}
+	if err := addGeoSite(geoSitePath, policy, geositeDirect, geositeProxy, geositeDigest); err != nil {
+		return err
+	}
+	if err := addGeoIP(geoIPPath, policy, geoipDirect, geoipProxy, geoipDigest); err != nil {
+		return err
+	}
+	if snapshotOutput != "" {
+		if err := writeGeodataSnapshot(snapshotOutput, snapshot); err != nil {
+			return fmt.Errorf("write geodata content snapshot: %w", err)
+		}
+	}
+	if snapshotOnly {
+		return nil
+	}
 	direct, proxy := newSets(), newSets()
-	if err := addGeoSite(geoSitePath, policy, direct, proxy); err != nil {
-		return err
-	}
-	if err := addGeoIP(geoIPPath, policy, direct, proxy); err != nil {
-		return err
-	}
+	mergeSets(direct, geositeDirect)
+	mergeSets(direct, geoipDirect)
+	mergeSets(proxy, geositeProxy)
+	mergeSets(proxy, geoipProxy)
 	for _, action := range []struct {
 		name string
 		refs []string
@@ -123,20 +190,23 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir string
 	return nil
 }
 
-func addGeoSite(path string, policy sourcePolicy, direct, proxy sets) error {
+func addGeoSite(path string, policy sourcePolicy, direct, proxy sets, digest *artifactDigest) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read geosite.dat: %w", err)
 	}
+	if digest != nil {
+		setArtifactDigest(digest, data)
+	}
 	wanted := make(map[string][]geoSiteSelection)
 	for _, entry := range policy.Direct {
 		if strings.HasPrefix(entry, "GEOSITE:") {
-			addGeoSiteSelection(wanted, strings.TrimPrefix(entry, "GEOSITE:"), direct)
+			addGeoSiteSelection(wanted, strings.TrimPrefix(entry, "GEOSITE:"), "direct", direct)
 		}
 	}
 	for _, entry := range policy.Proxy {
 		if strings.HasPrefix(entry, "GEOSITE:") {
-			addGeoSiteSelection(wanted, strings.TrimPrefix(entry, "GEOSITE:"), proxy)
+			addGeoSiteSelection(wanted, strings.TrimPrefix(entry, "GEOSITE:"), "proxy", proxy)
 		}
 	}
 	found := make(map[string]bool)
@@ -200,16 +270,26 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy sets) error {
 					subtractSets(selection.matchers, childSelection.matchers)
 				}
 			}
+			if digest != nil {
+				categorySnapshot, err := digestCategory(selection.name, selection.attribute, selection.actionName, selection.matchers)
+				if err != nil {
+					return fmt.Errorf("snapshot geosite category %q: %w", selection.name, err)
+				}
+				digest.MappedCategories = append(digest.MappedCategories, categorySnapshot)
+			}
 			mergeSets(selection.action, selection.matchers)
 		}
+	}
+	if digest != nil {
+		sortCategoryDigests(digest.MappedCategories)
 	}
 	return requireCategoryNames("geosite", found)
 }
 
-func addGeoSiteSelection(wanted map[string][]geoSiteSelection, raw string, destination sets) {
+func addGeoSiteSelection(wanted map[string][]geoSiteSelection, raw, actionName string, destination sets) {
 	name := strings.ToLower(raw)
 	category, attribute, hasAttribute := strings.Cut(name, "@")
-	selection := geoSiteSelection{name: name, matchers: newSets(), action: destination}
+	selection := geoSiteSelection{name: name, actionName: actionName, matchers: newSets(), action: destination}
 	if hasAttribute {
 		selection.attribute = attribute
 	}
@@ -229,20 +309,23 @@ func hasGeoSiteAttribute(rawAttributes [][]byte, wanted string) bool {
 	return false
 }
 
-func addGeoIP(path string, policy sourcePolicy, direct, proxy sets) error {
+func addGeoIP(path string, policy sourcePolicy, direct, proxy sets, digest *artifactDigest) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read geoip.dat: %w", err)
 	}
-	wanted := make(map[string]sets)
+	if digest != nil {
+		setArtifactDigest(digest, data)
+	}
+	wanted := make(map[string]geoIPSelection)
 	for _, entry := range policy.Direct {
 		if strings.HasPrefix(entry, "GEOIP:") {
-			wanted[strings.ToLower(strings.TrimPrefix(entry, "GEOIP:"))] = direct
+			wanted[strings.ToLower(strings.TrimPrefix(entry, "GEOIP:"))] = geoIPSelection{actionName: "direct", matchers: newSets(), action: direct}
 		}
 	}
 	for _, entry := range policy.Proxy {
 		if strings.HasPrefix(entry, "GEOIP:") {
-			wanted[strings.ToLower(strings.TrimPrefix(entry, "GEOIP:"))] = proxy
+			wanted[strings.ToLower(strings.TrimPrefix(entry, "GEOIP:"))] = geoIPSelection{actionName: "proxy", matchers: newSets(), action: proxy}
 		}
 	}
 	found := make(map[string]bool)
@@ -259,7 +342,7 @@ func addGeoIP(path string, policy sourcePolicy, direct, proxy sets) error {
 			return fmt.Errorf("decode geoip entry: %w", err)
 		}
 		code := strings.ToLower(firstString(fields, 1))
-		destination, ok := wanted[code]
+		selection, ok := wanted[code]
 		if !ok {
 			continue
 		}
@@ -281,10 +364,69 @@ func addGeoIP(path string, policy sourcePolicy, direct, proxy sets) error {
 			if !ok {
 				return fmt.Errorf("geoip %s contains invalid IP address", code)
 			}
-			destination.add("ip_cidr", netip.PrefixFrom(addr, int(prefix)).Masked().String())
+			selection.matchers.add("ip_cidr", netip.PrefixFrom(addr, int(prefix)).Masked().String())
 		}
+		wanted[code] = selection
+	}
+	for category, selection := range wanted {
+		if digest != nil {
+			categorySnapshot, err := digestCategory(category, "", selection.actionName, selection.matchers)
+			if err != nil {
+				return fmt.Errorf("snapshot geoip category %q: %w", category, err)
+			}
+			digest.MappedCategories = append(digest.MappedCategories, categorySnapshot)
+		}
+		mergeSets(selection.action, selection.matchers)
+	}
+	if digest != nil {
+		sortCategoryDigests(digest.MappedCategories)
 	}
 	return requireCategoryNames("geoip", found)
+}
+
+func setArtifactDigest(digest *artifactDigest, data []byte) {
+	sum := sha256.Sum256(data)
+	digest.SHA256 = hex.EncodeToString(sum[:])
+	digest.SizeBytes = len(data)
+}
+
+func digestCategory(category, attribute, action string, values sets) (categoryDigest, error) {
+	canonical := make([]string, 0)
+	for kind, entries := range values {
+		for value := range entries {
+			canonical = append(canonical, kind+":"+value)
+		}
+	}
+	sort.Strings(canonical)
+	encoded, err := json.Marshal(canonical)
+	if err != nil {
+		return categoryDigest{}, err
+	}
+	sum := sha256.Sum256(encoded)
+	return categoryDigest{Category: category, Attribute: attribute, Action: action, MatcherCount: len(canonical), SHA256: hex.EncodeToString(sum[:])}, nil
+}
+
+func sortCategoryDigests(categories []categoryDigest) {
+	sort.Slice(categories, func(i, j int) bool {
+		if categories[i].Action != categories[j].Action {
+			return categories[i].Action < categories[j].Action
+		}
+		if categories[i].Category != categories[j].Category {
+			return categories[i].Category < categories[j].Category
+		}
+		return categories[i].Attribute < categories[j].Attribute
+	})
+}
+
+func writeGeodataSnapshot(path string, snapshot geodataSnapshot) error {
+	encoded, err := json.MarshalIndent(snapshot, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(encoded, '\n'), 0o644)
 }
 
 func requireCategoryNames(kind string, found map[string]bool) error {
@@ -514,27 +656,43 @@ func writeRuleSet(path string, values sets) error {
 		}
 		entry := matcher{}
 		switch kind {
-		case "domain": entry.Domain = list
-		case "domain_suffix": entry.DomainSuffix = list
-		case "domain_keyword": entry.DomainKeyword = list
-		case "domain_regex": entry.DomainRegex = list
-		case "ip_cidr": entry.IPCIDR = list
-		case "source_port": entry.SourcePort = toPorts(list)
-		case "source_port_range": entry.SourcePortRange = list
-		case "port": entry.Port = toPorts(list)
-		case "port_range": entry.PortRange = list
+		case "domain":
+			entry.Domain = list
+		case "domain_suffix":
+			entry.DomainSuffix = list
+		case "domain_keyword":
+			entry.DomainKeyword = list
+		case "domain_regex":
+			entry.DomainRegex = list
+		case "ip_cidr":
+			entry.IPCIDR = list
+		case "source_port":
+			entry.SourcePort = toPorts(list)
+		case "source_port_range":
+			entry.SourcePortRange = list
+		case "port":
+			entry.Port = toPorts(list)
+		case "port_range":
+			entry.PortRange = list
 		}
 		result.Rules = append(result.Rules, entry)
 	}
 	encoded, err := json.MarshalIndent(result, "", "  ")
-	if err != nil { return err }
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { return err }
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
 	return os.WriteFile(path, append(encoded, '\n'), 0o644)
 }
 
 func toPorts(values []string) []uint16 {
 	ports := make([]uint16, 0, len(values))
-	for _, value := range values { n, _ := strconv.Atoi(value); ports = append(ports, uint16(n)) }
+	for _, value := range values {
+		n, _ := strconv.Atoi(value)
+		ports = append(ports, uint16(n))
+	}
 	return ports
 }
 
@@ -542,7 +700,9 @@ func toPorts(values []string) []uint16 {
 // of the V2Ray GeoSiteList/GeoIPList messages needed by this project.
 func bytesFields(data []byte, wanted uint64) ([][]byte, error) {
 	fields, err := protoFields(data)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return fields[wanted], nil
 }
 
@@ -550,29 +710,41 @@ func protoFields(data []byte) (map[uint64][][]byte, error) {
 	fields := make(map[uint64][][]byte)
 	for len(data) > 0 {
 		tag, n := binary.Uvarint(data)
-		if n <= 0 { return nil, errors.New("invalid protobuf tag") }
+		if n <= 0 {
+			return nil, errors.New("invalid protobuf tag")
+		}
 		data = data[n:]
 		field, wire := tag>>3, tag&7
-		if field == 0 { return nil, errors.New("invalid protobuf field number") }
+		if field == 0 {
+			return nil, errors.New("invalid protobuf field number")
+		}
 		switch wire {
 		case 0:
 			value, n := binary.Uvarint(data)
-			if n <= 0 { return nil, errors.New("invalid protobuf varint") }
+			if n <= 0 {
+				return nil, errors.New("invalid protobuf varint")
+			}
 			var buf [10]byte
 			length := binary.PutUvarint(buf[:], value)
 			fields[field] = append(fields[field], append([]byte(nil), buf[:length]...))
 			data = data[n:]
 		case 1:
-			if len(data) < 8 { return nil, errors.New("truncated protobuf fixed64") }
+			if len(data) < 8 {
+				return nil, errors.New("truncated protobuf fixed64")
+			}
 			data = data[8:]
 		case 2:
 			length, n := binary.Uvarint(data)
-			if n <= 0 || length > uint64(len(data)-n) { return nil, errors.New("invalid protobuf bytes field") }
+			if n <= 0 || length > uint64(len(data)-n) {
+				return nil, errors.New("invalid protobuf bytes field")
+			}
 			start := n
 			fields[field] = append(fields[field], append([]byte(nil), data[start:start+int(length)]...))
 			data = data[start+int(length):]
 		case 5:
-			if len(data) < 4 { return nil, errors.New("truncated protobuf fixed32") }
+			if len(data) < 4 {
+				return nil, errors.New("truncated protobuf fixed32")
+			}
 			data = data[4:]
 		default:
 			return nil, fmt.Errorf("unsupported protobuf wire type %d", wire)
@@ -583,19 +755,25 @@ func protoFields(data []byte) (map[uint64][][]byte, error) {
 
 func firstString(fields map[uint64][][]byte, field uint64) string {
 	values := fields[field]
-	if len(values) == 0 { return "" }
+	if len(values) == 0 {
+		return ""
+	}
 	return string(values[0])
 }
 
 func firstBytes(fields map[uint64][][]byte, field uint64) []byte {
 	values := fields[field]
-	if len(values) == 0 { return nil }
+	if len(values) == 0 {
+		return nil
+	}
 	return values[0]
 }
 
 func firstVarint(fields map[uint64][][]byte, field uint64) uint64 {
 	values := fields[field]
-	if len(values) == 0 { return 0 }
+	if len(values) == 0 {
+		return 0
+	}
 	value, _ := binary.Uvarint(values[0])
 	return value
 }

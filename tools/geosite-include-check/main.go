@@ -30,11 +30,12 @@ type relevantInclude struct {
 }
 
 type snapshot struct {
-	SchemaVersion int                `json:"schema_version"`
-	Categories    []string           `json:"mapped_categories"`
-	Relations     []categoryRelation `json:"mapped_relations"`
-	Includes      []relevantInclude  `json:"reachable_include_edges"`
-	MissingRoots  []string           `json:"missing_root_categories,omitempty"`
+	SchemaVersion  int                `json:"schema_version"`
+	SourceRevision string             `json:"source_revision,omitempty"`
+	Categories     []string           `json:"mapped_categories"`
+	Relations      []categoryRelation `json:"mapped_relations"`
+	Includes       []relevantInclude  `json:"reachable_include_edges"`
+	MissingRoots   []string           `json:"missing_root_categories,omitempty"`
 }
 
 type includeEdge struct {
@@ -50,15 +51,16 @@ func main() {
 	baselinePath := flag.String("baseline", "upstream/geosite-include-manifest.json", "Accepted GeoSite include baseline")
 	reportPath := flag.String("report", "work/geosite-include-change-report.md", "Review report output")
 	initBaseline := flag.Bool("init-baseline", false, "Accept the current snapshot as the baseline")
+	sourceRevision := flag.String("source-revision", "", "Commit SHA of the domain-list-community source used for this snapshot")
 	flag.Parse()
 
-	if err := run(*sourceDir, *snapshotPath, *writeSnapshot, *policyPath, *baselinePath, *reportPath, *initBaseline); err != nil {
+	if err := run(*sourceDir, *snapshotPath, *writeSnapshot, *policyPath, *baselinePath, *reportPath, *initBaseline, *sourceRevision); err != nil {
 		fmt.Fprintln(os.Stderr, "geosite-include-check:", err)
 		os.Exit(1)
 	}
 }
 
-func run(sourceDir, snapshotPath, writeSnapshotPath, policyPath, baselinePath, reportPath string, initBaseline bool) error {
+func run(sourceDir, snapshotPath, writeSnapshotPath, policyPath, baselinePath, reportPath string, initBaseline bool, sourceRevision string) error {
 	policy, err := loadPolicy(policyPath)
 	if err != nil {
 		return err
@@ -69,7 +71,7 @@ func run(sourceDir, snapshotPath, writeSnapshotPath, policyPath, baselinePath, r
 		if sourceDir == "" {
 			return errors.New("-source-dir is required with -write-snapshot")
 		}
-		current, err = buildSnapshot(sourceDir, mappedCategories(policy))
+		current, err = buildSnapshot(sourceDir, mappedCategories(policy), sourceRevision)
 		if err != nil {
 			return err
 		}
@@ -158,7 +160,7 @@ func mappedCategories(policy policyMap) []string {
 	return result
 }
 
-func buildSnapshot(sourceDir string, categories []string) (snapshot, error) {
+func buildSnapshot(sourceDir string, categories []string, sourceRevision string) (snapshot, error) {
 	graph := make(map[string][]includeEdge)
 	loaded := make(map[string]bool)
 	missingRoots := make([]string, 0)
@@ -228,7 +230,7 @@ func buildSnapshot(sourceDir string, categories []string) (snapshot, error) {
 	relations = uniqueRelations(relations)
 	relevant = uniqueIncludes(relevant)
 	sort.Strings(missingRoots)
-	return snapshot{SchemaVersion: 1, Categories: categories, Relations: relations, Includes: relevant, MissingRoots: missingRoots}, nil
+	return snapshot{SchemaVersion: 1, SourceRevision: sourceRevision, Categories: categories, Relations: relations, Includes: relevant, MissingRoots: missingRoots}, nil
 }
 
 func readIncludes(path string) ([]includeEdge, error) {
