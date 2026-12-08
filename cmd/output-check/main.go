@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp/syntax"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -560,7 +561,7 @@ func checkAggregateSets(sources, outputs map[string]matcherSets) error {
 		{"dns-proxy", sources["dns-proxy-domains"]},
 	} {
 		if !sameMatchers(expected.set, outputs[expected.name]) {
-			return fmt.Errorf("%s does not match the merged source rule sets", expected.name)
+			return fmt.Errorf("%s does not match the merged source rule sets: %s", expected.name, matcherDifferenceSummary(expected.set, outputs[expected.name]))
 		}
 	}
 	return nil
@@ -729,6 +730,38 @@ func sameMatchers(left, right matcherSets) bool {
 		}
 	}
 	return true
+}
+
+func matcherDifferenceSummary(want, got matcherSets) string {
+	var differences []string
+	for _, kind := range matcherTypes {
+		missing := make([]string, 0)
+		unexpected := make([]string, 0)
+		for value := range want[kind] {
+			if _, ok := got[kind][value]; !ok {
+				missing = append(missing, value)
+			}
+		}
+		for value := range got[kind] {
+			if _, ok := want[kind][value]; !ok {
+				unexpected = append(unexpected, value)
+			}
+		}
+		if len(missing) == 0 && len(unexpected) == 0 {
+			continue
+		}
+		missingCount, unexpectedCount := len(missing), len(unexpected)
+		sort.Strings(missing)
+		sort.Strings(unexpected)
+		if len(missing) > 3 {
+			missing = missing[:3]
+		}
+		if len(unexpected) > 3 {
+			unexpected = unexpected[:3]
+		}
+		differences = append(differences, fmt.Sprintf("%s missing %d (e.g. %v), unexpected %d (e.g. %v)", kind, missingCount, missing, unexpectedCount, unexpected))
+	}
+	return strings.Join(differences, "; ")
 }
 
 func countCovered(lower, higher matcherSets) int {
