@@ -595,7 +595,7 @@ func checkFinalActionUniqueness(sources map[string]matcherSets) error {
 		if countCovered(groups.direct, groups.reject) > 0 {
 			return fmt.Errorf("%s direct group contains matchers covered by reject", groups.name)
 		}
-		if countCovered(groups.proxy, groups.reject, groups.direct) > 0 {
+		if countCovered(groups.proxy, mergeMatcherSets(groups.reject, groups.direct)) > 0 {
 			return fmt.Errorf("%s proxy group overlaps a higher-priority reject or direct group", groups.name)
 		}
 	}
