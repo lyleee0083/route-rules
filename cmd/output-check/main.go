@@ -442,8 +442,8 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 	}
 	expectedActions := map[string]struct{ action, outbound string }{
 		"route-reject": {"reject", ""},
-		"route-proxy":  {"route", "PROXY"},
 		"route-direct": {"route", "DIRECT"},
+		"route-proxy":  {"route", "PROXY"},
 	}
 	for _, rule := range config.Route.Rules {
 		for _, tag := range rule.RuleSet {
@@ -463,7 +463,7 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 			}
 		}
 	}
-	dnsPriority := []string{"dns-reject", "dns-proxy", "dns-direct"}
+	dnsPriority := []string{"dns-reject", "dns-direct", "dns-proxy"}
 	dnsDeclarationOrder := []string{"dns-reject", "dns-direct", "dns-proxy"}
 	var declaredDNSOrder, actionDNSOrder []string
 	for _, ref := range config.Route.RuleSet {
@@ -483,13 +483,13 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 	for _, rule := range config.Route.Rules {
 		routeTags = append(routeTags, rule.RuleSet...)
 	}
-	order := []string{"route-reject", "route-proxy", "route-direct"}
+	order := []string{"route-reject", "route-direct", "route-proxy"}
 	filtered := filterExpectedRouteTags(routeTags, order)
 	wantOrder := filterExpectedRouteTags(order, routeTags)
 	if strings.Join(wantOrder, ",") != strings.Join(filtered, ",") {
 		return fmt.Errorf("route action groups are out of priority order: %v", routeTags)
 	}
-	for _, name := range []string{"dns-reject", "dns-proxy", "dns-direct"} {
+	for _, name := range []string{"dns-reject", "dns-direct", "dns-proxy"} {
 		set, ok := sets[name]
 		if ok && set.count() > 0 && !containsDNSRule(config.DNS.Rules, name) {
 			return fmt.Errorf("non-empty DNS rule set %q is not routed", name)
@@ -683,8 +683,8 @@ func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matche
 		method string
 	}{
 		{"dns-reject", "reject", "", "default"},
-		{"dns-proxy", "route", "dns-cloudflare", ""},
 		{"dns-direct", "route", "dns-alidns", ""},
+		{"dns-proxy", "route", "dns-cloudflare", ""},
 	} {
 		if outputs[expected.tag].count() == 0 {
 			if containsDNSRule(config.DNS.Rules, expected.tag) {

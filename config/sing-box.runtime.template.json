@@ -62,17 +62,17 @@
       },
       {
         "rule_set": [
-          "dns-proxy"
-        ],
-        "action": "route",
-        "server": "dns-cloudflare"
-      },
-      {
-        "rule_set": [
           "dns-direct"
         ],
         "action": "route",
         "server": "dns-alidns"
+      },
+      {
+        "rule_set": [
+          "dns-proxy"
+        ],
+        "action": "route",
+        "server": "dns-cloudflare"
       }
     ],
     "final": "dns-cloudflare"
@@ -163,15 +163,15 @@
       },
       {
         "type": "local",
-        "tag": "route-proxy",
-        "format": "binary",
-        "path": "config/route-proxy.srs"
-      },
-      {
-        "type": "local",
         "tag": "route-direct",
         "format": "binary",
         "path": "config/route-direct.srs"
+      },
+      {
+        "type": "local",
+        "tag": "route-proxy",
+        "format": "binary",
+        "path": "config/route-proxy.srs"
       }
     ],
     "rules": [
@@ -201,17 +201,17 @@
       },
       {
         "rule_set": [
-          "route-proxy"
-        ],
-        "action": "route",
-        "outbound": "PROXY"
-      },
-      {
-        "rule_set": [
           "route-direct"
         ],
         "action": "route",
         "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "route-proxy"
+        ],
+        "action": "route",
+        "outbound": "PROXY"
       }
     ],
     "final": "PROXY",
