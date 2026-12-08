@@ -54,7 +54,7 @@
     "rules": [
       {
         "rule_set": [
-          "dns-reject-domains"
+          "dns-reject"
         ],
         "action": "reject",
         "method": "default",
@@ -62,24 +62,17 @@
       },
       {
         "rule_set": [
-          "dns-proxy-geosite-exceptions"
+          "dns-proxy"
         ],
         "action": "route",
         "server": "dns-cloudflare"
       },
       {
         "rule_set": [
-          "dns-direct-domains"
+          "dns-direct"
         ],
         "action": "route",
         "server": "dns-alidns"
-      },
-      {
-        "rule_set": [
-          "dns-proxy-domains"
-        ],
-        "action": "route",
-        "server": "dns-cloudflare"
       }
     ],
     "final": "dns-cloudflare"
@@ -146,75 +139,39 @@
     "rule_set": [
       {
         "type": "local",
-        "tag": "custom-reject",
+        "tag": "route-reject",
         "format": "binary",
-        "path": "config/custom-reject.srs"
+        "path": "config/route-reject.srs"
       },
       {
         "type": "local",
-        "tag": "custom-direct",
+        "tag": "route-proxy",
         "format": "binary",
-        "path": "config/custom-direct.srs"
+        "path": "config/route-proxy.srs"
       },
       {
         "type": "local",
-        "tag": "custom-proxy",
+        "tag": "route-direct",
         "format": "binary",
-        "path": "config/custom-proxy.srs"
+        "path": "config/route-direct.srs"
       },
       {
         "type": "local",
-        "tag": "reject-upstream-residual",
+        "tag": "dns-reject",
         "format": "binary",
-        "path": "config/reject-rules.srs"
+        "path": "config/dns-reject.srs"
       },
       {
         "type": "local",
-        "tag": "direct-upstream",
+        "tag": "dns-proxy",
         "format": "binary",
-        "path": "config/direct-upstream.srs"
+        "path": "config/dns-proxy.srs"
       },
       {
         "type": "local",
-        "tag": "proxy-geosite-exceptions",
+        "tag": "dns-direct",
         "format": "binary",
-        "path": "config/proxy-geosite-exceptions.srs"
-      },
-      {
-        "type": "local",
-        "tag": "direct-geosite-deferred",
-        "format": "binary",
-        "path": "config/direct-geosite-deferred.srs"
-      },
-      {
-        "type": "local",
-        "tag": "proxy-upstream",
-        "format": "binary",
-        "path": "config/proxy-upstream.srs"
-      },
-      {
-        "type": "local",
-        "tag": "dns-reject-domains",
-        "format": "binary",
-        "path": "config/dns-reject-domains.srs"
-      },
-      {
-        "type": "local",
-        "tag": "dns-proxy-geosite-exceptions",
-        "format": "binary",
-        "path": "config/dns-proxy-geosite-exceptions.srs"
-      },
-      {
-        "type": "local",
-        "tag": "dns-direct-domains",
-        "format": "binary",
-        "path": "config/dns-direct-domains.srs"
-      },
-      {
-        "type": "local",
-        "tag": "dns-proxy-domains",
-        "format": "binary",
-        "path": "config/dns-proxy-domains.srs"
+        "path": "config/dns-direct.srs"
       }
     ],
     "rules": [
@@ -238,58 +195,24 @@
       },
       {
         "rule_set": [
-          "custom-reject"
+          "route-reject"
         ],
         "action": "reject"
       },
       {
         "rule_set": [
-          "custom-direct"
-        ],
-        "action": "route",
-        "outbound": "DIRECT"
-      },
-      {
-        "rule_set": [
-          "custom-proxy"
+          "route-proxy"
         ],
         "action": "route",
         "outbound": "PROXY"
       },
       {
         "rule_set": [
-          "reject-upstream-residual"
-        ],
-        "action": "reject"
-      },
-      {
-        "rule_set": [
-          "direct-upstream"
+          "route-direct"
         ],
         "action": "route",
         "outbound": "DIRECT"
       },
-      {
-        "rule_set": [
-          "proxy-geosite-exceptions"
-        ],
-        "action": "route",
-        "outbound": "PROXY"
-      },
-      {
-        "rule_set": [
-          "direct-geosite-deferred"
-        ],
-        "action": "route",
-        "outbound": "DIRECT"
-      },
-      {
-        "rule_set": [
-          "proxy-upstream"
-        ],
-        "action": "route",
-        "outbound": "PROXY"
-      }
     ],
     "final": "PROXY",
     "auto_detect_interface": true,

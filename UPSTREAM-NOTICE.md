@@ -6,14 +6,14 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
 - Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
-- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries covered by higher-priority custom rules, then compile the residual reject matchers to `reject-rules.srs`.
+- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries covered by higher-priority custom rules, then merge the residual reject matchers into `route-reject.srs`.
 - License: upstream identifies GPL-3.0; a copy is retained at [`LICENSES/217heidai-adblockfilters-LICENSE.txt`](LICENSES/217heidai-adblockfilters-LICENSE.txt).
 
 ## China IPv4 direct sources
 
 - Clang IPNetDB list: [`https://ispip.clang.cn/all_cn.txt`](https://ispip.clang.cn/all_cn.txt)
 - Clang APNIC list: [`https://ispip.clang.cn/all_cn_apnic.txt`](https://ispip.clang.cn/all_cn_apnic.txt)
-- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by higher-priority reject/custom rules, then compile to `direct-upstream.srs`.
+- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by higher-priority reject/custom rules, then include them in `route-direct.srs`.
 - Accuracy note: the publisher warns that the data may contain errors and is not suitable for use requiring absolute accuracy; see the [source homepage](https://ispip.clang.cn/).
 
 ## Aethersailor sources and index monitoring
@@ -53,6 +53,6 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 ## Build and outputs
 
-GitHub Actions runs on push to `sing-box`, manual dispatch, and daily at 00:00 China Standard Time (16:00 UTC). It downloads upstream inputs, synchronizes and commits changed snapshots under [`upstream/data/`](upstream/data/), then copies those committed files into the build workspace. The GeoSite include review reads the committed relationship snapshot, not a second live download. The workflow decompiles the 217heidai SRS with the latest stable sing-box, converts Aethersailor MRS with Mihomo, decodes mapped Loyalsoldier DAT categories, merges all inputs by fixed priority, and compiles non-empty matcher-only SRS files. Each successful run uploads the rendered runtime template and non-empty SRS files as an Artifact retained for 30 days. Empty rule sets and intermediate files are omitted from the Artifact. Custom policy input lives under `custom/`; upstream source snapshots, fixed mappings, and index baseline live under `upstream/`. No command-line binaries or `dist` branch are published.
+GitHub Actions runs on push to `sing-box`, manual dispatch, and daily at 00:00 China Standard Time (16:00 UTC). It downloads upstream inputs, synchronizes and commits changed snapshots under [`upstream/data/`](upstream/data/), then copies those committed files into the build workspace. The GeoSite include review reads the committed relationship snapshot, not a second live download. The workflow decompiles the 217heidai SRS with the latest stable sing-box, converts Aethersailor MRS with Mihomo, decodes mapped Loyalsoldier DAT categories, merges all inputs by fixed priority, and compiles up to six matcher-only SRS files grouped by route/DNS purpose and final action. Each successful run uploads the rendered runtime template and non-empty SRS files as an Artifact retained for 30 days. Empty rule sets and intermediate files are omitted from the Artifact. Custom policy input lives under `custom/`; upstream source snapshots, fixed mappings, and index baseline live under `upstream/`. No command-line binaries or `dist` branch are published.
 
 The template JSON is a runtime configuration maintained in the repository; it is manually edited and contains no personal subscription data. Custom policy input is maintained separately under `custom/`. SRS files contain matchers only; routing actions are defined by the runtime template.

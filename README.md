@@ -45,7 +45,7 @@ GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发
 
 工作流在推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00 运行（GitHub Actions 使用 UTC 16:00）。每次运行拉取上游数据并同步至 `upstream/data/`；有变化时先由 Actions 机器人提交快照，再从仓库快照构建规则。Aethersailor 索引变化审查通过后，工作流用 sing-box 最新稳定版编译 SRS。
 
-从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 `route-rules-<commit>`。工件包含运行配置模板及所有非空 SRS 文件，保留 30 天；请保留 `config/` 目录结构。
+从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 `route-rules-<commit>`。工件包含运行配置模板，以及按用途和动作合并后的非空 SRS：`route-reject.srs`、`route-direct.srs`、`route-proxy.srs`、`dns-reject.srs`、`dns-direct.srs` 和 `dns-proxy.srs`；保留 30 天，请保留 `config/` 目录结构。
 
 Aethersailor 索引的类别、来源地址或目标组发生变化时，工作流生成审查报告并暂停发布。数据内容更新但索引语义未变化时，会按现有固定映射重新构建。空规则集不会生成 SRS，工件中的运行配置也会移除对应引用。
 

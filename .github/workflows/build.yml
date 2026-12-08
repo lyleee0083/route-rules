@@ -327,18 +327,12 @@ jobs:
             fi
             "$compiler" rule-set compile --output "dist/config/$output.srs" "$source"
           done <<'EOF'
-          custom-reject|custom-reject|custom-reject.json
-          custom-direct|custom-direct|custom-direct.json
-          custom-proxy|custom-proxy|custom-proxy.json
-          reject-upstream-residual|reject-rules|reject-upstream-residual.json
-          direct-upstream|direct-upstream|direct-upstream.json
-          proxy-geosite-exceptions|proxy-geosite-exceptions|proxy-geosite-exceptions.json
-          direct-geosite-deferred|direct-geosite-deferred|direct-geosite-deferred.json
-          proxy-upstream|proxy-upstream|proxy-upstream.json
-          dns-reject-domains|dns-reject-domains|dns-reject-domains.json
-          dns-direct-domains|dns-direct-domains|dns-direct-domains.json
-          dns-proxy-geosite-exceptions|dns-proxy-geosite-exceptions|dns-proxy-geosite-exceptions.json
-          dns-proxy-domains|dns-proxy-domains|dns-proxy-domains.json
+          route-reject|route-reject|route-reject.json
+          route-proxy|route-proxy|route-proxy.json
+          route-direct|route-direct|route-direct.json
+          dns-reject|dns-reject|dns-reject.json
+          dns-proxy|dns-proxy|dns-proxy.json
+          dns-direct|dns-direct|dns-direct.json
           EOF
           shopt -s nullglob
           compiled_srs=(dist/config/*.srs)
@@ -358,7 +352,8 @@ jobs:
           go run ./cmd/output-check \
             -config dist/config/sing-box.runtime.template.json \
             -rules-dir dist/config \
-            -decompiled-dir work/decompiled
+            -decompiled-dir work/decompiled \
+            -source-dir work/rulesets
 
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

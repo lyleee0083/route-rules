@@ -2,7 +2,7 @@
 
 本文件记录个人自定义规则。唯一的全局 IPv6 规则必须放在最终 sing-box `route.rules` 列表第一条，优先级最高；随后是自定义策略和上游 reject 规则。本项目不对发往其他 DNS 地址的查询做全局重定向或劫持。
 
-规则输出按“匹配类型 + 动作”归并，匹配值规范化后去重。自定义规则整体优先于上游 reject；自定义内部冲突按 `reject` > `direct` > `proxy` 消解。完全被自定义规则覆盖的上游值从剩余 SRS 中移除。不同匹配类型仍各自成规则，避免改变语义。
+规则源先按“匹配类型 + 动作”归并并去重，最终 SRS 再按用途与动作合并为 `route-reject/direct/proxy.srs` 和 `dns-reject/direct/proxy.srs`。自定义规则整体优先于上游 reject；自定义内部冲突按 `reject` > `direct` > `proxy` 消解。完全被更高优先级规则覆盖的上游值会先移除。不同匹配类型仍各自成规则，避免改变语义。
 
 ## 全局 IPv6 规则
 
@@ -43,18 +43,18 @@
 2. 自定义 `reject` 规则。
 3. 未被自定义 reject 覆盖的自定义 `direct` 规则。
 4. 未被自定义 reject/direct 覆盖的自定义 `proxy` 规则。
-5. 剔除完全被自定义规则覆盖项后的上游 `reject` SRS。
+5. 剔除完全被自定义规则覆盖项后的上游 reject 规则。
 6. 无规则匹配时默认 `proxy`。
 
-手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)已经包含自定义 reject/direct/proxy 的 SRS 引用和路由动作。构建时自定义 reject 有规则就输出 `custom-reject.srs` 并保留引用；没有规则就不输出该 SRS，并从交付版模板移除对应引用和动作。全局 IPv6 规则必须留在最终 `route.rules` 第一条。
+手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)引用按用途和动作合并后的 SRS。`route-proxy.srs` 排在 `route-direct.srs` 前，保留 GeoSite 代理子类覆盖 direct 父类的优先级；DNS 规则也按 reject、proxy、direct 排序。空的 custom reject 只会使 `route-reject.srs` 少掉该部分内容，不会另发空文件。全局 IPv6 规则必须留在最终 `route.rules` 第一条。
 
 ## DNS 分流
 
 - AliDNS DoH 的 `223.5.5.5/32` 直连，HTTPS DNS 配置省略 `detour` 并使用默认直接拨号；Cloudflare DoH 的 `1.1.1.1/32` 通过 `detour: PROXY` 代理。
 - 默认 DNS 使用 Cloudflare DoH，连接固定经 `PROXY` 出站；未分类域名和 PROXY 域名使用 Cloudflare。
 - 所有最终 reject 域名的 DNS 查询由 sing-box DNS 模块直接返回 `REFUSED`，不转发到上游 DNS；路由层仍保留对应 reject 规则，拒绝匹配连接。
-- 命中最终 `DIRECT` 域名规则集的 DNS 查询使用 AliDNS DoH 并默认直接拨号；包括自定义和所有上游 direct 域名。
-- 命中最终 `PROXY` 域名规则集的 DNS 查询使用 Cloudflare DoH，经 `PROXY` 出站；未命中其它域名规则时也使用 Cloudflare DoH。
+- 命中最终 `DIRECT` 域名规则集的 DNS 查询（`dns-direct.srs`）使用 AliDNS DoH 并默认直接拨号；包括自定义和所有上游 direct 域名。
+- 命中最终 `PROXY` 域名规则集的 DNS 查询（`dns-proxy.srs`）使用 Cloudflare DoH，经 `PROXY` 出站；未命中其它域名规则时也使用 Cloudflare DoH。
 - 端口直连规则无法单独决定 DNS 解析器，因为 DNS 查询发生时还没有目标连接端口；此类查询使用默认 Cloudflare DoH。
 - TUN 使用 `dns_mode: native` 把系统接口 DNS 指向 `172.19.0.2`；只有发往该地址的 53 端口查询交给 sing-box DNS 模块，发往其他 DNS 地址的流量不重定向到 DNS 模块。应用自带 DoH/DoT 按普通连接路由。
 - 运行模板的 `route.default_domain_resolver` 使用 AliDNS，为出站节点配置中的域名服务器地址做启动解析，这类查询会直连；代理业务目标域名仍按默认规则使用经 `PROXY` 转发的 Cloudflare DoH。严格避免节点地址查询直连时，可在本地使用节点 IP 或另行配置可启动的安全解析链路。详见[运行配置说明](../docs/sing-box-runtime.md)。

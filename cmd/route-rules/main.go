@@ -194,6 +194,33 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 		return stats, fmt.Errorf("write reject DNS domain source: %w", err)
 	}
 
+	routeReject := newMatcherSets()
+	mergeMatcherSets(routeReject, policies["reject"])
+	mergeMatcherSets(routeReject, upstreamRemaining)
+	routeDirect := newMatcherSets()
+	mergeMatcherSets(routeDirect, policies["direct"])
+	mergeMatcherSets(routeDirect, directUpstream)
+	mergeMatcherSets(routeDirect, deferredDirect)
+	routeProxy := newMatcherSets()
+	mergeMatcherSets(routeProxy, policies["proxy"])
+	mergeMatcherSets(routeProxy, proxyExceptions)
+	mergeMatcherSets(routeProxy, proxyUpstream)
+	for _, output := range []struct {
+		name string
+		sets matcherSets
+	}{
+		{"route-reject", routeReject},
+		{"route-direct", routeDirect},
+		{"route-proxy", routeProxy},
+		{"dns-reject", rejectDomains},
+		{"dns-direct", directDomains},
+		{"dns-proxy", proxyDomains},
+	} {
+		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, output.name+".json"), output.sets); err != nil {
+			return stats, fmt.Errorf("write %s source: %w", output.name, err)
+		}
+	}
+
 	return stats, nil
 }
 

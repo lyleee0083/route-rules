@@ -133,15 +133,16 @@ func main() {
 	configPath := flag.String("config", "dist/config/sing-box.runtime.template.json", "Rendered runtime JSON")
 	rulesDir := flag.String("rules-dir", "dist/config", "Directory containing final JSON and SRS files")
 	decompiledDir := flag.String("decompiled-dir", "work/decompiled", "Directory containing decompiled final SRS JSON files")
+	sourceDir := flag.String("source-dir", "work/rulesets", "Directory containing merged intermediate rule sources")
 	flag.Parse()
 
-	if err := check(*configPath, *rulesDir, *decompiledDir); err != nil {
+	if err := check(*configPath, *rulesDir, *decompiledDir, *sourceDir); err != nil {
 		fmt.Fprintln(os.Stderr, "output-check:", err)
 		os.Exit(1)
 	}
 }
 
-func check(configPath, rulesDir, decompiledDir string) error {
+func check(configPath, rulesDir, decompiledDir, sourceDir string) error {
 	configData, err := os.ReadFile(configPath)
 	if err != nil {
 		return fmt.Errorf("read runtime JSON: %w", err)
@@ -158,13 +159,20 @@ func check(configPath, rulesDir, decompiledDir string) error {
 	if err != nil {
 		return err
 	}
+	sources, err := loadSourceSets(sourceDir)
+	if err != nil {
+		return err
+	}
 	if err := checkReferences(config, rulesDir, sets); err != nil {
 		return err
 	}
-	if err := checkPriority(sets); err != nil {
+	if err := checkPriority(sources); err != nil {
 		return err
 	}
-	if err := checkDNSDomainSets(config, sets); err != nil {
+	if err := checkAggregateSets(sources, sets); err != nil {
+		return err
+	}
+	if err := checkDNSDomainSets(config, sources, sets); err != nil {
 		return err
 	}
 	if err := checkArtifactFiles(rulesDir); err != nil {
@@ -329,6 +337,63 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 	return sets, nil
 }
 
+func loadSourceSets(dir string) (map[string]matcherSets, error) {
+	names := []string{
+		"custom-reject", "custom-direct", "custom-proxy", "reject-rules",
+		"direct-upstream", "proxy-upstream", "direct-geosite-deferred", "proxy-geosite-exceptions",
+		"dns-reject-domains", "dns-direct-domains", "dns-proxy-domains", "dns-proxy-geosite-exceptions",
+	}
+	sets := make(map[string]matcherSets, len(names))
+	for _, name := range names {
+		file := filepath.Join(dir, name+".json")
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("read intermediate %s: %w", name, err)
+		}
+		var source ruleSetDocument
+		if err := json.Unmarshal(data, &source); err != nil {
+			return nil, fmt.Errorf("parse intermediate %s: %w", name, err)
+		}
+		set := newMatcherSets()
+		for _, rule := range source.Rules {
+			fields := map[string]stringList{
+				"domain": rule.Domain, "domain_suffix": rule.DomainSuffix,
+				"domain_keyword": rule.DomainKeyword, "domain_regex": rule.DomainRegex,
+				"ip_cidr": rule.IPCIDR, "port_range": rule.PortRange,
+				"source_port_range": rule.SourcePortRange,
+			}
+			for kind, values := range fields {
+				for _, value := range []string(values) {
+					if kind == "ip_cidr" {
+						prefix, err := netip.ParsePrefix(value)
+						if err != nil {
+							return nil, fmt.Errorf("%s contains invalid CIDR %q: %w", name, value, err)
+						}
+						if prefix.Addr().Is6() {
+							return nil, fmt.Errorf("%s contains IPv6 CIDR %q", name, value)
+						}
+					}
+					if err := addUnique(set, kind, value, name); err != nil {
+						return nil, err
+					}
+				}
+			}
+			for _, port := range []uint16(rule.Port) {
+				if err := addUnique(set, "port", strconv.Itoa(int(port)), name); err != nil {
+					return nil, err
+				}
+			}
+			for _, port := range []uint16(rule.SourcePort) {
+				if err := addUnique(set, "source_port", strconv.Itoa(int(port)), name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		sets[name] = set
+	}
+	return sets, nil
+}
+
 func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matcherSets) error {
 	refs := make(map[string]setReference)
 	referencedFiles := make(map[string]struct{})
@@ -356,14 +421,9 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 		}
 	}
 	expectedActions := map[string]struct{ action, outbound string }{
-		"custom-reject":            {"reject", ""},
-		"custom-direct":            {"route", "DIRECT"},
-		"custom-proxy":             {"route", "PROXY"},
-		"reject-upstream-residual": {"reject", ""},
-		"direct-upstream":          {"route", "DIRECT"},
-		"proxy-geosite-exceptions": {"route", "PROXY"},
-		"direct-geosite-deferred":  {"route", "DIRECT"},
-		"proxy-upstream":           {"route", "PROXY"},
+		"route-reject": {"reject", ""},
+		"route-proxy":  {"route", "PROXY"},
+		"route-direct": {"route", "DIRECT"},
 	}
 	for _, rule := range config.Route.Rules {
 		for _, tag := range rule.RuleSet {
@@ -383,7 +443,7 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 			}
 		}
 	}
-	dnsPriority := []string{"dns-reject-domains", "dns-proxy-geosite-exceptions", "dns-direct-domains", "dns-proxy-domains"}
+	dnsPriority := []string{"dns-reject", "dns-proxy", "dns-direct"}
 	var declaredDNSOrder, actionDNSOrder []string
 	for _, ref := range config.Route.RuleSet {
 		declaredDNSOrder = append(declaredDNSOrder, ref.Tag)
@@ -402,13 +462,13 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 	for _, rule := range config.Route.Rules {
 		routeTags = append(routeTags, rule.RuleSet...)
 	}
-	order := []string{"custom-reject", "custom-direct", "custom-proxy", "reject-upstream-residual", "direct-upstream", "proxy-geosite-exceptions", "direct-geosite-deferred", "proxy-upstream"}
+	order := []string{"route-reject", "route-proxy", "route-direct"}
 	filtered := filterExpectedRouteTags(routeTags, order)
 	wantOrder := filterExpectedRouteTags(order, routeTags)
 	if strings.Join(wantOrder, ",") != strings.Join(filtered, ",") {
 		return fmt.Errorf("route action groups are out of priority order: %v", routeTags)
 	}
-	for _, name := range []string{"dns-reject-domains", "dns-proxy-geosite-exceptions", "dns-direct-domains", "dns-proxy-domains"} {
+	for _, name := range []string{"dns-reject", "dns-proxy", "dns-direct"} {
 		set, ok := sets[name]
 		if ok && set.count() > 0 && !containsDNSRule(config.DNS.Rules, name) {
 			return fmt.Errorf("non-empty DNS rule set %q is not routed", name)
@@ -471,24 +531,46 @@ func checkPriority(sets map[string]matcherSets) error {
 	return nil
 }
 
-func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error {
-	wantReject := selectDomainMatchers(sets["custom-reject"], sets["reject-rules"])
-	wantDirect := selectDomainMatchers(sets["custom-direct"], sets["direct-upstream"], sets["direct-geosite-deferred"])
-	wantProxy := selectDomainMatchers(sets["custom-proxy"], sets["proxy-upstream"], sets["proxy-geosite-exceptions"])
-	wantProxyExceptions := selectDomainMatchers(sets["proxy-geosite-exceptions"])
-	if !sameMatchers(wantReject, sets["dns-reject-domains"]) {
+func checkAggregateSets(sources, outputs map[string]matcherSets) error {
+	wantRouteReject := mergeMatcherSets(sources["custom-reject"], sources["reject-rules"])
+	wantRouteDirect := mergeMatcherSets(sources["custom-direct"], sources["direct-upstream"], sources["direct-geosite-deferred"])
+	wantRouteProxy := mergeMatcherSets(sources["custom-proxy"], sources["proxy-geosite-exceptions"], sources["proxy-upstream"])
+	for _, expected := range []struct {
+		name string
+		set  matcherSets
+	}{
+		{"route-reject", wantRouteReject},
+		{"route-direct", wantRouteDirect},
+		{"route-proxy", wantRouteProxy},
+		{"dns-reject", sources["dns-reject-domains"]},
+		{"dns-direct", sources["dns-direct-domains"]},
+		{"dns-proxy", sources["dns-proxy-domains"]},
+	} {
+		if !sameMatchers(expected.set, outputs[expected.name]) {
+			return fmt.Errorf("%s does not match the merged source rule sets", expected.name)
+		}
+	}
+	return nil
+}
+
+func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matcherSets) error {
+	wantReject := selectDomainMatchers(sources["custom-reject"], sources["reject-rules"])
+	wantDirect := selectDomainMatchers(sources["custom-direct"], sources["direct-upstream"], sources["direct-geosite-deferred"])
+	wantProxy := selectDomainMatchers(sources["custom-proxy"], sources["proxy-upstream"], sources["proxy-geosite-exceptions"])
+	wantProxyExceptions := selectDomainMatchers(sources["proxy-geosite-exceptions"])
+	if !sameMatchers(wantReject, sources["dns-reject-domains"]) {
 		return errors.New("dns-reject-domains does not match the final reject domain rules")
 	}
-	if !sameMatchers(wantDirect, sets["dns-direct-domains"]) {
+	if !sameMatchers(wantDirect, sources["dns-direct-domains"]) {
 		return errors.New("dns-direct-domains does not match the final DIRECT domain rules")
 	}
-	if !sameMatchers(wantProxy, sets["dns-proxy-domains"]) {
+	if !sameMatchers(wantProxy, sources["dns-proxy-domains"]) {
 		return errors.New("dns-proxy-domains does not match the final PROXY domain rules")
 	}
-	if !sameMatchers(wantProxyExceptions, sets["dns-proxy-geosite-exceptions"]) {
+	if !sameMatchers(wantProxyExceptions, sources["dns-proxy-geosite-exceptions"]) {
 		return errors.New("dns-proxy-geosite-exceptions does not match the GeoSite proxy exception domains")
 	}
-	if direct := sets["direct-upstream"]; direct != nil {
+	if direct := sources["direct-upstream"]; direct != nil {
 		excludedPorts := []int{53, 80, 443, 3478, 19302}
 		for raw := range direct["port"] {
 			port, err := strconv.Atoi(raw)
@@ -513,17 +595,15 @@ func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error
 	}
 	for _, expected := range []struct {
 		tag    string
-		set    matcherSets
 		action string
 		server string
 		method string
 	}{
-		{"dns-reject-domains", wantReject, "reject", "", "default"},
-		{"dns-proxy-geosite-exceptions", wantProxyExceptions, "route", "dns-cloudflare", ""},
-		{"dns-direct-domains", wantDirect, "route", "dns-alidns", ""},
-		{"dns-proxy-domains", wantProxy, "route", "dns-cloudflare", ""},
+		{"dns-reject", "reject", "", "default"},
+		{"dns-proxy", "route", "dns-cloudflare", ""},
+		{"dns-direct", "route", "dns-alidns", ""},
 	} {
-		if expected.set.count() == 0 {
+		if outputs[expected.tag].count() == 0 {
 			if containsDNSRule(config.DNS.Rules, expected.tag) {
 				return fmt.Errorf("empty DNS rule set %q is still referenced", expected.tag)
 			}
@@ -566,6 +646,18 @@ func newMatcherSets() matcherSets {
 		sets[kind] = make(map[string]struct{})
 	}
 	return sets
+}
+
+func mergeMatcherSets(sources ...matcherSets) matcherSets {
+	merged := newMatcherSets()
+	for _, source := range sources {
+		for _, kind := range matcherTypes {
+			for value := range source[kind] {
+				merged[kind][value] = struct{}{}
+			}
+		}
+	}
+	return merged
 }
 
 func addUnique(sets matcherSets, kind, value, setName string) error {
