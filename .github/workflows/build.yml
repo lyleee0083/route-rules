@@ -297,14 +297,14 @@ jobs:
           go run ./cmd/route-rules \
             -input custom/rules.json \
             -upstream work/adblocksingbox.json \
-            -reject-output work/rulesets/reject-upstream-residual.json \
+            -reject-output work/rulesets/route-upstream-reject.json \
             -rules-output-dir work/rulesets \
             -cn-ipnetdb work/all_cn.txt \
             -cn-apnic work/all_cn_apnic.txt \
-            -direct-upstream work/rulesets/direct-upstream.json \
-            -proxy-upstream work/rulesets/proxy-upstream.json \
-            -geosite-direct-deferred work/rulesets/geosite-direct-deferred.json \
-            -geosite-proxy-exceptions work/rulesets/geosite-proxy-exceptions.json
+            -direct-upstream work/rulesets/route-upstream-direct.json \
+            -proxy-upstream work/rulesets/route-upstream-proxy.json \
+            -geosite-direct-deferred work/rulesets/route-geosite-direct-deferred.json \
+            -geosite-proxy-exceptions work/rulesets/route-geosite-proxy-exceptions.json
 
       - name: Compile and validate final JSON and SRS outputs
         run: |

@@ -343,18 +343,24 @@ func loadSourceSets(dir string) (map[string]matcherSets, error) {
 		name string
 		file string
 	}{
-		{"custom-reject", "custom-reject"},
-		{"custom-direct", "custom-direct"},
-		{"custom-proxy", "custom-proxy"},
-		{"reject-rules", "reject-upstream-residual"},
-		{"direct-upstream", "direct-upstream"},
-		{"proxy-upstream", "proxy-upstream"},
-		{"direct-geosite-deferred", "direct-geosite-deferred"},
-		{"proxy-geosite-exceptions", "proxy-geosite-exceptions"},
+		{"custom-reject", "route-custom-reject"},
+		{"custom-direct", "route-custom-direct"},
+		{"custom-proxy", "route-custom-proxy"},
+		{"reject-rules", "route-upstream-reject"},
+		{"direct-upstream", "route-upstream-direct"},
+		{"proxy-upstream", "route-upstream-proxy"},
+		{"direct-geosite-deferred", "route-geosite-direct-deferred"},
+		{"proxy-geosite-exceptions", "route-geosite-proxy-exceptions"},
 		{"dns-reject-domains", "dns-reject-domains"},
 		{"dns-direct-domains", "dns-direct-domains"},
 		{"dns-proxy-domains", "dns-proxy-domains"},
 		{"dns-proxy-geosite-exceptions", "dns-proxy-geosite-exceptions"},
+		{"route-reject-source", "route-reject"},
+		{"route-direct-source", "route-direct"},
+		{"route-proxy-source", "route-proxy"},
+		{"dns-reject-source", "dns-reject"},
+		{"dns-direct-source", "dns-direct"},
+		{"dns-proxy-source", "dns-proxy"},
 	}
 	sets := make(map[string]matcherSets, len(names))
 	for _, sourceFile := range names {
@@ -550,21 +556,83 @@ func checkAggregateSets(sources, outputs map[string]matcherSets) error {
 	wantRouteDirect := mergeMatcherSets(sources["custom-direct"], sources["direct-upstream"], sources["direct-geosite-deferred"])
 	wantRouteProxy := mergeMatcherSets(sources["custom-proxy"], sources["proxy-geosite-exceptions"], sources["proxy-upstream"])
 	for _, expected := range []struct {
-		name string
-		set  matcherSets
+		name       string
+		sourceName string
+		set        matcherSets
 	}{
-		{"route-reject", wantRouteReject},
-		{"route-direct", wantRouteDirect},
-		{"route-proxy", wantRouteProxy},
-		{"dns-reject", sources["dns-reject-domains"]},
-		{"dns-direct", sources["dns-direct-domains"]},
-		{"dns-proxy", sources["dns-proxy-domains"]},
+		{"route-reject", "route-reject-source", wantRouteReject},
+		{"route-direct", "route-direct-source", wantRouteDirect},
+		{"route-proxy", "route-proxy-source", wantRouteProxy},
+		{"dns-reject", "dns-reject-source", sources["dns-reject-domains"]},
+		{"dns-direct", "dns-direct-source", sources["dns-direct-domains"]},
+		{"dns-proxy", "dns-proxy-source", sources["dns-proxy-domains"]},
 	} {
-		if !sameMatchers(expected.set, outputs[expected.name]) {
-			return fmt.Errorf("%s does not match the merged source rule sets: %s", expected.name, matcherDifferenceSummary(expected.set, outputs[expected.name]))
+		grouped := sources[expected.sourceName]
+		if !sameMatchers(expected.set, grouped) {
+			return fmt.Errorf("%s.json does not match its merged intermediate rule sets: %s", expected.name, matcherDifferenceSummary(expected.set, grouped))
+		}
+		if !sameMatchersExceptCIDR(grouped, outputs[expected.name]) || !sameCIDRUnion(grouped["ip_cidr"], outputs[expected.name]["ip_cidr"]) {
+			return fmt.Errorf("%s.srs does not match %s.json after CIDR normalization: %s", expected.name, expected.name, matcherDifferenceSummary(grouped, outputs[expected.name]))
 		}
 	}
 	return nil
+}
+
+func sameMatchersExceptCIDR(left, right matcherSets) bool {
+	for _, kind := range matcherTypes {
+		if kind == "ip_cidr" {
+			continue
+		}
+		if len(left[kind]) != len(right[kind]) {
+			return false
+		}
+		for value := range left[kind] {
+			if _, ok := right[kind][value]; !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+type ipRange struct{ start, end uint64 }
+
+func sameCIDRUnion(left, right map[string]struct{}) bool {
+	return strings.Join(cidrRanges(left), ",") == strings.Join(cidrRanges(right), ",")
+}
+
+func cidrRanges(values map[string]struct{}) []string {
+	ranges := make([]ipRange, 0, len(values))
+	for raw := range values {
+		prefix, err := netip.ParsePrefix(raw)
+		if err != nil || !prefix.Addr().Is4() {
+			return nil
+		}
+		prefix = prefix.Masked()
+		bytes := prefix.Addr().As4()
+		var start uint64
+		for _, b := range bytes {
+			start = start<<8 | uint64(b)
+		}
+		size := uint64(1) << uint(32-prefix.Bits())
+		ranges = append(ranges, ipRange{start: start, end: start + size - 1})
+	}
+	sort.Slice(ranges, func(i, j int) bool { return ranges[i].start < ranges[j].start })
+	merged := make([]ipRange, 0, len(ranges))
+	for _, current := range ranges {
+		if len(merged) == 0 || current.start > merged[len(merged)-1].end+1 {
+			merged = append(merged, current)
+			continue
+		}
+		if current.end > merged[len(merged)-1].end {
+			merged[len(merged)-1].end = current.end
+		}
+	}
+	result := make([]string, len(merged))
+	for i, item := range merged {
+		result[i] = fmt.Sprintf("%d-%d", item.start, item.end)
+	}
+	return result
 }
 
 func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matcherSets) error {

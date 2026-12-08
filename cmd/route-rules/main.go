@@ -60,14 +60,14 @@ var typeOrder = map[string]int{
 func main() {
 	inputPath := flag.String("input", "custom/rules.json", "Path to custom rules JSON")
 	upstreamPath := flag.String("upstream", "work/adblocksingbox.json", "Path to upstream sing-box source rules JSON")
-	rejectOutputPath := flag.String("reject-output", "work/rulesets/reject-upstream-residual.json", "Path for merged reject source JSON")
+	rejectOutputPath := flag.String("reject-output", "work/rulesets/route-upstream-reject.json", "Path for merged reject source JSON")
 	rulesOutputDir := flag.String("rules-output-dir", "work/rulesets", "Directory for temporary rule-set source JSON files")
 	cnIPNetDBPath := flag.String("cn-ipnetdb", "work/all_cn.txt", "IPNetDB China IPv4 CIDR source")
 	cnAPNICPath := flag.String("cn-apnic", "work/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
-	directUpstreamPath := flag.String("direct-upstream", "work/rulesets/direct-upstream.json", "Merged upstream direct matcher JSON")
-	proxyUpstreamPath := flag.String("proxy-upstream", "work/rulesets/proxy-upstream.json", "Merged upstream proxy matcher JSON")
-	deferredDirectPath := flag.String("geosite-direct-deferred", "work/rulesets/geosite-direct-deferred.json", "Direct GeoSite parents deferred behind explicit proxy child exceptions")
-	proxyExceptionsPath := flag.String("geosite-proxy-exceptions", "work/rulesets/geosite-proxy-exceptions.json", "Proxy child matchers that override explicitly including direct parents")
+	directUpstreamPath := flag.String("direct-upstream", "work/rulesets/route-upstream-direct.json", "Merged upstream direct matcher JSON")
+	proxyUpstreamPath := flag.String("proxy-upstream", "work/rulesets/route-upstream-proxy.json", "Merged upstream proxy matcher JSON")
+	deferredDirectPath := flag.String("geosite-direct-deferred", "work/rulesets/route-geosite-direct-deferred.json", "Direct GeoSite parents deferred behind explicit proxy child exceptions")
+	proxyExceptionsPath := flag.String("geosite-proxy-exceptions", "work/rulesets/route-geosite-proxy-exceptions.json", "Proxy child matchers that override explicitly including direct parents")
 	flag.Parse()
 
 	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath, *deferredDirectPath, *proxyExceptionsPath)
@@ -118,7 +118,7 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 		return stats, fmt.Errorf("write merged reject source: %w", err)
 	}
 	for _, action := range []string{"reject", "direct", "proxy"} {
-		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "custom-"+action+".json"), policies[action]); err != nil {
+		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-custom-"+action+".json"), policies[action]); err != nil {
 			return stats, fmt.Errorf("write custom %s source: %w", action, err)
 		}
 	}
@@ -169,16 +169,16 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	proxyDomains := selectDomainMatchers(policies["proxy"], proxyUpstream, proxyExceptions)
 	dnsProxyExceptions := selectDomainMatchers(proxyExceptions)
 	rejectDomains := selectDomainMatchers(policies["reject"], upstreamRemaining)
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "direct-upstream.json"), directUpstream); err != nil {
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-upstream-direct.json"), directUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream direct source: %w", err)
 	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "proxy-upstream.json"), proxyUpstream); err != nil {
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-upstream-proxy.json"), proxyUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream proxy source: %w", err)
 	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "direct-geosite-deferred.json"), deferredDirect); err != nil {
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-geosite-direct-deferred.json"), deferredDirect); err != nil {
 		return stats, fmt.Errorf("write deferred GeoSite direct source: %w", err)
 	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "proxy-geosite-exceptions.json"), proxyExceptions); err != nil {
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-geosite-proxy-exceptions.json"), proxyExceptions); err != nil {
 		return stats, fmt.Errorf("write GeoSite proxy exception source: %w", err)
 	}
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-proxy-geosite-exceptions.json"), dnsProxyExceptions); err != nil {

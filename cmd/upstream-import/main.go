@@ -184,16 +184,16 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snaps
 			}
 		}
 	}
-	if err := writeRuleSet(filepath.Join(outputDir, "direct-upstream.json"), direct); err != nil {
+	if err := writeRuleSet(filepath.Join(outputDir, "route-upstream-direct.json"), direct); err != nil {
 		return fmt.Errorf("write direct rules: %w", err)
 	}
-	if err := writeRuleSet(filepath.Join(outputDir, "proxy-upstream.json"), proxy); err != nil {
+	if err := writeRuleSet(filepath.Join(outputDir, "route-upstream-proxy.json"), proxy); err != nil {
 		return fmt.Errorf("write proxy rules: %w", err)
 	}
-	if err := writeRuleSet(filepath.Join(outputDir, "geosite-direct-deferred.json"), geositeDeferredDirect); err != nil {
+	if err := writeRuleSet(filepath.Join(outputDir, "route-geosite-direct-deferred.json"), geositeDeferredDirect); err != nil {
 		return fmt.Errorf("write deferred GeoSite direct rules: %w", err)
 	}
-	if err := writeRuleSet(filepath.Join(outputDir, "geosite-proxy-exceptions.json"), geositeProxyExceptions); err != nil {
+	if err := writeRuleSet(filepath.Join(outputDir, "route-geosite-proxy-exceptions.json"), geositeProxyExceptions); err != nil {
 		return fmt.Errorf("write GeoSite proxy exceptions: %w", err)
 	}
 	return nil
