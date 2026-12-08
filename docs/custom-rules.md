@@ -52,7 +52,7 @@
 
 - AliDNS DoH 的 `223.5.5.5/32` 直连，HTTPS DNS 配置省略 `detour` 并使用默认直接拨号；Cloudflare DoH 的 `1.1.1.1/32` 通过 `detour: PROXY` 代理。
 - 默认 DNS 使用 Cloudflare DoH，连接固定经 `PROXY` 出站；未分类域名和 PROXY 域名使用 Cloudflare。
-- 所有最终 reject 域名的 DNS 查询使用 AliDNS DoH 并默认直接拨号；DNS 解析完成后，实际连接仍由 reject 路由规则拒绝。
+- 所有最终 reject 域名的 DNS 查询由 sing-box DNS 模块直接返回 `REFUSED`，不转发到上游 DNS；路由层仍保留对应 reject 规则，拒绝匹配连接。
 - 命中最终 `DIRECT` 域名规则集的 DNS 查询使用 AliDNS DoH 并默认直接拨号；包括自定义和所有上游 direct 域名。
 - 命中最终 `PROXY` 域名规则集的 DNS 查询使用 Cloudflare DoH，经 `PROXY` 出站；未命中其它域名规则时也使用 Cloudflare DoH。
 - 端口直连规则无法单独决定 DNS 解析器，因为 DNS 查询发生时还没有目标连接端口；此类查询使用默认 Cloudflare DoH。

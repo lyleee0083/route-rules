@@ -56,8 +56,9 @@
         "rule_set": [
           "dns-reject-domains"
         ],
-        "action": "route",
-        "server": "dns-alidns"
+        "action": "reject",
+        "method": "default",
+        "no_drop": true
       },
       {
         "rule_set": [

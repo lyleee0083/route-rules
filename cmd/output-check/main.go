@@ -90,6 +90,8 @@ type dnsRule struct {
 	RuleSet []string `json:"rule_set"`
 	Action  string   `json:"action"`
 	Server  string   `json:"server"`
+	Method  string   `json:"method"`
+	NoDrop  bool     `json:"no_drop"`
 }
 
 type runtimeConfig struct {
@@ -498,11 +500,13 @@ func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error
 	for _, expected := range []struct {
 		tag    string
 		set    matcherSets
+		action string
 		server string
+		method string
 	}{
-		{"dns-reject-domains", wantReject, "dns-alidns"},
-		{"dns-direct-domains", wantDirect, "dns-alidns"},
-		{"dns-proxy-domains", wantProxy, "dns-cloudflare"},
+		{"dns-reject-domains", wantReject, "reject", "", "default"},
+		{"dns-direct-domains", wantDirect, "route", "dns-alidns", ""},
+		{"dns-proxy-domains", wantProxy, "route", "dns-cloudflare", ""},
 	} {
 		if expected.set.count() == 0 {
 			if containsDNSRule(config.DNS.Rules, expected.tag) {
@@ -510,7 +514,11 @@ func checkDNSDomainSets(config runtimeConfig, sets map[string]matcherSets) error
 			}
 			continue
 		}
-		if !dnsRuleRoutesTo(config.DNS.Rules, expected.tag, expected.server) {
+		if expected.action == "reject" {
+			if !dnsRuleRejects(config.DNS.Rules, expected.tag, expected.method) {
+				return fmt.Errorf("DNS rules for %s must reject with method %s", expected.tag, expected.method)
+			}
+		} else if !dnsRuleRoutesTo(config.DNS.Rules, expected.tag, expected.server) {
 			return fmt.Errorf("DNS rules for %s must route to %s", expected.tag, expected.server)
 		}
 	}
@@ -705,6 +713,15 @@ func dnsRuleRoutesTo(rules []dnsRule, tag, server string) bool {
 	for _, rule := range rules {
 		if contains(rule.RuleSet, tag) {
 			return rule.Action == "route" && rule.Server == server
+		}
+	}
+	return false
+}
+
+func dnsRuleRejects(rules []dnsRule, tag, method string) bool {
+	for _, rule := range rules {
+		if contains(rule.RuleSet, tag) {
+			return rule.Action == "reject" && rule.Method == method && rule.NoDrop
 		}
 	}
 	return false

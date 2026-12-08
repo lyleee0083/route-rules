@@ -20,7 +20,7 @@
 
 ## 构建输出
 
-Actions 每天、推送时或手动触发时下载上游，并在变化时先提交快照，再从仓库快照构建。只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。DNS 专用 SRS 从最终 reject/direct/proxy 域名匹配条件生成，用于把 reject/direct 查询送到 AliDNS、proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、缓存设置、sniff、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 `dist` 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
+Actions 每天、推送时或手动触发时下载上游，并在变化时先提交快照，再从仓库快照构建。只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。DNS 专用 SRS 从最终 reject/direct/proxy 域名匹配条件生成；reject 查询在 DNS 层返回 `REFUSED`，direct 查询送到 AliDNS，proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、缓存设置、sniff、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 `dist` 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
 
 ## 路由顺序
 
@@ -28,7 +28,7 @@ Actions 每天、推送时或手动触发时下载上游，并在变化时先提
 
 上游 GeoIP 和经典 IP 规则中的 IPv6 CIDR 不输出；模板中只保留第一条全局 `::/0` reject。非标准端口直连范围排除端口 53、80、443、3478 和 19302。
 
-TUN 使用 native 模式将系统接口 DNS 指向 `172.19.0.2`，只把发往该地址的 53 端口查询送入 sing-box DNS 模块，不重定向发往其他 DNS 地址的流量。最终 DIRECT/reject 域名查询走默认直接拨号的 AliDNS DoH；PROXY 和未分类域名查询走经 PROXY 转发的 Cloudflare DoH。
+TUN 使用 native 模式将系统接口 DNS 指向 `172.19.0.2`，只把发往该地址的 53 端口查询送入 sing-box DNS 模块，不重定向发往其他 DNS 地址的流量。最终 reject 域名在 DNS 层返回 `REFUSED`；DIRECT 域名查询走默认直接拨号的 AliDNS DoH；PROXY 和未分类域名查询走经 PROXY 转发的 Cloudflare DoH。
 
 ## 本地配置
 
