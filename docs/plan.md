@@ -24,7 +24,7 @@ Actions 每天、推送时或手动触发时下载上游，并在变化时先提
 
 ## 路由顺序
 
-全局 IPv6 ::/0 reject 第一条；其后按最终动作分组：reject、direct、proxy。DNS 同样按 reject、direct、proxy 排序。GeoSite proxy 子类例外若与 direct 父类重叠，将由更高优先级的 direct 处理，不覆盖为 proxy；custom 和 upstream 的优先关系仍在合并前裁剪并校验。未命中时由运行模板的 PROXY final 接管。中国 IPv4 列表并入 route-direct。各来源规则规范化、按动作去重，并裁剪被更高优先级条件覆盖的规则；CIDR 和端口范围重叠会切分。无法安全表示的跨类型域名交集会在导入时报告并阻断构建；空规则集不会输出。
+全局 IPv6 ::/0 reject 第一条；其后按最终动作分组：reject、direct、proxy。DNS 同样按 reject、direct、proxy 排序。与 direct 父类重叠的 GeoSite proxy 子类例外仅保留在中间 JSON 审计文件中，不进入最终 proxy 组；构建校验确保最终 route 和 DNS 动作组没有被更高优先级规则覆盖的重复匹配。custom 和 upstream 的优先关系仍在合并前裁剪并校验。未命中时由运行模板的 PROXY final 接管。中国 IPv4 列表并入 route-direct。各来源规则规范化、按动作去重，并裁剪被更高优先级条件覆盖的规则；CIDR 和端口范围重叠会切分。无法安全表示的跨类型域名交集会在导入时报告并阻断构建；空规则集不会输出。
 
 上游 GeoIP 和经典 IP 规则中的 IPv6 CIDR 不输出；模板中只保留第一条全局 `::/0` reject。非标准端口直连范围排除端口 53、80、443、3478 和 19302。
 

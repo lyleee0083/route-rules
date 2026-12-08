@@ -166,7 +166,10 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	stats.directValues = directUpstream.count() + deferredDirect.count()
 	stats.proxyValues = proxyUpstream.count()
 	directDomains := selectDomainMatchers(policies["direct"], directUpstream, deferredDirect)
-	proxyDomains := selectDomainMatchers(policies["proxy"], proxyUpstream, proxyExceptions)
+	// Direct wins action priority over proxy. GeoSite child exceptions remain
+	// available as intermediate audit JSON, but are not duplicated into the
+	// final proxy groups when a deferred direct parent already covers them.
+	proxyDomains := selectDomainMatchers(policies["proxy"], proxyUpstream)
 	dnsProxyExceptions := selectDomainMatchers(proxyExceptions)
 	rejectDomains := selectDomainMatchers(policies["reject"], upstreamRemaining)
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-upstream-direct.json"), directUpstream); err != nil {
@@ -203,7 +206,6 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	mergeMatcherSets(routeDirect, deferredDirect)
 	routeProxy := newMatcherSets()
 	mergeMatcherSets(routeProxy, policies["proxy"])
-	mergeMatcherSets(routeProxy, proxyExceptions)
 	mergeMatcherSets(routeProxy, proxyUpstream)
 	for _, output := range []struct {
 		name string

@@ -10,7 +10,7 @@
 
 TUN 使用 `dns_mode: native`，运行时将系统接口 DNS 指向 `172.19.0.2`，该地址收到的 53 端口查询进入 sing-box DNS 模块；发往其他 DNS 地址的连接不被重定向，应用自带 DoH/DoT 按普通连接路由。停止 sing-box 时，TUN 虚拟接口随进程关闭，接口 DNS 配置随之撤销；物理网卡原有 DNS 设置不由此模板改写。
 
-最终 reject 域名在 DNS 层直接返回 `REFUSED`，不向上游 DNS 查询；目标连接仍由 reject 路由规则拒绝。最终 DIRECT 域名使用 AliDNS DoH；最终 PROXY 和未分类域名使用 Cloudflare DoH。`dns-*` SRS 仅包含域名匹配项，由构建流程从最终合并后的动作规则生成。DNS 和 route 动作优先级均为 reject、direct、proxy；当 direct 与 GeoSite proxy 子类例外重叠时，direct 优先，例外不会覆盖 direct。
+最终 reject 域名在 DNS 层直接返回 `REFUSED`，不向上游 DNS 查询；目标连接仍由 reject 路由规则拒绝。最终 DIRECT 域名使用 AliDNS DoH；最终 PROXY 和未分类域名使用 Cloudflare DoH。`dns-*` SRS 仅包含域名匹配项，由构建流程从最终合并后的动作规则生成。DNS 和 route 动作优先级均为 reject、direct、proxy；与 direct 父类重叠的 GeoSite proxy 子类例外仅保留在中间 JSON 审计文件中，不进入最终 proxy 规则集，以避免同一匹配项跨动作重复。
 
 模板的 `route.default_domain_resolver` 设为 `dns-alidns`，用于解析出站节点配置中以域名填写的服务器地址，作为建立出站连接前的启动解析，因此这类节点地址查询会经 AliDNS 直连。它不会改变代理业务目标域名默认交给 Cloudflare DoH 并经 `PROXY` 转发的规则。若要求节点服务器地址查询也不经直连 DNS，应在本地配置中使用节点 IP 地址，或单独设计可启动且无 DNS 泄漏的解析链路。参见 sing-box [Dial Fields](https://sing-box.sagernet.org/configuration/shared/dial/#domain_resolver)。
 

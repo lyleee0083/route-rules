@@ -173,6 +173,9 @@ func check(configPath, rulesDir, decompiledDir, sourceDir string) error {
 	if err := checkAggregateSets(sources, sets); err != nil {
 		return err
 	}
+	if err := checkFinalActionUniqueness(sources); err != nil {
+		return err
+	}
 	if err := checkDNSDomainSets(config, sources, sets); err != nil {
 		return err
 	}
@@ -555,7 +558,7 @@ func checkPriority(sets map[string]matcherSets) error {
 func checkAggregateSets(sources, outputs map[string]matcherSets) error {
 	wantRouteReject := mergeMatcherSets(sources["custom-reject"], sources["reject-rules"])
 	wantRouteDirect := mergeMatcherSets(sources["custom-direct"], sources["direct-upstream"], sources["direct-geosite-deferred"])
-	wantRouteProxy := mergeMatcherSets(sources["custom-proxy"], sources["proxy-geosite-exceptions"], sources["proxy-upstream"])
+	wantRouteProxy := mergeMatcherSets(sources["custom-proxy"], sources["proxy-upstream"])
 	for _, expected := range []struct {
 		name       string
 		sourceName string
@@ -574,6 +577,26 @@ func checkAggregateSets(sources, outputs map[string]matcherSets) error {
 		}
 		if !sameMatchersExceptCIDR(grouped, outputs[expected.name]) || !sameCIDRUnion(grouped["ip_cidr"], outputs[expected.name]["ip_cidr"]) {
 			return fmt.Errorf("%s.srs does not match %s.json after CIDR normalization: %s", expected.name, expected.name, matcherDifferenceSummary(grouped, outputs[expected.name]))
+		}
+	}
+	return nil
+}
+
+func checkFinalActionUniqueness(sources map[string]matcherSets) error {
+	for _, groups := range []struct {
+		name   string
+		reject matcherSets
+		direct matcherSets
+		proxy  matcherSets
+	}{
+		{"route", sources["route-reject-source"], sources["route-direct-source"], sources["route-proxy-source"]},
+		{"DNS", sources["dns-reject-source"], sources["dns-direct-source"], sources["dns-proxy-source"]},
+	} {
+		if countCovered(groups.direct, groups.reject) > 0 {
+			return fmt.Errorf("%s direct group contains matchers covered by reject", groups.name)
+		}
+		if countCovered(groups.proxy, groups.reject, groups.direct) > 0 {
+			return fmt.Errorf("%s proxy group overlaps a higher-priority reject or direct group", groups.name)
 		}
 	}
 	return nil
@@ -639,7 +662,7 @@ func cidrRanges(values map[string]struct{}) []string {
 func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matcherSets) error {
 	wantReject := selectDomainMatchers(sources["custom-reject"], sources["reject-rules"])
 	wantDirect := selectDomainMatchers(sources["custom-direct"], sources["direct-upstream"], sources["direct-geosite-deferred"])
-	wantProxy := selectDomainMatchers(sources["custom-proxy"], sources["proxy-upstream"], sources["proxy-geosite-exceptions"])
+	wantProxy := selectDomainMatchers(sources["custom-proxy"], sources["proxy-upstream"])
 	wantProxyExceptions := selectDomainMatchers(sources["proxy-geosite-exceptions"])
 	if !sameMatchers(wantReject, sources["dns-reject-domains"]) {
 		return errors.New("dns-reject-domains does not match the final reject domain rules")
