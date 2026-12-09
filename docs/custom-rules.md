@@ -46,7 +46,7 @@
 5. 剔除完全被自定义规则覆盖项后的上游 reject 规则。
 6. 无规则匹配时默认 `proxy`。
 
-手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)先引用自定义 reject/direct/proxy 优先 SRS，再引用六个只含上游 matcher 的 SRS。路由和 DNS 的 upstream 动作组顺序均为 reject、direct、proxy；被 direct 父类覆盖的 GeoSite proxy 子类例外仅留在中间 JSON，不进入最终 proxy SRS。校验器检查优先级、聚合动作组唯一性和引用。自定义规则不会混入 upstream SRS；空的 custom 动作组不输出对应 SRS。全局 IPv6 规则必须留在最终 route.rules 第一条。
+手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)先引用自定义 reject/direct/proxy 优先 SRS，再引用六个只含上游 matcher 的 SRS。路由和 DNS 的 upstream 动作组顺序均为 reject、direct、proxy；被 direct 父类覆盖的 GeoSite proxy 子类例外仅留在中间 JSON，不进入最终 proxy SRS。校验器检查 custom 与 upstream 各自层内的动作唯一性、custom 先于 upstream 的引用顺序及文件引用。自定义规则不会混入 upstream SRS；空的 custom 动作组不输出对应 SRS。全局 IPv6 规则必须留在最终 route.rules 第一条。
 
 ## DNS 分流
 

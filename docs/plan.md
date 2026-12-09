@@ -20,11 +20,11 @@
 
 ## 构建输出
 
-Actions 每天、推送时或手动触发时下载上游，并在变化时先提交快照，再从仓库快照构建。只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。产物包含六个按用途和最终动作聚合的 SRS，以及最多六个自定义 reject/direct/proxy 优先 SRS；DNS SRS 仅含域名 matcher。DNS reject 查询在 DNS 层返回 REFUSED，direct 查询送到 AliDNS，proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、缓存设置、sniff、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 dist 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
+Actions 每天、推送时或手动触发时下载上游，并在变化时先提交快照，再从仓库快照构建。只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。产物包含六个按用途和动作分类、只含 upstream 规则的 SRS，以及最多六个只含 custom 规则的 reject/direct/proxy 优先 SRS；DNS SRS 仅含对应来源的域名 matcher。DNS reject 查询在 DNS 层返回 REFUSED，direct 查询送到 AliDNS，proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、缓存设置、sniff、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 dist 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
 
 ## 路由顺序
 
-全局 IPv6 ::/0 reject 第一条；其后按最终动作分组：reject、direct、proxy。DNS 同样按 reject、direct、proxy 排序。与 direct 父类重叠的 GeoSite proxy 子类例外仅保留在中间 JSON 审计文件中，不进入最终 proxy 组；构建校验确保最终 route 和 DNS 动作组没有被更高优先级规则覆盖的重复匹配。custom 和 upstream 保持独立 SRS 命名与输出；构建前从 upstream 集合中裁剪被 custom 覆盖的 matcher，并校验 custom 优先级和 upstream 动作优先级。未命中时由运行模板的 PROXY final 接管。中国 IPv4 列表并入 route-upstream-direct。各来源规则规范化、按动作去重，并裁剪被更高优先级条件覆盖的规则；CIDR 和端口范围重叠会切分。无法安全表示的跨类型域名交集会在导入时报告并阻断构建；空规则集不会输出。
+全局 IPv6 ::/0 reject 第一条；之后先按 custom reject、direct、proxy 匹配，再按 upstream reject、direct、proxy 匹配。DNS 使用相同的两层顺序。custom 在 upstream 之前，因此跨来源的覆盖由 custom 优先级处理；校验器分别检查 custom 和 upstream 层内动作互斥、两层引用顺序与 SRS 完整引用。与 direct 父类重叠的 GeoSite proxy 子类例外仅保留在中间 JSON 审计文件中，不进入 upstream proxy SRS。custom 和 upstream 保持独立 SRS 命名与输出；构建前从 upstream 集合中裁剪被 custom 覆盖的 matcher，并校验 custom 优先级和 upstream 动作优先级。未命中时由运行模板的 PROXY final 接管。中国 IPv4 列表并入 route-upstream-direct。各来源规则规范化、按动作去重，并裁剪被更高优先级条件覆盖的规则；CIDR 和端口范围重叠会切分。无法安全表示的跨类型域名交集会在导入时报告并阻断构建；空规则集不会输出。
 
 上游 GeoIP 和经典 IP 规则中的 IPv6 CIDR 不输出；模板中只保留第一条全局 `::/0` reject。非标准端口直连范围排除端口 53、80、443、3478 和 19302。
 
