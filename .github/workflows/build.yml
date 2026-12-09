@@ -301,8 +301,8 @@ jobs:
             -rules-output-dir work/rulesets \
             -cn-ipnetdb work/all_cn.txt \
             -cn-apnic work/all_cn_apnic.txt \
-            -direct-upstream work/rulesets/route-upstream-direct.json \
-            -proxy-upstream work/rulesets/route-upstream-proxy.json \
+            -direct-upstream work/rulesets/route-upstream-direct-source.json \
+            -proxy-upstream work/rulesets/route-upstream-proxy-source.json \
             -geosite-direct-deferred work/rulesets/route-geosite-direct-deferred.json \
             -geosite-proxy-exceptions work/rulesets/route-geosite-proxy-exceptions.json
 
@@ -333,12 +333,12 @@ jobs:
           dns-custom-reject|dns-custom-reject|dns-custom-reject.json
           dns-custom-direct|dns-custom-direct|dns-custom-direct.json
           dns-custom-proxy|dns-custom-proxy|dns-custom-proxy.json
-          route-reject|route-reject|route-reject.json
-          route-proxy|route-proxy|route-proxy.json
-          route-direct|route-direct|route-direct.json
-          dns-reject|dns-reject|dns-reject.json
-          dns-proxy|dns-proxy|dns-proxy.json
-          dns-direct|dns-direct|dns-direct.json
+          route-upstream-reject|route-upstream-reject|route-upstream-reject.json
+          route-upstream-proxy|route-upstream-proxy|route-upstream-proxy.json
+          route-upstream-direct|route-upstream-direct|route-upstream-direct.json
+          dns-upstream-reject|dns-upstream-reject|dns-upstream-reject.json
+          dns-upstream-proxy|dns-upstream-proxy|dns-upstream-proxy.json
+          dns-upstream-direct|dns-upstream-direct|dns-upstream-direct.json
           EOF
           shopt -s nullglob
           compiled_srs=(dist/config/*.srs)

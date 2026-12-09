@@ -6,14 +6,14 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
 - Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
-- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries covered by higher-priority custom rules, then merge the residual reject matchers into `route-reject.srs`.
+- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries covered by higher-priority custom rules, then merge the residual reject matchers into `route-upstream-reject.srs`.
 - License: upstream identifies GPL-3.0; a copy is retained at [`LICENSES/217heidai-adblockfilters-LICENSE.txt`](LICENSES/217heidai-adblockfilters-LICENSE.txt).
 
 ## China IPv4 direct sources
 
 - Clang IPNetDB list: [`https://ispip.clang.cn/all_cn.txt`](https://ispip.clang.cn/all_cn.txt)
 - Clang APNIC list: [`https://ispip.clang.cn/all_cn_apnic.txt`](https://ispip.clang.cn/all_cn_apnic.txt)
-- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by higher-priority reject/custom rules, then include them in `route-direct.srs`.
+- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by higher-priority reject/custom rules, then include them in `route-upstream-direct.srs`.
 - Accuracy note: the publisher warns that the data may contain errors and is not suitable for use requiring absolute accuracy; see the [source homepage](https://ispip.clang.cn/).
 
 ## Aethersailor sources and index monitoring

@@ -76,7 +76,7 @@
       },
       {
         "rule_set": [
-          "dns-reject"
+          "dns-upstream-reject"
         ],
         "action": "reject",
         "method": "default",
@@ -84,14 +84,14 @@
       },
       {
         "rule_set": [
-          "dns-direct"
+          "dns-upstream-direct"
         ],
         "action": "route",
         "server": "dns-alidns"
       },
       {
         "rule_set": [
-          "dns-proxy"
+          "dns-upstream-proxy"
         ],
         "action": "route",
         "server": "dns-cloudflare"
@@ -197,39 +197,39 @@
       },
       {
         "type": "local",
-        "tag": "dns-reject",
+        "tag": "dns-upstream-reject",
         "format": "binary",
-        "path": "config/dns-reject.srs"
+        "path": "config/dns-upstream-reject.srs"
       },
       {
         "type": "local",
-        "tag": "dns-direct",
+        "tag": "dns-upstream-direct",
         "format": "binary",
-        "path": "config/dns-direct.srs"
+        "path": "config/dns-upstream-direct.srs"
       },
       {
         "type": "local",
-        "tag": "dns-proxy",
+        "tag": "dns-upstream-proxy",
         "format": "binary",
-        "path": "config/dns-proxy.srs"
+        "path": "config/dns-upstream-proxy.srs"
       },
       {
         "type": "local",
-        "tag": "route-reject",
+        "tag": "route-upstream-reject",
         "format": "binary",
-        "path": "config/route-reject.srs"
+        "path": "config/route-upstream-reject.srs"
       },
       {
         "type": "local",
-        "tag": "route-direct",
+        "tag": "route-upstream-direct",
         "format": "binary",
-        "path": "config/route-direct.srs"
+        "path": "config/route-upstream-direct.srs"
       },
       {
         "type": "local",
-        "tag": "route-proxy",
+        "tag": "route-upstream-proxy",
         "format": "binary",
-        "path": "config/route-proxy.srs"
+        "path": "config/route-upstream-proxy.srs"
       }
     ],
     "rules": [
@@ -273,20 +273,20 @@
       },
       {
         "rule_set": [
-          "route-reject"
+          "route-upstream-reject"
         ],
         "action": "reject"
       },
       {
         "rule_set": [
-          "route-direct"
+          "route-upstream-direct"
         ],
         "action": "route",
         "outbound": "DIRECT"
       },
       {
         "rule_set": [
-          "route-proxy"
+          "route-upstream-proxy"
         ],
         "action": "route",
         "outbound": "PROXY"

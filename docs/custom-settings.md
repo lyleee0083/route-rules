@@ -19,7 +19,7 @@
 ## 文件职责
 
 - `config/sing-box.runtime.template.json` 是手动维护的完整运行模板，定义规则集引用、路由动作、DNS、TUN 和脱敏出站示例。
-- 最终 matcher-only SRS 包含六个聚合文件：route-reject.srs、route-direct.srs、route-proxy.srs、dns-reject.srs、dns-direct.srs、dns-proxy.srs；另有最多六个自定义 reject/direct/proxy 优先文件供运行模板先于上游动作组匹配。中国 IPv4、Aethersailor 及 DAT 分类按映射进入聚合 route 组；DNS SRS 只含域名 matcher。空组不输出；Actions 会从交付版运行配置中移除空组的引用。
+- matcher-only upstream SRS 包含六个文件：route-upstream-reject.srs、route-upstream-direct.srs、route-upstream-proxy.srs、dns-upstream-reject.srs、dns-upstream-direct.srs、dns-upstream-proxy.srs；另有最多六个只含 custom 规则的 reject/direct/proxy 优先文件，运行模板先于 upstream 动作组匹配。中国 IPv4、Aethersailor 及 DAT 分类按映射进入 upstream route 组；DNS SRS 均只含域名 matcher，upstream DNS SRS 只含 upstream 域名。空组不输出；Actions 会从交付版运行配置中移除空组的引用。
 - `custom/rules.json` 是仓库维护的自定义策略输入，不是运行时规则文件；下载的上游数据与合并中间文件只在 Actions 临时目录中使用，不上传 Artifact。
 - 本地个人订阅配置生成器不属于公开仓库；个人节点通过手动修改本地副本维护。
 
