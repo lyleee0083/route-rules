@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "loyalsoldier_release": "202612072204",
+  "loyalsoldier_release": "202612082203",
   "observed_source_heads": {
     "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
     "Loyalsoldier/geoip": "879efbf6bdeff1068b3cb265811336f754c7f387",
@@ -8,8 +8,8 @@
     "v2fly/domain-list-community": "9841dd80a8f23c0281e7c8f1d568037694b3b40c"
   },
   "geosite": {
-    "sha256": "a663d9d784d01d49cf4fdd1bde073fa84f4fb831696fe098c04eda88ef886784",
-    "size_bytes": 11729098,
+    "sha256": "7f441a0edfc9cf126049973176781ca34ca545658dc7b937d6663bbb155e11e9",
+    "size_bytes": 11707151,
     "mapped_categories": [
       {
         "category": "apple",
@@ -57,8 +57,8 @@
       {
         "category": "cn",
         "action": "direct",
-        "matcher_count": 109405,
-        "sha256": "1bc60b344dbf12305a9a4cef5cbcf2114222c5b67f5bd6974ef7d46b72f53638"
+        "matcher_count": 108726,
+        "sha256": "d27d12af932a9e1ed93052dfadb5897447e279bd769da7ea07a9dfe2d506c301"
       },
       {
         "category": "microsoft",
