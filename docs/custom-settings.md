@@ -7,11 +7,11 @@
 | reject SRS 地址 | <https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs> |
 | 中国 IPv4 直连上游 | [Clang IPNetDB all_cn.txt](https://ispip.clang.cn/all_cn.txt)；[Clang APNIC all_cn_apnic.txt](https://ispip.clang.cn/all_cn_apnic.txt) |
 | GeoSite/GeoIP 上游 | [Loyalsoldier geosite.dat](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat)；[geoip.dat](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat)；只导入手动映射的分类 |
-| GeoSite 类别包含关系 | 父类别递归包含另一个单独映射的类别时，按有效 matcher 从父类贡献中扣除；子类别仍按自己的 direct/proxy 动作保留 |
+| GeoSite 类别包含关系 | 父类别递归包含另一个单独映射的类别时，从父类有效 matcher 中扣除子类贡献；子类未被更高优先级规则覆盖的剩余 matcher 按固定动作映射保留。direct 父类与 proxy 子类的可计算交集写入审计 JSON，不改变最终 reject > direct > proxy 顺序 |
 | GeoSite include 变更检查 | 同步任务从 `v2fly/domain-list-community` 生成并提交关系快照；构建仅用已提交快照与接受基线及排除映射比对。关系增删或映射不一致会生成报告并暂停构建 |
 | Aethersailor 上游 | [索引](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini) 及索引中固定映射的 6 个 MRS/YAML 文件；MRS 用 Mihomo 转换，YAML 直接解析 |
 | 自定义规则优先级 | reject > direct > proxy；自定义整体高于上游 reject |
-| 上游规则次序 | reject > 普通 direct > 显式 proxy 子类例外 > 延后匹配的 direct 父类 > 普通 proxy；中国 IPv4 列表并入普通 direct |
+| 上游规则次序 | reject > direct（包含延后处理的 GeoSite direct 父类）> proxy；GeoSite 父子交集例外仅保留在中间 JSON 审计文件中，同一流量同时命中 direct 和 proxy 时 direct 优先。跨来源优先级下无法安全裁剪的域名 matcher 交集会阻断构建；中国 IPv4 列表并入 direct |
 | 未命中策略 | PROXY |
 | DNS | TUN 使用 native 系统 DNS `172.19.0.2`；只处理发往该地址的 53 端口查询。reject 域名在 DNS 层返回 `REFUSED`，并由路由层继续拒绝连接；DIRECT 使用 AliDNS DoH 默认直接拨号；PROXY/未分类使用 Cloudflare DoH 经 PROXY；应用自带 DoH/DoT 按普通连接路由 |
 | 自动构建 | 推送、手动触发及每天北京时间 00:00（GitHub Actions 使用 UTC 16:00）；先更新并提交上游快照，再从快照构建；Artifact 保留 30 天 |

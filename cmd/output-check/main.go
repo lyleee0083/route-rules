@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"regexp/syntax"
 	"sort"
 	"strconv"
@@ -544,6 +545,18 @@ func checkPriority(sets map[string]matcherSets) error {
 	}
 	for _, check := range checks {
 		for _, higher := range check.higher {
+			var sourceHigher matcherSets
+			switch check.name {
+			case "upstream reject":
+				sourceHigher = mergeMatcherSets(customDirect, customProxy)
+			case "upstream direct", "deferred GeoSite direct":
+				sourceHigher = customProxy
+			default:
+				sourceHigher = higher
+			}
+			if err := checkUnresolvedDomainIntersections(check.lower, sourceHigher); err != nil {
+				return fmt.Errorf("%s: %w", check.name, err)
+			}
 			if countCovered(check.lower, higher) > 0 {
 				return fmt.Errorf("%s output still contains matchers covered by a higher-priority action", check.name)
 			}
@@ -1033,7 +1046,7 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 		return true
 	}
 	switch kind {
-	case "domain", "domain_suffix":
+	case "domain":
 		for candidate := value; candidate != ""; {
 			if _, ok := higher["domain_suffix"][candidate]; ok {
 				return true
@@ -1043,6 +1056,38 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 				break
 			}
 			candidate = candidate[dot+1:]
+		}
+		for keyword := range higher["domain_keyword"] {
+			if strings.Contains(value, keyword) {
+				return true
+			}
+		}
+		for pattern := range higher["domain_regex"] {
+			if compiled, err := regexp.Compile(pattern); err == nil && compiled.MatchString(value) {
+				return true
+			}
+		}
+	case "domain_suffix":
+		for candidate := value; candidate != ""; {
+			if _, ok := higher["domain_suffix"][candidate]; ok {
+				return true
+			}
+			dot := strings.IndexByte(candidate, '.')
+			if dot < 0 {
+				break
+			}
+			candidate = candidate[dot+1:]
+		}
+		for keyword := range higher["domain_keyword"] {
+			if strings.Contains(value, keyword) {
+				return true
+			}
+		}
+	case "domain_keyword":
+		for keyword := range higher["domain_keyword"] {
+			if strings.Contains(value, keyword) {
+				return true
+			}
 		}
 	case "domain_regex":
 		tail := regexTailLiteral(value)
@@ -1094,6 +1139,102 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+func checkUnresolvedDomainIntersections(candidate, higher matcherSets) error {
+	var unresolved []string
+	for keyword := range candidate["domain_keyword"] {
+		if matcherCovered("domain_keyword", keyword, higher) {
+			continue
+		}
+		for domain := range higher["domain"] {
+			if strings.Contains(domain, keyword) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain %q", keyword, domain))
+			}
+		}
+		for suffix := range higher["domain_suffix"] {
+			unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain_suffix %q", keyword, suffix))
+		}
+		for pattern := range higher["domain_regex"] {
+			unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain_regex %q", keyword, pattern))
+		}
+	}
+	for suffix := range candidate["domain_suffix"] {
+		if matcherCovered("domain_suffix", suffix, higher) {
+			continue
+		}
+		suffixSet := map[string]struct{}{suffix: struct{}{}}
+		for domain := range higher["domain"] {
+			if hasCoveringDomainSuffix(domain, suffixSet) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain %q", suffix, domain))
+			}
+		}
+		for keyword := range higher["domain_keyword"] {
+			if !strings.Contains(suffix, keyword) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain_keyword %q", suffix, keyword))
+			}
+		}
+		for pattern := range higher["domain_regex"] {
+			if regexMayOverlapSuffix(pattern, suffix) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain_regex %q", suffix, pattern))
+			}
+		}
+	}
+	for pattern := range candidate["domain_regex"] {
+		if matcherCovered("domain_regex", pattern, higher) {
+			continue
+		}
+		for domain := range higher["domain"] {
+			if compiled, err := regexp.Compile(pattern); err == nil && compiled.MatchString(domain) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain %q", pattern, domain))
+			}
+		}
+		for suffix := range higher["domain_suffix"] {
+			if regexMayOverlapSuffix(pattern, suffix) {
+				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_suffix %q", pattern, suffix))
+			}
+		}
+		for keyword := range higher["domain_keyword"] {
+			unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_keyword %q", pattern, keyword))
+		}
+		for higherPattern := range higher["domain_regex"] {
+			if pattern != higherPattern {
+				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_regex %q", pattern, higherPattern))
+			}
+		}
+	}
+	if len(unresolved) == 0 {
+		return nil
+	}
+	sort.Strings(unresolved)
+	if len(unresolved) > 5 {
+		unresolved = unresolved[:5]
+	}
+	return fmt.Errorf("domain matcher intersections cannot be represented safely: %s", strings.Join(unresolved, "; "))
+}
+
+func regexMayOverlapSuffix(pattern, suffix string) bool {
+	tail := regexTailLiteral(pattern)
+	if tail == "" {
+		return true
+	}
+	tailSet := map[string]struct{}{tail: struct{}{}}
+	suffixSet := map[string]struct{}{suffix: struct{}{}}
+	return hasCoveringDomainSuffix(tail, suffixSet) || hasCoveringDomainSuffix(suffix, tailSet)
+}
+
+func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
+	for candidate := domain; candidate != ""; {
+		if _, ok := suffixes[candidate]; ok {
+			return true
+		}
+		dot := strings.IndexByte(candidate, '.')
+		if dot < 0 {
+			break
+		}
+		candidate = candidate[dot+1:]
 	}
 	return false
 }

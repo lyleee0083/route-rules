@@ -15,18 +15,16 @@
 
 ## 规则优先级
 
-运行路由按以下顺序处理：
+运行配置和最终规则集按以下顺序处理：
 
 1. 全局 IPv6 `::/0` reject
-2. 自定义规则：reject > direct > proxy
+2. 自定义规则整体高于上游；自定义内部冲突按 reject > direct > proxy
 3. 上游 reject
-4. 上游 direct 中可精确处理的 GeoSite 父类规则
-5. 显式 include 的 proxy 子类例外
-6. 延后匹配的 GeoSite direct 父类规则
-7. 其他上游 proxy
-8. 未命中时使用 `PROXY`
+4. 上游 direct（包含延后处理的 GeoSite direct 父类）
+5. 上游 proxy
+6. 未命中时使用 `PROXY`
 
-GeoSite 父子类别映射到不同动作时，子类别保留自身动作。可精确计算的同值、域名后缀、关键字、正则、CIDR 和端口范围交集会在合并前处理；跨类型域名交集会建立子类动作例外。无法安全表达或判定的正则/关键字交集会阻断生成，不会静默按已排除处理。
+GeoSite 父子关系按固定 include/exclusion 映射计算有效 matcher：父类扣除已映射子类的贡献，子类未被更高优先级规则覆盖的 matcher 按其固定动作映射保留。GeoSite direct 父类与 proxy 子类的可计算交集写入命名中间 JSON 供审计，不改变最终 route 和 DNS 的 reject > direct > proxy 顺序；同一流量同时命中 direct 与 proxy 时由 direct 优先。跨来源优先级下无法安全裁剪的域名 matcher 交集会阻断生成；GeoSite 父子交集中无法安全判断的正则/关键字交集也会阻断生成。
 
 除全局 `::/0` 外，不保留 IPv6 CIDR 规则。非标准端口直连范围排除端口 53、80、443、3478 和 19302。
 
