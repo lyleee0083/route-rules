@@ -152,16 +152,10 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	mergeMatcherSets(higherThanDirect, customCoverage)
 	mergeMatcherSets(higherThanDirect, upstreamRemaining)
 	mergeMatcherSets(directUpstream, directCN)
-	if err := checkUnresolvedDomainIntersections(directUpstream, policies["proxy"]); err != nil {
-		return stats, fmt.Errorf("upstream direct precedence: %w", err)
-	}
 	directUpstream = withoutCovered(directUpstream, higherThanDirect)
 	higherThanDirectAll := newMatcherSets()
 	mergeMatcherSets(higherThanDirectAll, higherThanDirect)
 	mergeMatcherSets(higherThanDirectAll, directUpstream)
-	if err := checkUnresolvedDomainIntersections(deferredDirect, policies["proxy"]); err != nil {
-		return stats, fmt.Errorf("deferred GeoSite direct precedence: %w", err)
-	}
 	proxyExceptions = withoutCovered(proxyExceptions, higherThanDirectAll)
 	deferredDirect = withoutCovered(deferredDirect, higherThanDirectAll)
 	higherThanProxy := newMatcherSets()
@@ -221,6 +215,15 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	}
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-proxy-domains.json"), proxyDomains); err != nil {
 		return stats, fmt.Errorf("write proxy DNS domain source: %w", err)
+	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-custom-reject.json"), selectDomainMatchers(policies["reject"])); err != nil {
+		return stats, fmt.Errorf("write custom reject DNS source: %w", err)
+	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-custom-direct.json"), selectDomainMatchers(policies["direct"])); err != nil {
+		return stats, fmt.Errorf("write custom direct DNS source: %w", err)
+	}
+	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-custom-proxy.json"), selectDomainMatchers(policies["proxy"])); err != nil {
+		return stats, fmt.Errorf("write custom proxy DNS source: %w", err)
 	}
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-reject-domains.json"), rejectDomains); err != nil {
 		return stats, fmt.Errorf("write reject DNS domain source: %w", err)
@@ -436,12 +439,6 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 	customCoverage := newMatcherSets()
 	for _, action := range []string{"reject", "direct", "proxy"} {
 		mergeMatcherSets(customCoverage, policies[action])
-	}
-	customLowerThanReject := newMatcherSets()
-	mergeMatcherSets(customLowerThanReject, policies["direct"])
-	mergeMatcherSets(customLowerThanReject, policies["proxy"])
-	if err := checkUnresolvedDomainIntersections(upstreamRejects, customLowerThanReject); err != nil {
-		return nil, nil, stats, fmt.Errorf("upstream reject precedence: %w", err)
 	}
 	upstreamRemaining := withoutCovered(upstreamRejects, customCoverage)
 	stats.upstreamRemaining = upstreamRemaining.count()

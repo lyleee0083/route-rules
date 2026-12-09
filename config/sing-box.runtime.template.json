@@ -54,6 +54,28 @@
     "rules": [
       {
         "rule_set": [
+          "dns-custom-reject"
+        ],
+        "action": "reject",
+        "method": "default",
+        "no_drop": true
+      },
+      {
+        "rule_set": [
+          "dns-custom-direct"
+        ],
+        "action": "route",
+        "server": "dns-alidns"
+      },
+      {
+        "rule_set": [
+          "dns-custom-proxy"
+        ],
+        "action": "route",
+        "server": "dns-cloudflare"
+      },
+      {
+        "rule_set": [
           "dns-reject"
         ],
         "action": "reject",
@@ -86,7 +108,7 @@
       "password": "REDACTED_ANYTLS_PASSWORD",
       "tls": {
         "enabled": true,
-          "insecure": true,
+        "insecure": true,
         "server_name": "anytls.example.invalid",
         "alpn": [
           "h2",
@@ -137,6 +159,42 @@
   ],
   "route": {
     "rule_set": [
+      {
+        "type": "local",
+        "tag": "route-custom-reject",
+        "format": "binary",
+        "path": "config/route-custom-reject.srs"
+      },
+      {
+        "type": "local",
+        "tag": "route-custom-direct",
+        "format": "binary",
+        "path": "config/route-custom-direct.srs"
+      },
+      {
+        "type": "local",
+        "tag": "route-custom-proxy",
+        "format": "binary",
+        "path": "config/route-custom-proxy.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-custom-reject",
+        "format": "binary",
+        "path": "config/dns-custom-reject.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-custom-direct",
+        "format": "binary",
+        "path": "config/dns-custom-direct.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-custom-proxy",
+        "format": "binary",
+        "path": "config/dns-custom-proxy.srs"
+      },
       {
         "type": "local",
         "tag": "dns-reject",
@@ -192,6 +250,26 @@
       },
       {
         "action": "sniff"
+      },
+      {
+        "rule_set": [
+          "route-custom-reject"
+        ],
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "route-custom-direct"
+        ],
+        "action": "route",
+        "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "route-custom-proxy"
+        ],
+        "action": "route",
+        "outbound": "PROXY"
       },
       {
         "rule_set": [

@@ -20,7 +20,7 @@
 
 ## 构建输出
 
-Actions 每天、推送时或手动触发时下载上游，并在变化时先提交快照，再从仓库快照构建。只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。SRS 按用途和最终动作合并，输出 `route-reject.srs`、`route-direct.srs`、`route-proxy.srs`，以及仅含域名的 `dns-reject.srs`、`dns-direct.srs`、`dns-proxy.srs`。DNS reject 查询在 DNS 层返回 `REFUSED`，direct 查询送到 AliDNS，proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、缓存设置、sniff、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 `dist` 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
+Actions 每天、推送时或手动触发时下载上游，并在变化时先提交快照，再从仓库快照构建。只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。产物包含六个按用途和最终动作聚合的 SRS，以及最多六个自定义 reject/direct/proxy 优先 SRS；DNS SRS 仅含域名 matcher。DNS reject 查询在 DNS 层返回 REFUSED，direct 查询送到 AliDNS，proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、缓存设置、sniff、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 dist 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
 
 ## 路由顺序
 

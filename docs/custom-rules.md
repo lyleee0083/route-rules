@@ -2,7 +2,7 @@
 
 本文件记录个人自定义规则。唯一的全局 IPv6 规则必须放在最终 sing-box `route.rules` 列表第一条，优先级最高；随后是自定义策略和上游 reject 规则。本项目不对发往其他 DNS 地址的查询做全局重定向或劫持。
 
-规则源先按“匹配类型 + 动作”归并并去重，最终 SRS 再按用途与动作合并为 `route-reject/direct/proxy.srs` 和 `dns-reject/direct/proxy.srs`。自定义规则整体优先于上游 reject；自定义内部冲突按 `reject` > `direct` > `proxy` 消解。完全被更高优先级规则覆盖的上游值会先移除。不同匹配类型仍各自成规则，避免改变语义。
+规则源先按“匹配类型 + 动作”归并并去重，最终生成六个按用途和动作聚合的 SRS，以及最多六个自定义 reject/direct/proxy 优先 SRS。运行模板先应用自定义优先集，再按聚合动作组的 reject > direct > proxy 顺序处理。自定义内部冲突按 reject > direct > proxy 消解；不同匹配类型仍各自成规则，避免改变语义。
 
 ## 全局 IPv6 规则
 
@@ -46,7 +46,7 @@
 5. 剔除完全被自定义规则覆盖项后的上游 reject 规则。
 6. 无规则匹配时默认 `proxy`。
 
-手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)引用按用途和动作合并后的 SRS。路由和 DNS 动作优先级均为 reject、direct、proxy；被 direct 父类覆盖的 GeoSite proxy 子类例外仅留在中间 JSON，不进入最终 proxy SRS。校验器检查最终动作组之间没有被更高优先级覆盖的匹配项。空的 custom reject 只会使 `route-reject.srs` 少掉该部分内容，不会另发空文件。全局 IPv6 规则必须留在最终 `route.rules` 第一条。
+手动维护的[完整脱敏运行模板](../config/sing-box.runtime.template.json)先引用自定义 reject/direct/proxy 优先 SRS，再引用六个聚合 SRS。聚合路由和 DNS 动作组顺序均为 reject、direct、proxy；被 direct 父类覆盖的 GeoSite proxy 子类例外仅留在中间 JSON，不进入最终 proxy SRS。校验器检查优先级、聚合动作组唯一性和引用。空的 custom reject 只会使 route-reject.srs 少掉该部分内容，不会另发空文件。全局 IPv6 规则必须留在最终 route.rules 第一条。
 
 ## DNS 分流
 

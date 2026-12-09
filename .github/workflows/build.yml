@@ -327,6 +327,12 @@ jobs:
             fi
             "$compiler" rule-set compile --output "dist/config/$output.srs" "$source"
           done <<'EOF'
+          route-custom-reject|route-custom-reject|route-custom-reject.json
+          route-custom-direct|route-custom-direct|route-custom-direct.json
+          route-custom-proxy|route-custom-proxy|route-custom-proxy.json
+          dns-custom-reject|dns-custom-reject|dns-custom-reject.json
+          dns-custom-direct|dns-custom-direct|dns-custom-direct.json
+          dns-custom-proxy|dns-custom-proxy|dns-custom-proxy.json
           route-reject|route-reject|route-reject.json
           route-proxy|route-proxy|route-proxy.json
           route-direct|route-direct|route-direct.json

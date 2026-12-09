@@ -11,7 +11,7 @@
 | GeoSite include 变更检查 | 同步任务从 `v2fly/domain-list-community` 生成并提交关系快照；构建仅用已提交快照与接受基线及排除映射比对。关系增删或映射不一致会生成报告并暂停构建 |
 | Aethersailor 上游 | [索引](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini) 及索引中固定映射的 6 个 MRS/YAML 文件；MRS 用 Mihomo 转换，YAML 直接解析 |
 | 自定义规则优先级 | reject > direct > proxy；自定义整体高于上游 reject |
-| 上游规则次序 | reject > direct（包含延后处理的 GeoSite direct 父类）> proxy；GeoSite 父子交集例外仅保留在中间 JSON 审计文件中，同一流量同时命中 direct 和 proxy 时 direct 优先。跨来源优先级下无法安全裁剪的域名 matcher 交集会阻断构建；中国 IPv4 列表并入 direct |
+| 上游规则次序 | 聚合规则组为 reject > direct（包含延后处理的 GeoSite direct 父类）> proxy；GeoSite 父子交集例外仅保留在中间 JSON 审计文件中，同一流量同时命中 direct 与 proxy 时 direct 优先。自定义 reject/direct/proxy 优先规则集先于聚合组执行；自定义内部无法安全裁剪的域名交集会阻断构建；中国 IPv4 列表并入 direct |
 | 未命中策略 | PROXY |
 | DNS | TUN 使用 native 系统 DNS `172.19.0.2`；只处理发往该地址的 53 端口查询。reject 域名在 DNS 层返回 `REFUSED`，并由路由层继续拒绝连接；DIRECT 使用 AliDNS DoH 默认直接拨号；PROXY/未分类使用 Cloudflare DoH 经 PROXY；应用自带 DoH/DoT 按普通连接路由 |
 | 自动构建 | 推送、手动触发及每天北京时间 00:00（GitHub Actions 使用 UTC 16:00）；先更新并提交上游快照，再从快照构建；Artifact 保留 30 天 |
@@ -19,7 +19,7 @@
 ## 文件职责
 
 - `config/sing-box.runtime.template.json` 是手动维护的完整运行模板，定义规则集引用、路由动作、DNS、TUN 和脱敏出站示例。
-- 最终非空 matcher-only SRS 按用途和动作合并为六个可选文件：`route-reject.srs`、`route-direct.srs`、`route-proxy.srs`、`dns-reject.srs`、`dns-direct.srs`、`dns-proxy.srs`。中国 IPv4、Aethersailor 及 DAT 分类按映射进入 route 动作组；DNS 文件只含域名 matcher。空组不输出；Actions 会同步从交付版运行配置中移除空组的引用。
+- 最终 matcher-only SRS 包含六个聚合文件：route-reject.srs、route-direct.srs、route-proxy.srs、dns-reject.srs、dns-direct.srs、dns-proxy.srs；另有最多六个自定义 reject/direct/proxy 优先文件供运行模板先于上游动作组匹配。中国 IPv4、Aethersailor 及 DAT 分类按映射进入聚合 route 组；DNS SRS 只含域名 matcher。空组不输出；Actions 会从交付版运行配置中移除空组的引用。
 - `custom/rules.json` 是仓库维护的自定义策略输入，不是运行时规则文件；下载的上游数据与合并中间文件只在 Actions 临时目录中使用，不上传 Artifact。
 - 本地个人订阅配置生成器不属于公开仓库；个人节点通过手动修改本地副本维护。
 

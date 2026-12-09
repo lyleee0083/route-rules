@@ -24,7 +24,7 @@
 5. 上游 proxy
 6. 未命中时使用 `PROXY`
 
-GeoSite 父子关系按固定 include/exclusion 映射计算有效 matcher：父类扣除已映射子类的贡献，子类未被更高优先级规则覆盖的 matcher 按其固定动作映射保留。GeoSite direct 父类与 proxy 子类的可计算交集写入命名中间 JSON 供审计，不改变最终 route 和 DNS 的 reject > direct > proxy 顺序；同一流量同时命中 direct 与 proxy 时由 direct 优先。跨来源优先级下无法安全裁剪的域名 matcher 交集会阻断生成；GeoSite 父子交集中无法安全判断的正则/关键字交集也会阻断生成。
+GeoSite 父子关系按固定 include/exclusion 映射计算有效 matcher：父类扣除已映射子类的贡献，子类未被更高优先级规则覆盖的 matcher 按其固定动作映射保留。GeoSite direct 父类与 proxy 子类的可计算交集写入命名中间 JSON 供审计；同一流量同时命中 direct 与 proxy 时由 direct 优先。运行模板在聚合动作组之前应用自定义 reject/direct/proxy 优先规则集，再按 reject > direct > proxy 顺序处理聚合 route 和 DNS 规则集。无法安全裁剪的自定义内部域名交集，以及 GeoSite 父子交集中无法安全判断的正则/关键字交集，会阻断生成。
 
 除全局 `::/0` 外，不保留 IPv6 CIDR 规则。非标准端口直连范围排除端口 53、80、443、3478 和 19302。
 
@@ -43,7 +43,7 @@ GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发
 
 工作流在推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00 运行（GitHub Actions 使用 UTC 16:00）。每次运行拉取上游数据并同步至 `upstream/data/`；有变化时先由 Actions 机器人提交快照，再从仓库快照构建规则。Aethersailor 索引变化审查通过后，工作流用 sing-box 最新稳定版编译 SRS。
 
-从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 `route-rules-<commit>`。工件包含运行配置模板，以及按用途和动作合并后的非空 SRS：`route-reject.srs`、`route-direct.srs`、`route-proxy.srs`、`dns-reject.srs`、`dns-direct.srs` 和 `dns-proxy.srs`；保留 30 天，请保留 `config/` 目录结构。
+从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 route-rules-<commit>。工件包含运行配置模板、六个按用途和动作合并的 SRS，以及最多六个自定义 reject/direct/proxy 优先规则集：route-custom-reject.srs、route-custom-direct.srs、route-custom-proxy.srs、dns-custom-reject.srs、dns-custom-direct.srs、dns-custom-proxy.srs。空规则集不输出；请保留 config/ 目录结构。工件保留 30 天。
 
 Aethersailor 索引的类别、来源地址或目标组发生变化时，工作流生成审查报告并暂停发布。数据内容更新但索引语义未变化时，会按现有固定映射重新构建。空规则集不会生成 SRS，工件中的运行配置也会移除对应引用。
 

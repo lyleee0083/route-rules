@@ -174,6 +174,9 @@ func check(configPath, rulesDir, decompiledDir, sourceDir string) error {
 	if err := checkAggregateSets(sources, sets); err != nil {
 		return err
 	}
+	if err := checkCustomPrioritySets(sources, sets); err != nil {
+		return err
+	}
 	if err := checkFinalActionUniqueness(sources); err != nil {
 		return err
 	}
@@ -445,9 +448,12 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 		}
 	}
 	expectedActions := map[string]struct{ action, outbound string }{
-		"route-reject": {"reject", ""},
-		"route-direct": {"route", "DIRECT"},
-		"route-proxy":  {"route", "PROXY"},
+		"route-custom-reject": {"reject", ""},
+		"route-custom-direct": {"route", "DIRECT"},
+		"route-custom-proxy":  {"route", "PROXY"},
+		"route-reject":        {"reject", ""},
+		"route-direct":        {"route", "DIRECT"},
+		"route-proxy":         {"route", "PROXY"},
 	}
 	for _, rule := range config.Route.Rules {
 		for _, tag := range rule.RuleSet {
@@ -493,11 +499,47 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 	if strings.Join(wantOrder, ",") != strings.Join(filtered, ",") {
 		return fmt.Errorf("route action groups are out of priority order: %v", routeTags)
 	}
+	if err := checkCustomOverridesBeforeUpstream("route", routeTags, []string{"route-custom-reject", "route-custom-direct", "route-custom-proxy"}, order); err != nil {
+		return err
+	}
+	if err := checkCustomOverridesBeforeUpstream("DNS", actionDNSOrder, []string{"dns-custom-reject", "dns-custom-direct", "dns-custom-proxy"}, dnsPriority); err != nil {
+		return err
+	}
 	for _, name := range []string{"dns-reject", "dns-direct", "dns-proxy"} {
 		set, ok := sets[name]
 		if ok && set.count() > 0 && !containsDNSRule(config.DNS.Rules, name) {
 			return fmt.Errorf("non-empty DNS rule set %q is not routed", name)
 		}
+	}
+	return nil
+}
+
+func checkCustomOverridesBeforeUpstream(name string, got, custom, upstream []string) error {
+	positions := make(map[string]int, len(got))
+	for index, tag := range got {
+		if _, exists := positions[tag]; !exists {
+			positions[tag] = index
+		}
+	}
+	firstUpstream := len(got)
+	for _, tag := range upstream {
+		if position, ok := positions[tag]; ok && position < firstUpstream {
+			firstUpstream = position
+		}
+	}
+	previousCustom := -1
+	for _, tag := range custom {
+		position, ok := positions[tag]
+		if !ok {
+			continue
+		}
+		if position >= firstUpstream {
+			return fmt.Errorf("%s custom priority rule %q must precede upstream action groups", name, tag)
+		}
+		if position <= previousCustom {
+			return fmt.Errorf("%s custom priority rules are out of order", name)
+		}
+		previousCustom = position
 	}
 	return nil
 }
@@ -545,17 +587,10 @@ func checkPriority(sets map[string]matcherSets) error {
 	}
 	for _, check := range checks {
 		for _, higher := range check.higher {
-			var sourceHigher matcherSets
-			switch check.name {
-			case "upstream reject":
-				sourceHigher = mergeMatcherSets(customDirect, customProxy)
-			case "upstream direct", "deferred GeoSite direct":
-				sourceHigher = customProxy
-			default:
-				sourceHigher = higher
-			}
-			if err := checkUnresolvedDomainIntersections(check.lower, sourceHigher); err != nil {
-				return fmt.Errorf("%s: %w", check.name, err)
+			if check.name == "custom direct" || check.name == "custom proxy" {
+				if err := checkUnresolvedDomainIntersections(check.lower, higher); err != nil {
+					return fmt.Errorf("%s: %w", check.name, err)
+				}
 			}
 			if countCovered(check.lower, higher) > 0 {
 				return fmt.Errorf("%s output still contains matchers covered by a higher-priority action", check.name)
@@ -595,6 +630,36 @@ func checkAggregateSets(sources, outputs map[string]matcherSets) error {
 		}
 		if !sameMatchersExceptCIDR(grouped, outputs[expected.name]) || !sameCIDRUnion(grouped["ip_cidr"], outputs[expected.name]["ip_cidr"]) {
 			return fmt.Errorf("%s.srs does not match %s.json after CIDR normalization: %s", expected.name, expected.name, matcherDifferenceSummary(grouped, outputs[expected.name]))
+		}
+	}
+	return nil
+}
+
+func checkCustomPrioritySets(sources, outputs map[string]matcherSets) error {
+	expected := []struct {
+		output string
+		set    matcherSets
+	}{
+		{"route-custom-reject", sources["custom-reject"]},
+		{"route-custom-direct", sources["custom-direct"]},
+		{"route-custom-proxy", sources["custom-proxy"]},
+		{"dns-custom-reject", selectDomainMatchers(sources["custom-reject"])},
+		{"dns-custom-direct", selectDomainMatchers(sources["custom-direct"])},
+		{"dns-custom-proxy", selectDomainMatchers(sources["custom-proxy"])},
+	}
+	for _, item := range expected {
+		got, exists := outputs[item.output]
+		if item.set.count() == 0 {
+			if exists {
+				return fmt.Errorf("%s.srs must not be published for an empty custom set", item.output)
+			}
+			continue
+		}
+		if !exists {
+			return fmt.Errorf("missing %s.srs custom priority set", item.output)
+		}
+		if !sameMatchersExceptCIDR(item.set, got) || !sameCIDRUnion(item.set["ip_cidr"], got["ip_cidr"]) {
+			return fmt.Errorf("%s.srs does not match its custom priority source: %s", item.output, matcherDifferenceSummary(item.set, got))
 		}
 	}
 	return nil
@@ -739,6 +804,9 @@ func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matche
 		server string
 		method string
 	}{
+		{"dns-custom-reject", "reject", "", "default"},
+		{"dns-custom-direct", "route", "dns-alidns", ""},
+		{"dns-custom-proxy", "route", "dns-cloudflare", ""},
 		{"dns-reject", "reject", "", "default"},
 		{"dns-direct", "route", "dns-alidns", ""},
 		{"dns-proxy", "route", "dns-cloudflare", ""},
