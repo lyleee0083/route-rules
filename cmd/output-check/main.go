@@ -670,12 +670,8 @@ func checkFinalActionUniqueness(sources map[string]matcherSets) error {
 		direct matcherSets
 		proxy  matcherSets
 	}{
-		{
-			"route",
-			mergeMatcherSets(sources["custom-reject"], sources["route-upstream-reject-source"]),
-			mergeMatcherSets(sources["custom-direct"], sources["route-upstream-direct-source"]),
-			mergeMatcherSets(sources["custom-proxy"], sources["route-upstream-proxy-source"]),
-		},
+		{"custom", sources["custom-reject"], sources["custom-direct"], sources["custom-proxy"]},
+		{"upstream", sources["route-upstream-reject-source"], sources["route-upstream-direct-source"], sources["route-upstream-proxy-source"]},
 	} {
 		if kind, value, ok := firstCovered(groups.direct, groups.reject); ok {
 			return fmt.Errorf("%s direct matcher %s=%q is covered by reject", groups.name, kind, value)
