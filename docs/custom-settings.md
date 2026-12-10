@@ -13,7 +13,7 @@
 | 自定义规则优先级 | reject > direct > proxy；自定义整体高于上游 reject |
 | 上游规则次序 | 聚合规则组为 reject > direct（包含延后处理的 GeoSite direct 父类）> proxy；GeoSite 父子交集例外仅保留在中间 JSON 审计文件中，同一流量同时命中 direct 与 proxy 时 direct 优先。自定义 reject/direct/proxy 优先规则集先于聚合组执行；自定义内部无法安全裁剪的域名交集会阻断构建；中国 IPv4 列表并入 direct |
 | 未命中策略 | PROXY |
-| DNS | TUN 使用 native 系统 DNS `172.19.0.2`；只处理发往该地址的 53 端口查询。reject 域名在 DNS 层返回 `REFUSED`，并由路由层继续拒绝连接；DIRECT 使用 AliDNS DoH 默认直接拨号；PROXY/未分类使用 Cloudflare DoH 经 PROXY；应用自带 DoH/DoT 按普通连接路由 |
+| DNS | TUN 使用 native 系统 DNS `172.19.0.2`；只处理发往该地址的 53 端口查询。启用 reverse_mapping，DNS 解析 IP 反向关联域名；DNS 的 reject/direct/proxy 域名策略先于 IP CIDR 规则用于连接路由，未分类域名兜底走 PROXY。reject 域名在 DNS 层返回 `REFUSED`；DIRECT 使用 AliDNS DoH 默认直接拨号；PROXY/未分类使用 Cloudflare DoH 经 PROXY；应用自带 DoH/DoT 按普通连接路由 |
 | 自动构建 | 推送、手动触发及每天北京时间 00:00（GitHub Actions 使用 UTC 16:00）；先更新并提交上游快照，再从快照构建；Artifact 保留 30 天 |
 
 ## 文件职责

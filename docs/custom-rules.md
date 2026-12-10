@@ -51,6 +51,7 @@
 ## DNS 分流
 
 - AliDNS DoH 的 `223.5.5.5/32` 直连，HTTPS DNS 配置省略 `detour` 并使用默认直接拨号；Cloudflare DoH 的 `1.1.1.1/32` 通过 `detour: PROXY` 代理。
+- 启用 DNS 反向映射；连接路由按 DNS 域名规则顺序复用同一域名集合，direct 对应 DIRECT，proxy 和未分类域名对应 PROXY，reject 仍拒绝。该域名路由先于 IP CIDR 分类，未关联域名的字面 IP 才按 route IP 规则集处理。
 - 默认 DNS 使用 Cloudflare DoH，连接固定经 `PROXY` 出站；未分类域名和 PROXY 域名使用 Cloudflare。
 - 所有最终 reject 域名的 DNS 查询由 sing-box DNS 模块直接返回 `REFUSED`，不转发到上游 DNS；路由层仍保留对应 reject 规则，拒绝匹配连接。
 - 命中 `dns-custom-direct.srs` 的自定义域名及 `dns-upstream-direct.srs` 的上游域名查询均使用 AliDNS DoH 并默认直接拨号。

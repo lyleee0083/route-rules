@@ -28,7 +28,7 @@ Actions 每天、推送时或手动触发时下载上游，并在变化时先提
 
 上游 GeoIP 和经典 IP 规则中的 IPv6 CIDR 不输出；模板中只保留第一条全局 `::/0` reject。非标准端口直连范围排除端口 53、80、443、3478 和 19302。
 
-TUN 使用 native 模式将系统接口 DNS 指向 `172.19.0.2`，只把发往该地址的 53 端口查询送入 sing-box DNS 模块，不重定向发往其他 DNS 地址的流量。最终 reject 域名在 DNS 层返回 `REFUSED`；DIRECT 域名查询走默认直接拨号的 AliDNS DoH；PROXY 和未分类域名查询走经 PROXY 转发的 Cloudflare DoH。
+TUN 使用 native 模式将系统接口 DNS 指向 `172.19.0.2`，只把发往该地址的 53 端口查询送入 sing-box DNS 模块，不重定向发往其他 DNS 地址的流量。最终 reject 域名在 DNS 层返回 `REFUSED`；DIRECT 域名查询走默认直接拨号的 AliDNS DoH；PROXY 和未分类域名查询走经 PROXY 转发的 Cloudflare DoH。启用 `dns.reverse_mapping`，并在 route 的 IP 规则前按相同 DNS 域名规则集路由连接；未分类域名先兜底 PROXY，只有没有域名关联的字面 IP 才进入 IP CIDR 分类。
 
 ## 本地配置
 

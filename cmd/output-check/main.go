@@ -72,11 +72,12 @@ type setReference struct {
 }
 
 type routeRule struct {
-	IPCIDR   []string `json:"ip_cidr"`
-	Port     []uint16 `json:"port"`
-	RuleSet  []string `json:"rule_set"`
-	Action   string   `json:"action"`
-	Outbound string   `json:"outbound"`
+	IPCIDR      []string   `json:"ip_cidr"`
+	DomainRegex stringList `json:"domain_regex"`
+	Port        []uint16   `json:"port"`
+	RuleSet     []string   `json:"rule_set"`
+	Action      string     `json:"action"`
+	Outbound    string     `json:"outbound"`
 }
 
 type dnsServer struct {
@@ -106,10 +107,11 @@ type runtimeConfig struct {
 		DNSAddress  []string `json:"dns_address"`
 	} `json:"inbounds"`
 	DNS struct {
-		DisableCache  bool   `json:"disable_cache"`
-		DisableExpire bool   `json:"disable_expire"`
-		CacheCapacity uint32 `json:"cache_capacity"`
-		Optimistic    struct {
+		DisableCache   bool   `json:"disable_cache"`
+		DisableExpire  bool   `json:"disable_expire"`
+		ReverseMapping bool   `json:"reverse_mapping"`
+		CacheCapacity  uint32 `json:"cache_capacity"`
+		Optimistic     struct {
 			Enabled bool   `json:"enabled"`
 			Timeout string `json:"timeout"`
 		} `json:"optimistic"`
@@ -183,6 +185,9 @@ func check(configPath, rulesDir, decompiledDir, sourceDir string) error {
 	if err := checkDNSDomainSets(config, sources, sets); err != nil {
 		return err
 	}
+	if err := checkDNSDomainRouting(config, sets); err != nil {
+		return err
+	}
 	if err := checkArtifactFiles(rulesDir); err != nil {
 		return err
 	}
@@ -195,6 +200,9 @@ func check(configPath, rulesDir, decompiledDir, sourceDir string) error {
 }
 
 func checkRuntime(config runtimeConfig) error {
+	if !config.DNS.ReverseMapping {
+		return errors.New("DNS reverse_mapping must be enabled so resolved IP connections can use domain route policy")
+	}
 	if config.Route.Final != "PROXY" {
 		return fmt.Errorf("route.final = %q, want PROXY", config.Route.Final)
 	}
@@ -454,6 +462,12 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 		"route-upstream-reject": {"reject", ""},
 		"route-upstream-direct": {"route", "DIRECT"},
 		"route-upstream-proxy":  {"route", "PROXY"},
+		"dns-custom-reject":     {"reject", ""},
+		"dns-custom-direct":     {"route", "DIRECT"},
+		"dns-custom-proxy":      {"route", "PROXY"},
+		"dns-upstream-reject":   {"reject", ""},
+		"dns-upstream-direct":   {"route", "DIRECT"},
+		"dns-upstream-proxy":    {"route", "PROXY"},
 	}
 	for _, rule := range config.Route.Rules {
 		for _, tag := range rule.RuleSet {
@@ -749,6 +763,73 @@ func cidrRanges(values map[string]struct{}) []string {
 		result[i] = fmt.Sprintf("%d-%d", item.start, item.end)
 	}
 	return result
+}
+
+func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets) error {
+	wantAction := map[string]struct{ action, outbound string }{
+		"dns-custom-reject":   {"reject", ""},
+		"dns-custom-direct":   {"route", "DIRECT"},
+		"dns-custom-proxy":    {"route", "PROXY"},
+		"dns-upstream-reject": {"reject", ""},
+		"dns-upstream-direct": {"route", "DIRECT"},
+		"dns-upstream-proxy":  {"route", "PROXY"},
+	}
+	var dnsOrder, routeDNSOrder []string
+	for _, rule := range config.DNS.Rules {
+		for _, tag := range rule.RuleSet {
+			if _, ok := wantAction[tag]; !ok {
+				return fmt.Errorf("unexpected DNS policy rule-set %q", tag)
+			}
+			dnsOrder = append(dnsOrder, tag)
+		}
+	}
+	fallbackIndex, firstIPPolicyIndex := -1, -1
+	lastDNSRouteIndex := -1
+	for index, rule := range config.Route.Rules {
+		if len(rule.DomainRegex) > 0 {
+			if len(rule.DomainRegex) != 1 || rule.DomainRegex[0] != ".+" || rule.Action != "route" || rule.Outbound != "PROXY" {
+				return errors.New("domain fallback must route all remaining domains to PROXY using domain_regex .+")
+			}
+			if fallbackIndex >= 0 {
+				return errors.New("runtime must contain only one domain fallback rule")
+			}
+			fallbackIndex = index
+		}
+		for _, tag := range rule.RuleSet {
+			if _, isDNSPolicy := wantAction[tag]; isDNSPolicy {
+				want := wantAction[tag]
+				if outputs[tag].count() == 0 {
+					return fmt.Errorf("empty DNS policy set %q is referenced by route rules", tag)
+				}
+				if rule.Action != want.action || rule.Outbound != want.outbound {
+					return fmt.Errorf("route policy for %q has unexpected action/outbound %q/%q", tag, rule.Action, rule.Outbound)
+				}
+				routeDNSOrder = append(routeDNSOrder, tag)
+				lastDNSRouteIndex = index
+			} else if strings.HasPrefix(tag, "route-") && firstIPPolicyIndex < 0 {
+				firstIPPolicyIndex = index
+			}
+		}
+	}
+	var expectedOrder []string
+	for _, tag := range dnsOrder {
+		if outputs[tag].count() > 0 {
+			expectedOrder = append(expectedOrder, tag)
+		}
+	}
+	if strings.Join(routeDNSOrder, ",") != strings.Join(expectedOrder, ",") {
+		return fmt.Errorf("DNS-derived route rules must match DNS policy order: got %v, want %v", routeDNSOrder, expectedOrder)
+	}
+	if fallbackIndex < 0 {
+		return errors.New("runtime is missing the domain fallback route to PROXY")
+	}
+	if fallbackIndex <= lastDNSRouteIndex {
+		return errors.New("domain fallback must follow all DNS-derived route rules")
+	}
+	if firstIPPolicyIndex < 0 || fallbackIndex >= firstIPPolicyIndex {
+		return errors.New("domain policy and proxy fallback must precede IP rule-set routing")
+	}
+	return nil
 }
 
 func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matcherSets) error {
