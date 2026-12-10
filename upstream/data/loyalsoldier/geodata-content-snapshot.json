@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "loyalsoldier_release": "202612082203",
+  "loyalsoldier_release": "202612092204",
   "observed_source_heads": {
     "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
     "Loyalsoldier/geoip": "879efbf6bdeff1068b3cb265811336f754c7f387",
@@ -8,8 +8,8 @@
     "v2fly/domain-list-community": "117f1c1d51b2cabce0a7e9bb6ce4e4861e222550"
   },
   "geosite": {
-    "sha256": "7f441a0edfc9cf126049973176781ca34ca545658dc7b937d6663bbb155e11e9",
-    "size_bytes": 11707151,
+    "sha256": "45dd317a68e7195705f2321afa1837aafcd97ce90bad0eab12474927f18e3985",
+    "size_bytes": 11716411,
     "mapped_categories": [
       {
         "category": "apple",
@@ -20,8 +20,8 @@
       {
         "category": "category-ai-cn",
         "action": "direct",
-        "matcher_count": 133,
-        "sha256": "c5a528c8d4d109fdbfcb1c75e015790ec75cf5acd0a452b99b773b6c3d9f9c45"
+        "matcher_count": 131,
+        "sha256": "8a7bcce948dee41400e55a3f974168f429dc720f677a556fe9d95352bbc42f01"
       },
       {
         "category": "category-game-platforms-download",
@@ -57,8 +57,8 @@
       {
         "category": "cn",
         "action": "direct",
-        "matcher_count": 108726,
-        "sha256": "d27d12af932a9e1ed93052dfadb5897447e279bd769da7ea07a9dfe2d506c301"
+        "matcher_count": 108728,
+        "sha256": "a4e84c554fd7c741cd808175c9882fcfb044e6e61413c1218359c29d82b05c1c"
       },
       {
         "category": "microsoft",
@@ -105,8 +105,8 @@
       {
         "category": "category-ai-!cn",
         "action": "proxy",
-        "matcher_count": 173,
-        "sha256": "b77d2938737b06df40553b13fe10a85cc2a6fc31293d44ab1e9ae78741e59ce5"
+        "matcher_count": 175,
+        "sha256": "c03dfd138a769ef196ec8b8f4df8001f93872fd3631c8101a75e5d049cbb1aaf"
       },
       {
         "category": "category-communication",
@@ -195,8 +195,8 @@
       {
         "category": "geolocation-!cn",
         "action": "proxy",
-        "matcher_count": 17817,
-        "sha256": "98b6dff37a72772555adac4264fe8e2686eb6d225f0ba6f1832aa69ffb0f284d"
+        "matcher_count": 17814,
+        "sha256": "d2cad3acd899aaaf39559163b35e074afc42d0fac2cd28fa19b7b1f739ca5fe8"
       },
       {
         "category": "gfw",
