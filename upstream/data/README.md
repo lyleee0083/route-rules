@@ -1,6 +1,6 @@
 # Upstream snapshots
 
-This directory stores the latest raw inputs used by rule builds. GitHub Actions downloads upstream inputs daily at 00:00 China Standard Time (16:00 UTC), commits changed snapshots to the `sing-box` branch, then builds from the committed files. Git history preserves previous versions.
+This directory stores retained raw upstream snapshots, not the build inputs. GitHub Actions downloads upstream data daily at 00:00 China Standard Time (16:00 UTC), transforms it into readable per-source records under `../records/`, and commits both together when either changes. The build job reads only the committed records. Git history preserves both raw snapshots and their converted records.
 
 | Path | Source | Contents |
 | --- | --- | --- |

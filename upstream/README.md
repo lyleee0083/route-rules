@@ -26,6 +26,6 @@ go run ./tools/geosite-include-check `
   -init-baseline
 ```
 
-The workflow commits changed upstream snapshots to `data/`, then copies the committed snapshots into its build workspace and builds from those files. The build checks committed snapshot contents; it does not fetch source category files during the review step. The folder holds the current version of each source; its Git history records prior versions.
+The workflow retains raw upstream snapshots in `data/`, converts them into readable per-source records in `records/`, and commits both together. The build job verifies `records/manifest.json` against the raw snapshot and record hashes, then builds only from the committed records; it does not parse the raw snapshots again. The folder holds the current raw source version; Git history preserves prior snapshots.
 
 Do not put hand-maintained rules, credentials, subscriptions, or personal node data here. Put project-specific rules under [`../custom/`](../custom/).

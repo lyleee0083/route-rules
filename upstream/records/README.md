@@ -1,0 +1,30 @@
+# Normalized upstream records
+
+`upstream/data/` keeps the exact raw upstream snapshots for provenance and future reprocessing. `upstream/records/` stores stable, readable records generated from those snapshots. The daily and push-triggered sync flow regenerates both; when raw snapshots or records change, the bot commits them together. The build job verifies the manifest and reads upstream build inputs only from the committed records.
+
+## Record layout
+
+- `217heidai/adblocksingbox.json`: Rule 13 SRS decompiled by the sing-box version recorded in the manifest.
+- `clang/*.txt`: normalized, masked, sorted, deduplicated IPv4 CIDR lines.
+- `loyalsoldier/geosite.jsonl`: every GeoSite category matcher, one JSON object per line, including category, matcher type, value, and enabled attributes.
+- `loyalsoldier/geoip.jsonl`: every GeoIP category CIDR, one JSON object per line. IPv4 and IPv6 source entries are retained even though runtime policy may exclude IPv6.
+- `loyalsoldier/geodata-content-snapshot.json` and `v2fly/geosite-include-snapshot.json`: canonical JSON records of mapped data fingerprints and include relationships.
+- `aethersailor/index.json`: canonical semantic index declarations; comments, ordering, formatting, and polling intervals are excluded.
+- `aethersailor/rules/*.json`: each mapped MRS/YAML source converted to canonical matcher records. These are source records; the separate `build/*.json` records apply the existing runtime exclusions, such as excluded destination ports and IPv6 policy.
+- `build/*.json`: normalized upstream matcher aggregates consumed by the final rule merge.
+
+JSONL rows are sorted and deduplicated. Each row is a complete source data record, so Git diffs show changed categories and matcher values instead of only a binary snapshot hash.
+
+## Manifest and integrity
+
+`manifest.json` records the SHA-256 and size of every retained raw snapshot and normalized data record, maps each upstream snapshot to its record paths, and records the sing-box and Mihomo conversion versions. The manifest has no generation timestamp, so identical inputs and tool versions produce no noise.
+
+The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot-records -check` before compiling; a changed raw snapshot with stale records, a modified record, a missing record, or an unlisted record stops the build.
+
+The exact sing-box version used to decompile the adblock source is also used to compile final SRS outputs. The Mihomo version used to convert MRS is retained in the manifest for review.
+
+## Updating
+
+A snapshot refresh still triggers this workflow. The sync job downloads raw sources, converts them into the records above, and commits changed snapshots and records. The subsequent build reads the committed record files; it does not decompile, convert, or parse raw upstream snapshots again.
+
+Raw snapshots remain available under `upstream/data/`. If a converter changes the records while the raw source is unchanged, the tool-version change and record diff make that transformation change visible.

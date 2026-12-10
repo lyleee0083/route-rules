@@ -41,7 +41,7 @@ GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发
 
 ## 构建与下载
 
-工作流在推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00 运行（GitHub Actions 使用 UTC 16:00）。每次运行拉取上游数据并同步至 `upstream/data/`；有变化时先由 Actions 机器人提交快照，再从仓库快照构建规则。Aethersailor 索引变化审查通过后，工作流用 sing-box 最新稳定版编译 SRS。
+工作流在推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00 运行（GitHub Actions 使用 UTC 16:00）。每次运行拉取并保存上游原始快照到 `upstream/data/`，再转换为按来源分类的可读数据记录并保存到 `upstream/records/`；原始快照或记录变化时由 Actions 机器人提交两者。构建 job 校验记录清单后只从已提交的数据记录生成规则。SRS 编译器版本与记录清单中的转换版本一致。
 
 从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 route-rules-<commit>。工件包含运行配置模板、六个只含上游规则的 SRS（route-upstream-<动作>、dns-upstream-<动作>），以及最多六个只含自定义规则的优先规则集：route-custom-reject.srs、route-custom-direct.srs、route-custom-proxy.srs、dns-custom-reject.srs、dns-custom-direct.srs、dns-custom-proxy.srs。空规则集不输出；请保留 config/ 目录结构。工件保留 30 天。
 
@@ -54,7 +54,8 @@ Aethersailor 索引的类别、来源地址或目标组发生变化时，工作�
 | `config/sing-box.runtime.template.json` | TUN、DNS、路由动作和规则集引用模板 |
 | `config/sing-box-outbound-examples.json` | AnyTLS、Shadowsocks、VLESS 脱敏出站示例 |
 | `custom/rules.json` | 自定义规则输入 |
-| `upstream/data/` | 定时同步、提交并用于构建的上游原始规则数据快照 |
+| `upstream/data/` | 定时同步并保留的上游原始数据快照 |
+| `upstream/records/` | 可读的上游 matcher 记录、规范化索引、构建输入及哈希清单；build job 只从这里读取上游规则数据 |
 | `upstream/` | 上游索引基线和固定动作映射 |
 | `cmd/` | Go 上游解析、规则合并与优先级处理程序 |
 | `docs/` | 自定义规则、运行模板及设置说明 |

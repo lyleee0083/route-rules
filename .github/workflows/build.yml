@@ -123,8 +123,7 @@ jobs:
           Custom_Port_Direct.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Port_Direct.yaml
           EOF
 
-      - name: Commit changed upstream snapshots
-        id: sync
+      - name: Stage downloaded upstream snapshots
         run: |
           set -euo pipefail
           mkdir -p upstream/data/217heidai upstream/data/clang upstream/data/loyalsoldier upstream/data/aethersailor/rule upstream/data/v2fly
@@ -142,12 +141,72 @@ jobs:
           cp work/upstream/Steam_CDN_Classical.yaml upstream/data/aethersailor/rule/
           cp work/upstream/Custom_Port_Direct.yaml upstream/data/aethersailor/rule/
           cp work/geosite-include-snapshot.json upstream/data/v2fly/geosite-include-snapshot.json
-          git add upstream/data
-          if ! git diff --cached --quiet -- upstream/data; then
+
+      - name: Download snapshot transformation tools
+        run: |
+          set -euo pipefail
+          sing_box_version="$(curl --fail --location --silent --show-error https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -er '.tag_name | ltrimstr("v")')"
+          test -n "$sing_box_version"
+          sing_box_asset="sing-box-$sing_box_version-linux-amd64.tar.gz"
+          mkdir -p work/sing-box
+          curl --fail --location --silent --show-error \
+            "https://github.com/SagerNet/sing-box/releases/download/v$sing_box_version/$sing_box_asset" \
+            --output work/sing-box.tar.gz
+          tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
+          work/sing-box/sing-box version
+
+          mihomo_version="$(curl --fail --location --silent --show-error https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -er '.tag_name')"
+          test -n "$mihomo_version"
+          mihomo_asset="mihomo-linux-amd64-compatible-$mihomo_version.gz"
+          curl --fail --location --silent --show-error \
+            "https://github.com/MetaCubeX/mihomo/releases/download/$mihomo_version/$mihomo_asset" \
+            --output work/mihomo.gz
+          gzip -dc work/mihomo.gz > work/mihomo
+          chmod +x work/mihomo
+          work/mihomo -v
+          echo "SING_BOX_VERSION=$sing_box_version" >> "$GITHUB_ENV"
+          echo "MIHOMO_VERSION=$mihomo_version" >> "$GITHUB_ENV"
+
+      - name: Transform snapshots into committed data records
+        run: |
+          set -euo pipefail
+          mkdir -p upstream/records work/rulesets
+          work/sing-box/sing-box rule-set decompile work/adblocksingbox.srs -o work/adblocksingbox.json
+          for name in Custom_Direct_Domain Custom_Proxy_Domain; do
+            work/mihomo convert-ruleset domain mrs \
+              "work/upstream/$name.mrs" "work/upstream/$name.mrs.txt"
+          done
+          go run ./tools/index-check \
+            -current work/aethersailor-index.ini \
+            -record-output upstream/records/aethersailor/index.json \
+            -export-current
+          go run ./cmd/upstream-import \
+            -data-dir work/upstream \
+            -policy upstream/aethersailor-policy-map.json \
+            -geosite work/geosite.dat \
+            -geoip work/geoip.dat \
+            -output-dir work/rulesets \
+            -records-dir upstream/records
+          go run ./cmd/snapshot-records \
+            -data-dir upstream/data \
+            -records-dir upstream/records \
+            -adblock-json work/adblocksingbox.json \
+            -cn-ipnetdb upstream/data/clang/all_cn.txt \
+            -cn-apnic upstream/data/clang/all_cn_apnic.txt \
+            -import-dir work/rulesets \
+            -sing-box-version "$SING_BOX_VERSION" \
+            -mihomo-version "$MIHOMO_VERSION"
+
+      - name: Commit changed upstream snapshots and records
+        id: sync
+        run: |
+          set -euo pipefail
+          git add upstream/data upstream/records
+          if ! git diff --cached --quiet -- upstream/data upstream/records; then
             git -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Sync upstream rule data snapshots"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+              commit -m "Sync upstream snapshots and data records"
+            git push origin "HEAD:$GITHUB_REF_NAME"
           fi
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -168,28 +227,15 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Prepare build inputs from committed snapshots
+      - name: Prepare build inputs from committed data records
         run: |
           set -euo pipefail
-          mkdir -p work/rulesets work/upstream dist
-          cp upstream/data/217heidai/adblocksingbox.srs work/adblocksingbox.srs
-          cp upstream/data/clang/all_cn.txt work/all_cn.txt
-          cp upstream/data/clang/all_cn_apnic.txt work/all_cn_apnic.txt
-          cp upstream/data/loyalsoldier/geosite.dat work/geosite.dat
-          cp upstream/data/loyalsoldier/geoip.dat work/geoip.dat
-          jq -e '.observed_source_heads' upstream/data/loyalsoldier/geodata-content-snapshot.json > work/geodata-provenance.json
-          rules_data_release="$(jq -er '.loyalsoldier_release' upstream/data/loyalsoldier/geodata-content-snapshot.json)"
-          go run ./cmd/upstream-import \
-            -snapshot-only \
-            -snapshot-output work/geodata-content-snapshot.json \
-            -release-tag "$rules_data_release" \
-            -provenance work/geodata-provenance.json \
-            -policy upstream/aethersailor-policy-map.json \
-            -geosite work/geosite.dat \
-            -geoip work/geoip.dat
-          cmp work/geodata-content-snapshot.json upstream/data/loyalsoldier/geodata-content-snapshot.json
-          cp upstream/data/aethersailor/Custom_Clash_Full.ini work/aethersailor-index.ini
-          cp upstream/data/aethersailor/rule/* work/upstream/
+          go run ./cmd/snapshot-records -check
+          mkdir -p work/rulesets dist
+          cp upstream/records/217heidai/adblocksingbox.json work/adblocksingbox.json
+          cp upstream/records/clang/all_cn.txt work/all_cn.txt
+          cp upstream/records/clang/all_cn_apnic.txt work/all_cn_apnic.txt
+          cp upstream/records/build/*.json work/rulesets/
 
       - name: Compare GeoSite include snapshot with accepted baseline
         id: geosite-include-check
@@ -197,7 +243,7 @@ jobs:
         run: |
           set +e
           go run ./tools/geosite-include-check \
-            -snapshot upstream/data/v2fly/geosite-include-snapshot.json \
+            -snapshot upstream/records/v2fly/geosite-include-snapshot.json \
             -baseline upstream/geosite-include-manifest.json \
             -policy upstream/aethersailor-policy-map.json \
             -report work/geosite-include-change-report.md
@@ -220,7 +266,7 @@ jobs:
         run: |
           set +e
           go run ./tools/index-check \
-            -current work/aethersailor-index.ini \
+            -current upstream/records/aethersailor/index.json \
             -baseline upstream/aethersailor-index-manifest.json \
             -policy upstream/aethersailor-policy-map.json \
             -report work/index-change-report.md
@@ -245,10 +291,10 @@ jobs:
           echo "Review the uploaded GeoSite and Aethersailor reports before compiling."
           exit 1
 
-      - name: Download latest stable sing-box compiler
+      - name: Download recorded sing-box compiler
         run: |
           set -euo pipefail
-          version="$(curl --fail --location --silent --show-error https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -r '.tag_name | ltrimstr("v")')"
+          version="$(jq -er '.tools["sing-box"]' upstream/records/manifest.json)"
           test -n "$version"
           asset="sing-box-${version}-linux-amd64.tar.gz"
           mkdir -p work/sing-box
@@ -257,40 +303,6 @@ jobs:
             --output work/sing-box.tar.gz
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
-
-      - name: Decompile adblock SRS upstream
-        run: |
-          work/sing-box/sing-box rule-set decompile work/adblocksingbox.srs -o work/adblocksingbox.json
-
-      - name: Download Mihomo MRS converter
-        run: |
-          set -euo pipefail
-          version="$(curl --fail --location --silent --show-error https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.tag_name')"
-          test -n "$version"
-          asset="mihomo-linux-amd64-compatible-${version}.gz"
-          curl --fail --location --silent --show-error \
-            "https://github.com/MetaCubeX/mihomo/releases/download/${version}/${asset}" \
-            --output work/mihomo.gz
-          gzip -dc work/mihomo.gz > work/mihomo
-          chmod +x work/mihomo
-          work/mihomo -v
-
-      - name: Convert Aethersailor MRS sources
-        run: |
-          set -euo pipefail
-          for name in Custom_Direct_Domain Custom_Proxy_Domain; do
-            work/mihomo convert-ruleset domain mrs \
-              "work/upstream/${name}.mrs" "work/upstream/${name}.mrs.txt"
-          done
-
-      - name: Import mapped upstream matchers
-        run: |
-          go run ./cmd/upstream-import \
-            -data-dir work/upstream \
-            -policy upstream/aethersailor-policy-map.json \
-            -geosite work/geosite.dat \
-            -geoip work/geoip.dat \
-            -output-dir work/rulesets
 
       - name: Merge rule sources
         run: |

@@ -10,7 +10,7 @@
 - `217heidai/adblockfilters` Rule 13 sing-box SRS：<https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs>；Actions 用 sing-box decompile 转为临时 JSON 后合并。
 - 中国 IPv4 direct：<https://ispip.clang.cn/all_cn.txt> 与 <https://ispip.clang.cn/all_cn_apnic.txt>
 - Aethersailor 规则索引：<https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini>，用于检查类别、来源 URL 和原始目标组变化；六个已映射 MRS/YAML payload 下载后参与合并，MRS 由 Mihomo 转成文本。
-- Loyalsoldier GeoSite/GeoIP DAT：<https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat> 与 <https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat>，只解码手动映射的类别。
+- Loyalsoldier GeoSite/GeoIP DAT：<https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat> 与 <https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat>；DAT 原样保存在快照目录，全部类别及 matcher 转为逐行 JSONL 数据记录，构建再按手动映射选取类别。
 
 ## 固定手动映射与索引审查
 
@@ -20,7 +20,7 @@
 
 ## 构建输出
 
-Actions 每天、推送时或手动触发时下载上游，并在变化时先提交快照，再从仓库快照构建。只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。产物包含六个按用途和动作分类、只含 upstream 规则的 SRS，以及最多六个只含 custom 规则的 reject/direct/proxy 优先 SRS；DNS SRS 仅含对应来源的域名 matcher。DNS reject 查询在 DNS 层返回 REFUSED，direct 查询送到 AliDNS，proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、缓存设置、sniff、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 dist 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
+Actions 每天、推送时或手动触发时下载上游快照，转换为按来源保存的数据记录，并在任一快照或记录变化时一并提交。构建校验记录清单后直接从已提交记录读取 matcher，不再在 build job 中解析原始快照。只为非空规则集生成匹配条件 SRS，并将手动维护的运行模板 JSON 与 SRS 一起上传。产物包含六个按用途和动作分类、只含 upstream 规则的 SRS，以及最多六个只含 custom 规则的 reject/direct/proxy 优先 SRS；DNS SRS 仅含对应来源的域名 matcher。DNS reject 查询在 DNS 层返回 REFUSED，direct 查询送到 AliDNS，proxy 查询送到 Cloudflare。所有空规则集都跳过；模板会同步移除空集合引用。最终 Artifact 检查运行配置、DNS、缓存设置、sniff、优先级、IPv6、重复 matcher 和所有文件引用。临时 JSON 源不上传。工件保留 30 天；不发布 dist 分支或可执行程序。构建使用官方最新稳定 sing-box 编译 SRS。
 
 ## 路由顺序
 

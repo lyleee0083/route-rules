@@ -90,15 +90,16 @@ func main() {
 	snapshotOnly := flag.Bool("snapshot-only", false, "Only decode GeoSite/GeoIP data and write the snapshot")
 	releaseTag := flag.String("release-tag", "", "Loyalsoldier v2ray-rules-dat release tag for the downloaded artifacts")
 	provenancePath := flag.String("provenance", "", "JSON file with observed upstream source HEAD commits")
+	recordsDir := flag.String("records-dir", "", "Directory for normalized per-source data records")
 	flag.Parse()
 
-	if err := importSources(*dataDir, *policyPath, *geoSitePath, *geoIPPath, *outputDir, *snapshotOutput, *snapshotOnly, *releaseTag, *provenancePath); err != nil {
+	if err := importSources(*dataDir, *policyPath, *geoSitePath, *geoIPPath, *outputDir, *snapshotOutput, *snapshotOnly, *releaseTag, *provenancePath, *recordsDir); err != nil {
 		fmt.Fprintln(os.Stderr, "upstream-import:", err)
 		os.Exit(1)
 	}
 }
 
-func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snapshotOutput string, snapshotOnly bool, releaseTag, provenancePath string) error {
+func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snapshotOutput string, snapshotOnly bool, releaseTag, provenancePath, recordsDir string) error {
 	policyData, err := os.ReadFile(policyPath)
 	if err != nil {
 		return fmt.Errorf("read policy map: %w", err)
@@ -134,6 +135,14 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snaps
 	if err := addGeoIP(geoIPPath, policy, geoipDirect, geoipProxy, geoipDigest); err != nil {
 		return err
 	}
+	if recordsDir != "" {
+		if err := writeGeoSiteRecords(geoSitePath, filepath.Join(recordsDir, "loyalsoldier", "geosite.jsonl")); err != nil {
+			return fmt.Errorf("write GeoSite data records: %w", err)
+		}
+		if err := writeGeoIPRecords(geoIPPath, filepath.Join(recordsDir, "loyalsoldier", "geoip.jsonl")); err != nil {
+			return fmt.Errorf("write GeoIP data records: %w", err)
+		}
+	}
 	if snapshotOutput != "" {
 		if err := writeGeodataSnapshot(snapshotOutput, snapshot); err != nil {
 			return fmt.Errorf("write geodata content snapshot: %w", err)
@@ -165,22 +174,37 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snaps
 			}
 			name := filepath.Base(strings.SplitN(downloadURL, "?", 2)[0])
 			path := filepath.Join(dataDir, name)
+			sourceMatchers := newSets()
+			buildMatchers := newSets()
 			switch strings.ToLower(filepath.Ext(name)) {
 			case ".mrs":
 				path += ".txt"
-				if err := addMihomoDomainText(path, action.set); err != nil {
+				if err := addMihomoDomainText(path, sourceMatchers); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
+				}
+				if err := addMihomoDomainText(path, buildMatchers); err != nil {
+					return fmt.Errorf("%s source %s for build: %w", action.name, name, err)
 				}
 			case ".yaml", ".yml":
 				var excludedDestinationPorts []int
 				if name == "Custom_Port_Direct.yaml" {
 					excludedDestinationPorts = []int{53, 3478, 19302}
 				}
-				if err := addClassicalYAML(path, action.set, excludedDestinationPorts); err != nil {
+				if err := addClassicalYAML(path, sourceMatchers, nil, true); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
+				}
+				if err := addClassicalYAML(path, buildMatchers, excludedDestinationPorts, false); err != nil {
+					return fmt.Errorf("%s source %s for build: %w", action.name, name, err)
 				}
 			default:
 				return fmt.Errorf("unsupported mapped source %q", ref)
+			}
+			mergeSets(action.set, buildMatchers)
+			if recordsDir != "" {
+				recordName := strings.TrimSuffix(name, filepath.Ext(name)) + ".json"
+				if err := writeRuleSet(filepath.Join(recordsDir, "aethersailor", "rules", recordName), sourceMatchers); err != nil {
+					return fmt.Errorf("write Aethersailor record %s: %w", name, err)
+				}
 			}
 		}
 	}
@@ -321,6 +345,127 @@ func addGeoSite(path string, policy sourcePolicy, direct, proxy, deferredDirect,
 		sortCategoryDigests(digest.MappedCategories)
 	}
 	return requireCategoryNames("geosite", found)
+}
+
+func writeGeoSiteRecords(path, output string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	entries, err := bytesFields(data, 1)
+	if err != nil {
+		return fmt.Errorf("decode geosite.dat: %w", err)
+	}
+	unique := make(map[string]struct{})
+	for _, rawEntry := range entries {
+		fields, err := protoFields(rawEntry)
+		if err != nil {
+			return fmt.Errorf("decode geosite entry: %w", err)
+		}
+		category := strings.ToLower(firstString(fields, 1))
+		for _, rawDomain := range fields[2] {
+			domainFields, err := protoFields(rawDomain)
+			if err != nil {
+				return fmt.Errorf("decode geosite %s domain: %w", category, err)
+			}
+			typeName := map[uint64]string{0: "domain_keyword", 1: "domain_regex", 2: "domain_suffix", 3: "domain"}[firstVarint(domainFields, 1)]
+			value := firstString(domainFields, 2)
+			if typeName == "" || value == "" {
+				continue
+			}
+			if typeName == "domain" || typeName == "domain_suffix" || typeName == "domain_keyword" {
+				value = strings.TrimSuffix(strings.ToLower(value), ".")
+			}
+			record := map[string]any{"category": category, "type": typeName, "value": value}
+			attributes := make([]string, 0, len(domainFields[3]))
+			for _, rawAttribute := range domainFields[3] {
+				attributeFields, err := protoFields(rawAttribute)
+				if err != nil {
+					return fmt.Errorf("decode geosite %s attributes: %w", category, err)
+				}
+				name := strings.ToLower(firstString(attributeFields, 1))
+				if name == "" || len(attributeFields[2]) > 0 && firstVarint(attributeFields, 2) == 0 {
+					continue
+				}
+				attributes = append(attributes, name)
+			}
+			sort.Strings(attributes)
+			attributes = uniqueStrings(attributes)
+			if len(attributes) > 0 {
+				record["attributes"] = attributes
+			}
+			encoded, err := json.Marshal(record)
+			if err != nil {
+				return err
+			}
+			unique[string(encoded)] = struct{}{}
+		}
+	}
+	lines := make([]string, 0, len(unique))
+	for line := range unique {
+		lines = append(lines, line)
+	}
+	sort.Strings(lines)
+	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(output, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+}
+
+func writeGeoIPRecords(path, output string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	entries, err := bytesFields(data, 1)
+	if err != nil {
+		return fmt.Errorf("decode geoip.dat: %w", err)
+	}
+	unique := make(map[string]struct{})
+	for _, rawEntry := range entries {
+		fields, err := protoFields(rawEntry)
+		if err != nil {
+			return fmt.Errorf("decode geoip entry: %w", err)
+		}
+		category := strings.ToLower(firstString(fields, 1))
+		for _, rawCIDR := range fields[2] {
+			cidrFields, err := protoFields(rawCIDR)
+			if err != nil {
+				return fmt.Errorf("decode geoip %s CIDR: %w", category, err)
+			}
+			ip := firstBytes(cidrFields, 1)
+			bits := int(firstVarint(cidrFields, 2))
+			if len(ip) == 4 && bits <= 32 {
+				addr, ok := netip.AddrFromSlice(ip)
+				if !ok {
+					return fmt.Errorf("geoip %s contains invalid IPv4 address", category)
+				}
+				unique[category+"|"+netip.PrefixFrom(addr, bits).Masked().String()] = struct{}{}
+			} else if len(ip) == 16 && bits <= 128 {
+				addr, ok := netip.AddrFromSlice(ip)
+				if !ok {
+					return fmt.Errorf("geoip %s contains invalid IPv6 address", category)
+				}
+				unique[category+"|"+netip.PrefixFrom(addr, bits).Masked().String()] = struct{}{}
+			} else {
+				return fmt.Errorf("geoip %s contains invalid CIDR", category)
+			}
+		}
+	}
+	lines := make([]string, 0, len(unique))
+	for line := range unique {
+		category, cidr, _ := strings.Cut(line, "|")
+		encoded, err := json.Marshal(map[string]string{"category": category, "cidr": cidr})
+		if err != nil {
+			return err
+		}
+		lines = append(lines, string(encoded))
+	}
+	sort.Strings(lines)
+	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(output, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 }
 
 func cloneSets(source sets) sets {
@@ -969,7 +1114,7 @@ func addMihomoDomainText(path string, destination sets) error {
 	return nil
 }
 
-func addClassicalYAML(path string, destination sets, excludedDestinationPorts []int) error {
+func addClassicalYAML(path string, destination sets, excludedDestinationPorts []int, retainIPv6 bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -998,6 +1143,9 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 			if err != nil || !prefix.Addr().Is6() {
 				return fmt.Errorf("line %d: invalid IPv6 CIDR %q", lineNumber+1, value)
 			}
+			if retainIPv6 {
+				destination.add("ip_cidr", prefix.Masked().String())
+			}
 			continue
 		case "IP-CIDR":
 			if len(parts) > 3 || len(parts) == 3 && strings.TrimSpace(parts[2]) != "no-resolve" {
@@ -1008,6 +1156,9 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 				return fmt.Errorf("line %d: invalid IP-CIDR %q: %w", lineNumber+1, value, err)
 			}
 			if prefix.Addr().Is6() {
+				if retainIPv6 {
+					destination.add("ip_cidr", prefix.Masked().String())
+				}
 				continue
 			}
 			destination.add("ip_cidr", prefix.Masked().String())

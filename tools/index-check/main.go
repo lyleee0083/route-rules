@@ -24,10 +24,10 @@ type manifest struct {
 }
 
 type policyMap struct {
-	SchemaVersion int      `json:"schema_version"`
-	Direct        []string `json:"direct"`
-	Proxy         []string `json:"proxy"`
-	Fallback      []string `json:"fallback"`
+	SchemaVersion int               `json:"schema_version"`
+	Direct        []string          `json:"direct"`
+	Proxy         []string          `json:"proxy"`
+	Fallback      []string          `json:"fallback"`
 	Downloads     map[string]string `json:"downloads"`
 }
 
@@ -36,19 +36,30 @@ func main() {
 	baselinePath := flag.String("baseline", "upstream/aethersailor-index-manifest.json", "Last accepted semantic index")
 	policyPath := flag.String("policy", "upstream/aethersailor-policy-map.json", "Maintainer-controlled action mapping")
 	reportPath := flag.String("report", "work/index-change-report.md", "Review report output")
+	recordOutput := flag.String("record-output", "", "Write the current semantic index as a normalized data record")
 	initBaseline := flag.Bool("init-baseline", false, "Write the current semantic index as the accepted baseline")
+	exportCurrent := flag.Bool("export-current", false, "Write the current semantic index record without comparing it")
 	flag.Parse()
 
-	if err := run(*currentPath, *baselinePath, *policyPath, *reportPath, *initBaseline); err != nil {
+	if err := run(*currentPath, *baselinePath, *policyPath, *reportPath, *recordOutput, *initBaseline, *exportCurrent); err != nil {
 		fmt.Fprintln(os.Stderr, "index-check:", err)
 		os.Exit(1)
 	}
 }
 
-func run(currentPath, baselinePath, policyPath, reportPath string, initBaseline bool) error {
-	current, err := parseIndex(currentPath)
+func run(currentPath, baselinePath, policyPath, reportPath, recordOutput string, initBaseline, exportCurrent bool) error {
+	current, err := parseCurrent(currentPath)
 	if err != nil {
 		return err
+	}
+	if exportCurrent {
+		if filepath.Ext(currentPath) == ".json" {
+			return errors.New("-export-current expects the raw upstream INI, not a JSON record")
+		}
+		if recordOutput == "" {
+			return errors.New("-record-output is required with -export-current")
+		}
+		return writeManifest(recordOutput, current)
 	}
 	policy, err := loadPolicy(policyPath)
 	if err != nil {
@@ -94,6 +105,13 @@ func run(currentPath, baselinePath, policyPath, reportPath string, initBaseline 
 	}
 	fmt.Printf("Index semantics unchanged (%d declarations); all sources use the fixed manual mapping.\n", len(current))
 	return nil
+}
+
+func parseCurrent(path string) ([]entry, error) {
+	if filepath.Ext(path) == ".json" {
+		return loadManifest(path)
+	}
+	return parseIndex(path)
 }
 
 func parseIndex(path string) ([]entry, error) {

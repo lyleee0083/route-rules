@@ -1,0 +1,359 @@
+{
+  "geoip": {
+    "mapped_categories": [
+      {
+        "action": "direct",
+        "category": "cn",
+        "matcher_count": 4133,
+        "sha256": "a0f6efef4b09ffe35de3c65d25c0c8a40f4e85c66af9cc78d2ac7826dcc27f00"
+      },
+      {
+        "action": "direct",
+        "category": "private",
+        "matcher_count": 16,
+        "sha256": "50b40014f89753965e84c1bf510ce05cd9fd6668eb34a2d70aea0261c0d7c454"
+      },
+      {
+        "action": "proxy",
+        "category": "facebook",
+        "matcher_count": 80,
+        "sha256": "09dafb4cca3ab638d54f652bf83c459f8ed70d5877c6c7f1ae18c57bbbfc333e"
+      },
+      {
+        "action": "proxy",
+        "category": "google",
+        "matcher_count": 3026,
+        "sha256": "33fe06314d81d39b9e96cc6a03e0bd3ec39ded0a316ca627d54ca85133f48de2"
+      },
+      {
+        "action": "proxy",
+        "category": "netflix",
+        "matcher_count": 36,
+        "sha256": "6262d3467781f98e022520f7a0ef2e7cce5b78898267823366f5db80ced57778"
+      },
+      {
+        "action": "proxy",
+        "category": "telegram",
+        "matcher_count": 8,
+        "sha256": "3f8092cc915c5051854f05c7449dc253068eed350a059e1154f50f886df227d4"
+      },
+      {
+        "action": "proxy",
+        "category": "twitter",
+        "matcher_count": 17,
+        "sha256": "4818155a14e67a475d1085ab2e16026a1c975c0882831b5f0d4a0311327b5e86"
+      }
+    ],
+    "sha256": "00e3003d790c8e28cc5a177d296226dc0f630c296382abd00e6222064ecdc5a0",
+    "size_bytes": 16752043
+  },
+  "geosite": {
+    "mapped_categories": [
+      {
+        "action": "direct",
+        "category": "apple",
+        "matcher_count": 1664,
+        "sha256": "0df04b5b55582202d42cc84fd8de2802a75e4ffb9c6cfdae47fe23a7d3f15af6"
+      },
+      {
+        "action": "direct",
+        "category": "category-ai-cn",
+        "matcher_count": 131,
+        "sha256": "8a7bcce948dee41400e55a3f974168f429dc720f677a556fe9d95352bbc42f01"
+      },
+      {
+        "action": "direct",
+        "category": "category-game-platforms-download",
+        "matcher_count": 491,
+        "sha256": "d0850080195a0d113222c296af1949f9267570ff7d9f61284135ee8756f08c38"
+      },
+      {
+        "action": "direct",
+        "attribute": "cn",
+        "category": "category-games@cn",
+        "matcher_count": 21,
+        "sha256": "bb344a5f3944eb32528d66a7b34301f46303d8a34ea79171833b13a2457b8fd8"
+      },
+      {
+        "action": "direct",
+        "category": "category-pt",
+        "matcher_count": 126,
+        "sha256": "b1cb864f8d73eaa343aa01428950d68792ed8f48994cb6e2cfc96de43e2e2165"
+      },
+      {
+        "action": "direct",
+        "category": "category-public-tracker",
+        "matcher_count": 262,
+        "sha256": "e643685c389ce5fad6c52155f29aa0e51ea668a549d101d0ec15367c9b58ace2"
+      },
+      {
+        "action": "direct",
+        "category": "category-speedtest",
+        "matcher_count": 329,
+        "sha256": "67f6c6adf32777e77aecd11f88ec3682052ef5c3397828f9ad1fb3c6348e44a7"
+      },
+      {
+        "action": "direct",
+        "category": "cn",
+        "matcher_count": 108728,
+        "sha256": "a4e84c554fd7c741cd808175c9882fcfb044e6e61413c1218359c29d82b05c1c"
+      },
+      {
+        "action": "direct",
+        "category": "microsoft",
+        "matcher_count": 647,
+        "sha256": "5d1cd21b7bbd86cb3205ce79fbd8053f9bec4e3c1242cb4d3c89c4d688e47ce3"
+      },
+      {
+        "action": "direct",
+        "category": "onedrive",
+        "matcher_count": 11,
+        "sha256": "186805696e013cedd2555a4264e632a034dc936ae2a2da9eb16787a432c30beb"
+      },
+      {
+        "action": "direct",
+        "category": "private",
+        "matcher_count": 133,
+        "sha256": "34c9abaa1d669ef822c328b995af07be7a2a9250170ff7fa3b0252f52b8f19e7"
+      },
+      {
+        "action": "proxy",
+        "category": "anthropic",
+        "matcher_count": 21,
+        "sha256": "b22126b8710f61b078993ec6b690157a3c7c92c23d28dce1ed5949903498a84a"
+      },
+      {
+        "action": "proxy",
+        "category": "apple-tvplus",
+        "matcher_count": 8,
+        "sha256": "75a13f23dd43704e3ce66332a06dfa2e1970bf612922071305593b59a8bdf519"
+      },
+      {
+        "action": "proxy",
+        "category": "bahamut",
+        "matcher_count": 5,
+        "sha256": "c63a6933b0e05bb53cc28025c0ee107f5e3635177911a10009282b4414fea3df"
+      },
+      {
+        "action": "proxy",
+        "category": "bing",
+        "matcher_count": 41,
+        "sha256": "f002fb6f278c540aef13f53a327f258e9217945f1349c304e0bd482f0936b563"
+      },
+      {
+        "action": "proxy",
+        "category": "category-ai-!cn",
+        "matcher_count": 175,
+        "sha256": "c03dfd138a769ef196ec8b8f4df8001f93872fd3631c8101a75e5d049cbb1aaf"
+      },
+      {
+        "action": "proxy",
+        "category": "category-communication",
+        "matcher_count": 111,
+        "sha256": "bdeed66b69705f89e12d2562348b378b7fc87c73df68adbae071eb4182acff96"
+      },
+      {
+        "action": "proxy",
+        "category": "category-container",
+        "matcher_count": 10,
+        "sha256": "f143e456fd0cdcd4e1811a6aad7d2790d5824ed9ac78d4a7c2c022ea44f0f27a"
+      },
+      {
+        "action": "proxy",
+        "category": "category-cryptocurrency",
+        "matcher_count": 247,
+        "sha256": "6ddc0a99f48c3991b335c1dad49da781a6badeefea9e2731c3fed1c5a6c6099c"
+      },
+      {
+        "action": "proxy",
+        "category": "category-dev",
+        "matcher_count": 622,
+        "sha256": "20898e1b26faed0b26305bc5e3d3b4fdfc49b948442ed350be308697c04568a7"
+      },
+      {
+        "action": "proxy",
+        "category": "category-ecommerce",
+        "matcher_count": 1330,
+        "sha256": "78ae0c7b151fd34876d7c7238bbc5acd0596d760c2daaaf28303619db658e77b"
+      },
+      {
+        "action": "proxy",
+        "category": "category-emby",
+        "matcher_count": 83,
+        "sha256": "02ce2b6f6aa18d2f0500658276b7e03649644c41214aa9cdacb39a1e18fb39f2"
+      },
+      {
+        "action": "proxy",
+        "category": "category-entertainment",
+        "matcher_count": 1513,
+        "sha256": "e13d764e80ab34819b7acab699c613aa09ffa773e22e5a4be6f21a9870e33f18"
+      },
+      {
+        "action": "proxy",
+        "category": "category-games",
+        "matcher_count": 1024,
+        "sha256": "c5ca265d57ccda4e9b25b11f22d77a15d8e20add96731f9ef36ddf46c740dbff"
+      },
+      {
+        "action": "proxy",
+        "category": "category-media",
+        "matcher_count": 1598,
+        "sha256": "f1d0ca068ae0647e39a1279ac58306c149e1c39e0cafa31ae01087ad51e8c260"
+      },
+      {
+        "action": "proxy",
+        "category": "category-scholar-!cn",
+        "matcher_count": 466,
+        "sha256": "d313181de151abb764132bedb28101b80688c6002c1638f882c573e864c2fd44"
+      },
+      {
+        "action": "proxy",
+        "category": "category-social-media-!cn",
+        "matcher_count": 627,
+        "sha256": "5bffff2c4593bca257e39de04a15be3578a0e82235c4df2ccde2add3d7d0536b"
+      },
+      {
+        "action": "proxy",
+        "category": "discord",
+        "matcher_count": 28,
+        "sha256": "94169223f60666a52defdd4d12cf8414ef941641930b4c9642358e5027f99714"
+      },
+      {
+        "action": "proxy",
+        "category": "disney",
+        "matcher_count": 225,
+        "sha256": "2c24a045dc2abe60d796e0b30e3e75e8aa1a67703f8f1d2de47ab693e29d0e32"
+      },
+      {
+        "action": "proxy",
+        "category": "docker",
+        "matcher_count": 6,
+        "sha256": "4335cd70bfb2fd5825e4e0f2b8f6d300260dd95aa31b4698bebdc465bebbbb2b"
+      },
+      {
+        "action": "proxy",
+        "category": "geolocation-!cn",
+        "matcher_count": 17814,
+        "sha256": "d2cad3acd899aaaf39559163b35e074afc42d0fac2cd28fa19b7b1f739ca5fe8"
+      },
+      {
+        "action": "proxy",
+        "category": "gfw",
+        "matcher_count": 4468,
+        "sha256": "9e3239cdd1a001cfd399320d9510fdd4a096680b507970a4fc1c6f2c796bba30"
+      },
+      {
+        "action": "proxy",
+        "category": "github",
+        "matcher_count": 66,
+        "sha256": "86d8d349557fae19d19d6c5e9dac1a19cb9529ac05c285021a7b434fff1e0cda"
+      },
+      {
+        "action": "proxy",
+        "category": "google",
+        "matcher_count": 895,
+        "sha256": "bfa4385caed62f58cbfcea7bcbc886f3b65f88e51100b3787ea485c5c93657c9"
+      },
+      {
+        "action": "proxy",
+        "category": "google-gemini",
+        "matcher_count": 50,
+        "sha256": "81a9c4da7d104b14dddc3cc35810ffa7b500280ebe0c6cce0ddee4e01e6ad570"
+      },
+      {
+        "action": "proxy",
+        "category": "googlefcm",
+        "matcher_count": 12,
+        "sha256": "02c47a452a98bad59083fa0c1e4a66b53011d4f30eb2d34351cf73f72e902e33"
+      },
+      {
+        "action": "proxy",
+        "category": "hbo",
+        "matcher_count": 65,
+        "sha256": "ac9b315355b73c6f7503ce6465c2acfcfbb61b1818026797397882bb3fc0fc0b"
+      },
+      {
+        "action": "proxy",
+        "category": "netflix",
+        "matcher_count": 28,
+        "sha256": "7d233b5d13976258d0de151abb2717f9dc7127652b51ae07470118b579d53897"
+      },
+      {
+        "action": "proxy",
+        "category": "openai",
+        "matcher_count": 29,
+        "sha256": "7c70c1fb2126249ac334baf7e1069105f3a107e56c334715fa6b5c7b690c101d"
+      },
+      {
+        "action": "proxy",
+        "category": "paypal",
+        "matcher_count": 245,
+        "sha256": "db60dd8aa3b4fdd57b5d1d89ac12050da437c3e81d80b47272be684683d1832e"
+      },
+      {
+        "action": "proxy",
+        "category": "primevideo",
+        "matcher_count": 24,
+        "sha256": "3da0d1490b22df186585b70255d38e8c7afe9758550ffbadbf67cb0dc5651c35"
+      },
+      {
+        "action": "proxy",
+        "category": "spotify",
+        "matcher_count": 28,
+        "sha256": "2922d81af3662fae2b6cd1da6fbbedc4a4fe65b92df2c5c89b4a80ac6214a7ce"
+      },
+      {
+        "action": "proxy",
+        "category": "steam",
+        "matcher_count": 61,
+        "sha256": "a2f1fe0e769e7328c392a396a93528877d53063e33b695010e059eaa0704f0cd"
+      },
+      {
+        "action": "proxy",
+        "category": "talkatone",
+        "matcher_count": 9,
+        "sha256": "7b6461c966ba4e0597baf2e409b2e0fb6bcb229db36c441722666ac5aadbadb9"
+      },
+      {
+        "action": "proxy",
+        "category": "telegram",
+        "matcher_count": 21,
+        "sha256": "ec495f15804ad2662a86e0d6840b26814a5968b6f65a7fa6db9ad4bd28498e7c"
+      },
+      {
+        "action": "proxy",
+        "category": "tiktok",
+        "matcher_count": 40,
+        "sha256": "b2502395856dc796117e6f93afb81a8e29d833e3c98d9a5851ab8d7368ecc9ce"
+      },
+      {
+        "action": "proxy",
+        "category": "xai",
+        "matcher_count": 5,
+        "sha256": "ef528cf73daf530853bc781e4f631e047a11e3fc5f5e65f894b8035c2ee0fa7a"
+      },
+      {
+        "action": "proxy",
+        "category": "youtube",
+        "matcher_count": 178,
+        "sha256": "cb0f4beae9014cc20bfa7a17c96ae7c118abef99099ef8e58fe0e03f45e941ec"
+      },
+      {
+        "action": "proxy",
+        "category": "zoom",
+        "matcher_count": 3,
+        "sha256": "301b10b86d220fc43af6306dce531c1b82f33c3b9f49f413bef942c30af355c2"
+      }
+    ],
+    "sha256": "45dd317a68e7195705f2321afa1837aafcd97ce90bad0eab12474927f18e3985",
+    "size_bytes": 11716411
+  },
+  "loyalsoldier_release": "202612092204",
+  "observed_source_heads": {
+    "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
+    "Loyalsoldier/geoip": "879efbf6bdeff1068b3cb265811336f754c7f387",
+    "Loyalsoldier/v2ray-rules-dat": "9a1fbf47e0a1f673eac87ebe90178db5ecd7d21c",
+    "v2fly/domain-list-community": "117f1c1d51b2cabce0a7e9bb6ce4e4861e222550"
+  },
+  "schema_version": 1
+}

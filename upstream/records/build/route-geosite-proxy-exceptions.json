@@ -1,0 +1,47 @@
+{
+  "version": 2,
+  "rules": [
+    {
+      "domain": [
+        "apple-tv-plus-press.apple.com",
+        "copilotprodattachments.blob.core.windows.net",
+        "hls-amt.itunes.apple.com",
+        "hls.itunes.apple.com",
+        "location.microsoft.com",
+        "np-edge.itunes.apple.com",
+        "play-edge.itunes.apple.com",
+        "production-copilot-host-westus.webpubsub.azure.com",
+        "productionresultssa0.blob.core.windows.net",
+        "productionresultssa1.blob.core.windows.net",
+        "productionresultssa10.blob.core.windows.net",
+        "productionresultssa11.blob.core.windows.net",
+        "productionresultssa12.blob.core.windows.net",
+        "productionresultssa13.blob.core.windows.net",
+        "productionresultssa14.blob.core.windows.net",
+        "productionresultssa15.blob.core.windows.net",
+        "productionresultssa16.blob.core.windows.net",
+        "productionresultssa17.blob.core.windows.net",
+        "productionresultssa18.blob.core.windows.net",
+        "productionresultssa19.blob.core.windows.net",
+        "productionresultssa2.blob.core.windows.net",
+        "productionresultssa3.blob.core.windows.net",
+        "productionresultssa4.blob.core.windows.net",
+        "productionresultssa5.blob.core.windows.net",
+        "productionresultssa6.blob.core.windows.net",
+        "productionresultssa7.blob.core.windows.net",
+        "productionresultssa8.blob.core.windows.net",
+        "productionresultssa9.blob.core.windows.net",
+        "tv.applemusic.com",
+        "uts-api.itunes.apple.com"
+      ]
+    },
+    {
+      "domain_suffix": [
+        "copilot.cloud.microsoft",
+        "copilot.microsoft.com",
+        "ditu.live.com",
+        "tv.apple.com"
+      ]
+    }
+  ]
+}
