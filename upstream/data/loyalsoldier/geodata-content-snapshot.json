@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "loyalsoldier_release": "202612092204",
+  "loyalsoldier_release": "202612102204",
   "observed_source_heads": {
     "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
     "Loyalsoldier/geoip": "879efbf6bdeff1068b3cb265811336f754c7f387",
@@ -8,8 +8,8 @@
     "v2fly/domain-list-community": "af726614e140010acaafbc8f2c26899ba048de1e"
   },
   "geosite": {
-    "sha256": "45dd317a68e7195705f2321afa1837aafcd97ce90bad0eab12474927f18e3985",
-    "size_bytes": 11716411,
+    "sha256": "47af8437698219b249a615e2397a812b7845200a163a24ed866abd6fc264b155",
+    "size_bytes": 11723643,
     "mapped_categories": [
       {
         "category": "apple",
@@ -57,8 +57,8 @@
       {
         "category": "cn",
         "action": "direct",
-        "matcher_count": 108728,
-        "sha256": "a4e84c554fd7c741cd808175c9882fcfb044e6e61413c1218359c29d82b05c1c"
+        "matcher_count": 108658,
+        "sha256": "5260c4d694fa52af53e55aab49842b5e90e520924f912bf14e5a38bf51b8def5"
       },
       {
         "category": "microsoft",
@@ -309,14 +309,14 @@
     ]
   },
   "geoip": {
-    "sha256": "00e3003d790c8e28cc5a177d296226dc0f630c296382abd00e6222064ecdc5a0",
-    "size_bytes": 16752043,
+    "sha256": "ac3e7bb90566c300e97c7f24028636391726958ee0d566410d7db27310517f68",
+    "size_bytes": 16427050,
     "mapped_categories": [
       {
         "category": "cn",
         "action": "direct",
-        "matcher_count": 4133,
-        "sha256": "a0f6efef4b09ffe35de3c65d25c0c8a40f4e85c66af9cc78d2ac7826dcc27f00"
+        "matcher_count": 4137,
+        "sha256": "ae4239843f350db73428b34890f5fd4079469b652063445f1bc8e69c64c5e1be"
       },
       {
         "category": "private",
@@ -333,8 +333,8 @@
       {
         "category": "google",
         "action": "proxy",
-        "matcher_count": 3026,
-        "sha256": "33fe06314d81d39b9e96cc6a03e0bd3ec39ded0a316ca627d54ca85133f48de2"
+        "matcher_count": 3048,
+        "sha256": "dc61db1e434c3a44fcc3545bddec86194160c09f0f4fcb3886d3805135c99b0a"
       },
       {
         "category": "netflix",
