@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "tools": {
-    "mihomo": "v1.19.34",
+    "mihomo": "v1.19.35",
     "sing-box": "1.14.9"
   },
   "source_records": {
@@ -71,8 +71,8 @@
     },
     {
       "path": "upstream/data/aethersailor/rule/Custom_Direct_Domain.mrs",
-      "size_bytes": 11279,
-      "sha256": "9e4d0b8f696d0303ecad44d0b5321c6aff3d9e8c8a553251030d082e0a299f87"
+      "size_bytes": 11340,
+      "sha256": "dbbf2ac3f67f3e45564b8bf7cdf0c877971410036f9004c268d8c24b2a26e0fb"
     },
     {
       "path": "upstream/data/aethersailor/rule/Custom_Port_Direct.yaml",
@@ -107,7 +107,7 @@
     {
       "path": "upstream/data/loyalsoldier/geodata-content-snapshot.json",
       "size_bytes": 11591,
-      "sha256": "f0f107a947910af740f8a2ae6b783ac2a10bb6e78926fae187afe87c15d8f948"
+      "sha256": "6193bbc01fda8ae68b9359f844f58792299aada2d60a5fb3125b9dc368e254c0"
     },
     {
       "path": "upstream/data/loyalsoldier/geoip.dat",
@@ -122,7 +122,7 @@
     {
       "path": "upstream/data/v2fly/geosite-include-snapshot.json",
       "size_bytes": 240490,
-      "sha256": "6539e458127f4b026f7907e25bea466621cf9e505abc8b7de51f51954bdeeb99"
+      "sha256": "4e1c2c9e1c6346b1b88e4f81ef30f987060a8ace7835b52bce88dee625004380"
     }
   ],
   "records": [
@@ -143,8 +143,8 @@
     },
     {
       "path": "upstream/records/aethersailor/rules/Custom_Direct_Domain.json",
-      "size_bytes": 36438,
-      "sha256": "d93ed3e6365488ad10f957b62a24d2fe162924f869e44dd93c837b9224207427"
+      "size_bytes": 36578,
+      "sha256": "56f8bd109ffc28a68a9b796d6639b9cbd8c2eac4e028f85516ce0215264c1ac8"
     },
     {
       "path": "upstream/records/aethersailor/rules/Custom_Port_Direct.json",
@@ -178,8 +178,8 @@
     },
     {
       "path": "upstream/records/build/route-upstream-direct-source.json",
-      "size_bytes": 2742937,
-      "sha256": "bf03c6b589008743a65a6f649963de50362038d0841d7d7d9b60e99b1ffce227"
+      "size_bytes": 2743077,
+      "sha256": "5afd3e21db9a9002a950fd7b3337f54c7b8dcf923b061b4cae6d6291296af3b1"
     },
     {
       "path": "upstream/records/build/route-upstream-proxy-source.json",
@@ -199,7 +199,7 @@
     {
       "path": "upstream/records/loyalsoldier/geodata-content-snapshot.json",
       "size_bytes": 11591,
-      "sha256": "a160bdd1d66307f25fe5593ebfa1eafe26986157e8a1fd51ce8cd1527f4f795f"
+      "sha256": "606a8ab1a3f456b7f687de8ddc2d442c8d1628d87bafb0ea9051ed7d380b41f2"
     },
     {
       "path": "upstream/records/loyalsoldier/geoip.jsonl",
@@ -214,7 +214,7 @@
     {
       "path": "upstream/records/v2fly/geosite-include-snapshot.json",
       "size_bytes": 240490,
-      "sha256": "9952e9336c472f7cbb86a66fd6d9eacc1d760a35fd63783682eb8de9b27b38e8"
+      "sha256": "cd1b4970f28a0bf6b835507cd977c209d3399c46da34d41bb03950a37edb86ed"
     }
   ]
 }
