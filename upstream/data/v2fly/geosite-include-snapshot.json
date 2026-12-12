@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "af726614e140010acaafbc8f2c26899ba048de1e",
+  "source_revision": "22575fe669734d58b6bd9da26801ebe1979ca619",
   "mapped_categories": [
     "anthropic",
     "apple",
@@ -1006,6 +1006,11 @@
       "mapped_root": "category-dev",
       "from": "category-dev",
       "to": "sentry"
+    },
+    {
+      "mapped_root": "category-dev",
+      "from": "category-dev",
+      "to": "sourceforge"
     },
     {
       "mapped_root": "category-dev",
@@ -6869,6 +6874,11 @@
     {
       "mapped_root": "geolocation-!cn",
       "from": "category-dev",
+      "to": "sourceforge"
+    },
+    {
+      "mapped_root": "geolocation-!cn",
+      "from": "category-dev",
       "to": "sourcehut"
     },
     {
@@ -10201,11 +10211,6 @@
       "mapped_root": "geolocation-!cn",
       "from": "geolocation-!cn",
       "to": "softbank"
-    },
-    {
-      "mapped_root": "geolocation-!cn",
-      "from": "geolocation-!cn",
-      "to": "sourceforge"
     },
     {
       "mapped_root": "geolocation-!cn",

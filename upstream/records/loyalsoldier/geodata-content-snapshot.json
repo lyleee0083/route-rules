@@ -4,8 +4,8 @@
       {
         "action": "direct",
         "category": "cn",
-        "matcher_count": 4137,
-        "sha256": "ae4239843f350db73428b34890f5fd4079469b652063445f1bc8e69c64c5e1be"
+        "matcher_count": 4139,
+        "sha256": "b4490a67547da75f86a736301da6ed5d3f1cbc381c3c08169f74f7e68806ce37"
       },
       {
         "action": "direct",
@@ -44,8 +44,8 @@
         "sha256": "4818155a14e67a475d1085ab2e16026a1c975c0882831b5f0d4a0311327b5e86"
       }
     ],
-    "sha256": "ac3e7bb90566c300e97c7f24028636391726958ee0d566410d7db27310517f68",
-    "size_bytes": 16427050
+    "sha256": "51f2d65dc6427334235b09e1477963c087241d25f0c16bbf9da744d1f4b51013",
+    "size_bytes": 16644992
   },
   "geosite": {
     "mapped_categories": [
@@ -95,8 +95,8 @@
       {
         "action": "direct",
         "category": "cn",
-        "matcher_count": 108658,
-        "sha256": "5260c4d694fa52af53e55aab49842b5e90e520924f912bf14e5a38bf51b8def5"
+        "matcher_count": 108607,
+        "sha256": "acccbab9c7fd144383b3a90d3bf0a5d70666610a9ab2fc6eed0d5b41c74274bb"
       },
       {
         "action": "direct",
@@ -233,14 +233,14 @@
       {
         "action": "proxy",
         "category": "geolocation-!cn",
-        "matcher_count": 17814,
-        "sha256": "d2cad3acd899aaaf39559163b35e074afc42d0fac2cd28fa19b7b1f739ca5fe8"
+        "matcher_count": 17815,
+        "sha256": "3a43db8829a7ef9c41880669bacb6915701ae6130fd85b0e5ddfeb619ed141a5"
       },
       {
         "action": "proxy",
         "category": "gfw",
-        "matcher_count": 4468,
-        "sha256": "9e3239cdd1a001cfd399320d9510fdd4a096680b507970a4fc1c6f2c796bba30"
+        "matcher_count": 4470,
+        "sha256": "3d4b49e5a71e38c6b8e1dead932ba76b61873dbb212cb2149aa4119f9d3ea50b"
       },
       {
         "action": "proxy",
@@ -345,15 +345,15 @@
         "sha256": "301b10b86d220fc43af6306dce531c1b82f33c3b9f49f413bef942c30af355c2"
       }
     ],
-    "sha256": "47af8437698219b249a615e2397a812b7845200a163a24ed866abd6fc264b155",
-    "size_bytes": 11723643
+    "sha256": "593c8b7bc379ca8eebf068fb5b2abebe18a5e5e5283ab118e1a077e77d05f6b0",
+    "size_bytes": 11731370
   },
-  "loyalsoldier_release": "202612102204",
+  "loyalsoldier_release": "202612112204",
   "observed_source_heads": {
     "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
-    "Loyalsoldier/geoip": "879efbf6bdeff1068b3cb265811336f754c7f387",
+    "Loyalsoldier/geoip": "e1c7dda900c2b269dfc40cf5f37ab83ee59614b8",
     "Loyalsoldier/v2ray-rules-dat": "9a1fbf47e0a1f673eac87ebe90178db5ecd7d21c",
-    "v2fly/domain-list-community": "af726614e140010acaafbc8f2c26899ba048de1e"
+    "v2fly/domain-list-community": "22575fe669734d58b6bd9da26801ebe1979ca619"
   },
   "schema_version": 1
 }

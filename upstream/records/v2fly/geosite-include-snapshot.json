@@ -1011,6 +1011,11 @@
     {
       "from": "category-dev",
       "mapped_root": "category-dev",
+      "to": "sourceforge"
+    },
+    {
+      "from": "category-dev",
+      "mapped_root": "category-dev",
       "to": "sourcehut"
     },
     {
@@ -6870,6 +6875,11 @@
     {
       "from": "category-dev",
       "mapped_root": "geolocation-!cn",
+      "to": "sourceforge"
+    },
+    {
+      "from": "category-dev",
+      "mapped_root": "geolocation-!cn",
       "to": "sourcehut"
     },
     {
@@ -10206,11 +10216,6 @@
     {
       "from": "geolocation-!cn",
       "mapped_root": "geolocation-!cn",
-      "to": "sourceforge"
-    },
-    {
-      "from": "geolocation-!cn",
-      "mapped_root": "geolocation-!cn",
       "to": "spiceworks"
     },
     {
@@ -11200,5 +11205,5 @@
     }
   ],
   "schema_version": 1,
-  "source_revision": "af726614e140010acaafbc8f2c26899ba048de1e"
+  "source_revision": "22575fe669734d58b6bd9da26801ebe1979ca619"
 }
