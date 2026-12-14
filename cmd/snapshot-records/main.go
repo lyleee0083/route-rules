@@ -24,6 +24,7 @@ type fileDigest struct {
 type recordManifest struct {
 	SchemaVersion int                 `json:"schema_version"`
 	Tools         map[string]string   `json:"tools"`
+	ToolSHA256    map[string]string   `json:"tool_sha256"`
 	SourceRecords map[string][]string `json:"source_records"`
 	RawSnapshots  []fileDigest        `json:"raw_snapshots"`
 	Records       []fileDigest        `json:"records"`
@@ -38,16 +39,19 @@ func main() {
 	importDir := flag.String("import-dir", "work/rulesets", "Directory with normalized Aethersailor/build matcher records")
 	singBoxVersion := flag.String("sing-box-version", "", "sing-box version used to decompile SRS and compile output")
 	mihomoVersion := flag.String("mihomo-version", "", "Mihomo version used to convert MRS")
+	singBoxSHA256 := flag.String("sing-box-sha256", "", "SHA-256 of the sing-box release asset used")
+	mihomoSHA256 := flag.String("mihomo-sha256", "", "SHA-256 of the Mihomo release asset used")
 	check := flag.Bool("check", false, "Verify raw snapshots and records against the committed manifest")
 	flag.Parse()
 
 	var err error
 	if *check {
 		err = checkManifest(*dataDir, *recordsDir)
-	} else if *singBoxVersion == "" || *mihomoVersion == "" {
-		err = errors.New("-sing-box-version and -mihomo-version are required when generating records")
+	} else if *singBoxVersion == "" || *mihomoVersion == "" ||
+		!validSHA256(*singBoxSHA256) || !validSHA256(*mihomoSHA256) {
+		err = errors.New("versions and valid -sing-box-sha256/-mihomo-sha256 values are required when generating records")
 	} else {
-		err = generate(*dataDir, *recordsDir, *adblockJSON, *cnIPNetDB, *cnAPNIC, *importDir, *singBoxVersion, *mihomoVersion)
+		err = generate(*dataDir, *recordsDir, *adblockJSON, *cnIPNetDB, *cnAPNIC, *importDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "snapshot-records:", err)
@@ -55,7 +59,7 @@ func main() {
 	}
 }
 
-func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, singBoxVersion, mihomoVersion string) error {
+func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string) error {
 	if err := writeCanonicalJSON(adblockJSON, filepath.Join(recordsDir, "217heidai", "adblocksingbox.json")); err != nil {
 		return fmt.Errorf("record adblock SRS: %w", err)
 	}
@@ -133,8 +137,9 @@ func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, s
 		return err
 	}
 	manifest := recordManifest{
-		SchemaVersion: 1,
+		SchemaVersion: 2,
 		Tools:         map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion},
+		ToolSHA256:    map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256},
 		SourceRecords: sourceRecords,
 		RawSnapshots:  raw,
 		Records:       records,
@@ -152,8 +157,16 @@ func checkManifest(dataDir, recordsDir string) error {
 	if err := json.Unmarshal(data, &expected); err != nil {
 		return fmt.Errorf("parse manifest: %w", err)
 	}
-	if expected.SchemaVersion != 1 || len(expected.SourceRecords) == 0 {
+	if expected.SchemaVersion != 2 || len(expected.SourceRecords) == 0 {
 		return fmt.Errorf("unsupported or incomplete manifest schema %d", expected.SchemaVersion)
+	}
+	for _, name := range []string{"sing-box", "mihomo"} {
+		if expected.Tools[name] == "" {
+			return fmt.Errorf("manifest is missing the %s version", name)
+		}
+		if !validSHA256(expected.ToolSHA256[name]) {
+			return fmt.Errorf("manifest is missing a valid %s SHA-256 digest", name)
+		}
 	}
 	for source, outputs := range expected.SourceRecords {
 		if len(outputs) == 0 {
@@ -296,4 +309,12 @@ func equalDigests(left, right []fileDigest) bool {
 		}
 	}
 	return true
+}
+
+func validSHA256(value string) bool {
+	if len(value) != sha256.Size*2 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }

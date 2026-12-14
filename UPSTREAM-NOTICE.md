@@ -51,6 +51,12 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - Use: compare the committed snapshot with [`upstream/geosite-include-manifest.json`](upstream/geosite-include-manifest.json) and the fixed exclusion map. Relationship additions/removals or path/attribute changes produce a review report and hold the build.
 - License: MIT; see [`LICENSES/v2fly-domain-list-community-LICENSE.txt`](LICENSES/v2fly-domain-list-community-LICENSE.txt).
 
+## Transformation tools
+
+- [SagerNet/sing-box](https://github.com/SagerNet/sing-box/releases): the CLI decompiles the 217heidai SRS input and compiles the final SRS files.
+- [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo/releases): the CLI converts the mapped Aethersailor MRS files to text.
+- The sync job selects the required Linux AMD64 release assets, verifies their SHA-256 digests from the matching GitHub release metadata before execution, and records the versions and digests in [`upstream/records/manifest.json`](upstream/records/manifest.json). These tools are build inputs and are not included in the downloadable Artifact.
+
 ## Build and outputs
 
 GitHub Actions runs on push to `sing-box`, manual dispatch, and daily at 00:00 China Standard Time (16:00 UTC). It downloads upstream inputs, synchronizes and commits changed snapshots under [`upstream/data/`](upstream/data/), then copies those committed files into the build workspace. The GeoSite include review reads the committed relationship snapshot, not a second live download. The workflow decompiles the 217heidai SRS with the latest stable sing-box, converts Aethersailor MRS with Mihomo, decodes mapped Loyalsoldier DAT categories, merges all inputs by fixed priority, and compiles up to six matcher-only SRS files grouped by route/DNS purpose and final action. Each successful run uploads the rendered runtime template and non-empty SRS files as an Artifact retained for 30 days. Empty rule sets and intermediate files are omitted from the Artifact. Custom policy input lives under `custom/`; upstream source snapshots, fixed mappings, and index baseline live under `upstream/`. No command-line binaries or `dist` branch are published.

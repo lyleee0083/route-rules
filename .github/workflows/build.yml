@@ -29,6 +29,7 @@ concurrency:
 jobs:
   sync-upstream:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
     outputs:
@@ -50,34 +51,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          download() {
+            curl --connect-timeout 30 --max-time 600 --max-filesize 536870912 \
+              --retry 3 --retry-delay 2 --retry-connrefused \
+              --fail --location --silent --show-error "$@"
+          }
           mkdir -p work/upstream
-          curl --fail --location --silent --show-error \
+          download \
             https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini \
             --output work/aethersailor-index.ini
-          curl --fail --location --silent --show-error \
+          download \
             https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs \
             --output work/adblocksingbox.srs
-          curl --fail --location --silent --show-error \
+          download \
             https://ispip.clang.cn/all_cn.txt \
             --output work/all_cn.txt
-          curl --fail --location --silent --show-error \
+          download \
             https://ispip.clang.cn/all_cn_apnic.txt \
             --output work/all_cn_apnic.txt
-          release_json="$(curl --fail --location --silent --show-error \
+          release_json="$(download \
             -H 'Accept: application/vnd.github+json' \
             -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest)"
           rules_data_release="$(jq -er '.tag_name' <<<"$release_json")"
           test -n "$rules_data_release"
           for name in geosite.dat geoip.dat geosite.dat.sha256sum geoip.dat.sha256sum; do
-            curl --fail --location --silent --show-error \
+            download \
               "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${rules_data_release}/${name}" \
               --output "work/${name}"
           done
           (cd work && sha256sum -c geosite.dat.sha256sum geoip.dat.sha256sum)
 
           source_head() {
-            git ls-remote --exit-code "https://github.com/$1.git" "refs/heads/$2" | awk 'NR == 1 {print $1}'
+            timeout 60s git ls-remote --exit-code "https://github.com/$1.git" "refs/heads/$2" | awk 'NR == 1 {print $1}'
           }
           geosite_source_sha="$(source_head v2fly/domain-list-community master)"
           domain_list_custom_sha="$(source_head Loyalsoldier/domain-list-custom master)"
@@ -93,7 +99,7 @@ jobs:
             --arg geoip "$geoip_source_sha" \
             '{"v2fly/domain-list-community":$v2fly,"Loyalsoldier/domain-list-custom":$domain_list_custom,"Loyalsoldier/v2ray-rules-dat":$rules_dat,"Loyalsoldier/geoip":$geoip}' \
             > work/geodata-provenance.json
-          curl --fail --location --silent --show-error \
+          download \
             "https://codeload.github.com/v2fly/domain-list-community/zip/${geosite_source_sha}" \
             --output work/domain-list-community.zip
           mkdir -p work/domain-list-community
@@ -113,7 +119,7 @@ jobs:
             -geosite work/geosite.dat \
             -geoip work/geoip.dat
           while IFS='|' read -r name url; do
-            curl --fail --location --silent --show-error "$url" --output "work/upstream/$name"
+            download "$url" --output "work/upstream/$name"
           done <<'EOF'
           Custom_Direct_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Domain.mrs
           Custom_Direct_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Classical_IP.yaml
@@ -145,27 +151,42 @@ jobs:
       - name: Download snapshot transformation tools
         run: |
           set -euo pipefail
-          sing_box_version="$(curl --fail --location --silent --show-error https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -er '.tag_name | ltrimstr("v")')"
+          download() {
+            curl --connect-timeout 30 --max-time 600 --max-filesize 536870912 \
+              --retry 3 --retry-delay 2 --retry-connrefused \
+              --fail --location --silent --show-error "$@"
+          }
+          sing_box_release="$(download https://api.github.com/repos/SagerNet/sing-box/releases/latest)"
+          sing_box_version="$(jq -er '.tag_name | ltrimstr("v")' <<<"$sing_box_release")"
           test -n "$sing_box_version"
           sing_box_asset="sing-box-$sing_box_version-linux-amd64.tar.gz"
+          sing_box_sha256="$(jq -er --arg asset "$sing_box_asset" '.assets[] | select(.name == $asset) | .digest | select(type == "string" and startswith("sha256:")) | ltrimstr("sha256:")' <<<"$sing_box_release")"
+          test "${#sing_box_sha256}" -eq 64
           mkdir -p work/sing-box
-          curl --fail --location --silent --show-error \
+          download \
             "https://github.com/SagerNet/sing-box/releases/download/v$sing_box_version/$sing_box_asset" \
             --output work/sing-box.tar.gz
+          printf '%s  %s\n' "$sing_box_sha256" work/sing-box.tar.gz | sha256sum --check
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
 
-          mihomo_version="$(curl --fail --location --silent --show-error https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -er '.tag_name')"
+          mihomo_release="$(download https://api.github.com/repos/MetaCubeX/mihomo/releases/latest)"
+          mihomo_version="$(jq -er '.tag_name' <<<"$mihomo_release")"
           test -n "$mihomo_version"
           mihomo_asset="mihomo-linux-amd64-compatible-$mihomo_version.gz"
-          curl --fail --location --silent --show-error \
+          mihomo_sha256="$(jq -er --arg asset "$mihomo_asset" '.assets[] | select(.name == $asset) | .digest | select(type == "string" and startswith("sha256:")) | ltrimstr("sha256:")' <<<"$mihomo_release")"
+          test "${#mihomo_sha256}" -eq 64
+          download \
             "https://github.com/MetaCubeX/mihomo/releases/download/$mihomo_version/$mihomo_asset" \
             --output work/mihomo.gz
+          printf '%s  %s\n' "$mihomo_sha256" work/mihomo.gz | sha256sum --check
           gzip -dc work/mihomo.gz > work/mihomo
           chmod +x work/mihomo
           work/mihomo -v
           echo "SING_BOX_VERSION=$sing_box_version" >> "$GITHUB_ENV"
           echo "MIHOMO_VERSION=$mihomo_version" >> "$GITHUB_ENV"
+          echo "SING_BOX_SHA256=$sing_box_sha256" >> "$GITHUB_ENV"
+          echo "MIHOMO_SHA256=$mihomo_sha256" >> "$GITHUB_ENV"
 
       - name: Transform snapshots into committed data records
         run: |
@@ -195,7 +216,9 @@ jobs:
             -cn-apnic upstream/data/clang/all_cn_apnic.txt \
             -import-dir work/rulesets \
             -sing-box-version "$SING_BOX_VERSION" \
-            -mihomo-version "$MIHOMO_VERSION"
+            -mihomo-version "$MIHOMO_VERSION" \
+            -sing-box-sha256 "$SING_BOX_SHA256" \
+            -mihomo-sha256 "$MIHOMO_SHA256"
 
       - name: Commit changed upstream snapshots and records
         id: sync
@@ -213,6 +236,7 @@ jobs:
   build:
     needs: sync-upstream
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -294,13 +318,21 @@ jobs:
       - name: Download recorded sing-box compiler
         run: |
           set -euo pipefail
+          download() {
+            curl --connect-timeout 30 --max-time 600 --max-filesize 536870912 \
+              --retry 3 --retry-delay 2 --retry-connrefused \
+              --fail --location --silent --show-error "$@"
+          }
           version="$(jq -er '.tools["sing-box"]' upstream/records/manifest.json)"
+          sha256="$(jq -er '.tool_sha256["sing-box"]' upstream/records/manifest.json)"
           test -n "$version"
+          test "${#sha256}" -eq 64
           asset="sing-box-${version}-linux-amd64.tar.gz"
           mkdir -p work/sing-box
-          curl --fail --location --silent --show-error \
+          download \
             "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}" \
             --output work/sing-box.tar.gz
+          printf '%s  %s\n' "$sha256" work/sing-box.tar.gz | sha256sum --check
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
 

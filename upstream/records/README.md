@@ -17,11 +17,11 @@ JSONL rows are sorted and deduplicated. Each row is a complete source data recor
 
 ## Manifest and integrity
 
-`manifest.json` records the SHA-256 and size of every retained raw snapshot and normalized data record, maps each upstream snapshot to its record paths, and records the sing-box and Mihomo conversion versions. The manifest has no generation timestamp, so identical inputs and tool versions produce no noise.
+`manifest.json` records the SHA-256 and size of every retained raw snapshot and normalized data record, maps each upstream snapshot to its record paths, and records the sing-box and Mihomo versions and release-asset SHA-256 digests. The workflow verifies each tool archive against the digest returned by the matching GitHub release before extracting or executing it. The manifest has no generation timestamp, so identical inputs and tool versions produce no noise.
 
 The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot-records -check` before compiling; a changed raw snapshot with stale records, a modified record, a missing record, or an unlisted record stops the build.
 
-The exact sing-box version used to decompile the adblock source is also used to compile final SRS outputs. The Mihomo version used to convert MRS is retained in the manifest for review.
+The exact sing-box version and release-asset digest used to decompile the adblock source are also used to compile final SRS outputs. The Mihomo version and release-asset digest used to convert MRS are retained in the manifest for review.
 
 ## Updating
 
