@@ -149,6 +149,8 @@ jobs:
           cp work/geosite-include-snapshot.json upstream/data/v2fly/geosite-include-snapshot.json
 
       - name: Download snapshot transformation tools
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           download() {
@@ -156,7 +158,10 @@ jobs:
               --retry 3 --retry-delay 2 --retry-connrefused \
               --fail --location --silent --show-error "$@"
           }
-          sing_box_release="$(download https://api.github.com/repos/SagerNet/sing-box/releases/latest)"
+          sing_box_release="$(download \
+            -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/SagerNet/sing-box/releases/latest)"
           sing_box_version="$(jq -er '.tag_name | ltrimstr("v")' <<<"$sing_box_release")"
           test -n "$sing_box_version"
           sing_box_asset="sing-box-$sing_box_version-linux-amd64.tar.gz"
@@ -170,7 +175,10 @@ jobs:
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
 
-          mihomo_release="$(download https://api.github.com/repos/MetaCubeX/mihomo/releases/latest)"
+          mihomo_release="$(download \
+            -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/MetaCubeX/mihomo/releases/latest)"
           mihomo_version="$(jq -er '.tag_name' <<<"$mihomo_release")"
           test -n "$mihomo_version"
           mihomo_asset="mihomo-linux-amd64-compatible-$mihomo_version.gz"
