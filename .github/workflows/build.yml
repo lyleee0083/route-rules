@@ -1,6 +1,21 @@
 name: Build sing-box runtime template and SRS files
 
 on:
+  pull_request:
+    branches: [sing-box]
+    paths:
+      - "cmd/**"
+      - "tools/**"
+      - "custom/**"
+      - "upstream/**"
+      - "config/sing-box.runtime.template.json"
+      - "docs/**"
+      - "README.md"
+      - "UPSTREAM-NOTICE.md"
+      - "LICENSES/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/build.yml"
   push:
     branches: [sing-box]
     paths:
@@ -14,6 +29,7 @@ on:
       - "UPSTREAM-NOTICE.md"
       - "LICENSES/**"
       - "go.mod"
+      - "go.sum"
       - ".github/workflows/build.yml"
   schedule:
     - cron: "0 16 * * *"
@@ -23,22 +39,47 @@ permissions:
   contents: read
 
 concurrency:
-  group: merged-sing-box-rules
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('route-rules-pr-{0}', github.event.pull_request.number) || 'merged-sing-box-rules' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run Go tests
+        run: go test ./...
+
+      - name: Run Go vet
+        run: go vet ./...
+
   sync-upstream:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/sing-box'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
     outputs:
-      source_sha: ${{ steps.sync.outputs.source_sha }}
+      artifact_name: ${{ steps.artifact.outputs.name }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Go for GeoSite snapshot
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -73,6 +114,7 @@ jobs:
             -H 'Accept: application/vnd.github+json' \
             -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest)"
+          unset GH_TOKEN
           rules_data_release="$(jq -er '.tag_name' <<<"$release_json")"
           test -n "$rules_data_release"
           for name in geosite.dat geoip.dat geosite.dat.sha256sum geoip.dat.sha256sum; do
@@ -162,6 +204,11 @@ jobs:
             -H 'Accept: application/vnd.github+json' \
             -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/SagerNet/sing-box/releases/latest)"
+          mihomo_release="$(download \
+            -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/MetaCubeX/mihomo/releases/latest)"
+          unset GH_TOKEN
           sing_box_version="$(jq -er '.tag_name | ltrimstr("v")' <<<"$sing_box_release")"
           test -n "$sing_box_version"
           sing_box_asset="sing-box-$sing_box_version-linux-amd64.tar.gz"
@@ -175,10 +222,6 @@ jobs:
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
 
-          mihomo_release="$(download \
-            -H 'Accept: application/vnd.github+json' \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            https://api.github.com/repos/MetaCubeX/mihomo/releases/latest)"
           mihomo_version="$(jq -er '.tag_name' <<<"$mihomo_release")"
           test -n "$mihomo_version"
           mihomo_asset="mihomo-linux-amd64-compatible-$mihomo_version.gz"
@@ -228,21 +271,123 @@ jobs:
             -sing-box-sha256 "$SING_BOX_SHA256" \
             -mihomo-sha256 "$MIHOMO_SHA256"
 
-      - name: Commit changed upstream snapshots and records
-        id: sync
+      - name: Name upstream snapshot artifact
+        id: artifact
         run: |
           set -euo pipefail
-          git add upstream/data upstream/records
-          if ! git diff --cached --quiet -- upstream/data upstream/records; then
+          echo "name=route-rules-${GITHUB_SHA}-sync-upstream-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload generated upstream snapshots and records
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: |
+            upstream/data
+            upstream/records
+          if-no-files-found: error
+          retention-days: 1
+
+  commit-upstream:
+    needs: [validate, sync-upstream]
+    if: github.ref == 'refs/heads/sing-box'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      source_sha: ${{ steps.publish.outputs.source_sha }}
+    steps:
+      - name: Check out target branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download upstream snapshot artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.sync-upstream.outputs.artifact_name }}
+          path: work/upstream-artifact
+
+      - name: Validate and stage upstream snapshots and records
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import stat
+          import sys
+
+          root = Path("work/upstream-artifact")
+          if root.is_symlink() or not root.is_dir():
+              sys.exit("Upstream artifact root is missing or is not a directory")
+          if {entry.name for entry in root.iterdir()} != {"data", "records"}:
+              sys.exit("Upstream artifact contains unexpected top-level paths")
+          for name in ("data", "records"):
+              base = root / name
+              if base.is_symlink() or not base.is_dir():
+                  sys.exit(f"Upstream artifact is missing the {name} directory")
+              for entry in base.rglob("*"):
+                  relative_parts = entry.relative_to(root).parts
+                  if any(part.casefold() == ".git" for part in relative_parts):
+                      sys.exit(f"Upstream artifact contains a reserved path: {entry}")
+                  mode = entry.lstat().st_mode
+                  if stat.S_ISLNK(mode):
+                      sys.exit(f"Upstream artifact contains a symbolic link: {entry}")
+                  if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                      sys.exit(f"Upstream artifact contains a special file: {entry}")
+          PY
+
+          rm -rf upstream/data upstream/records
+          mkdir -p upstream/data upstream/records
+          cp -a work/upstream-artifact/data/. upstream/data/
+          cp -a work/upstream-artifact/records/. upstream/records/
+          git add -A -- upstream/data upstream/records
+          python3 - <<'PY'
+          import subprocess
+          import sys
+
+          changed = subprocess.check_output(
+              ["git", "diff", "--cached", "--name-only", "-z"]
+          ).split(b"\0")
+          allowed = (b"upstream/data/", b"upstream/records/")
+          unexpected = [path for path in changed if path and not path.startswith(allowed)]
+          if unexpected:
+              sys.exit("Staged paths exceed the upstream data allowlist")
+          PY
+
+      - name: Commit changed upstream snapshots and records
+        id: publish
+        run: |
+          set -euo pipefail
+          if ! git diff --cached --quiet; then
             git -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
               commit -m "Sync upstream snapshots and data records"
-            git push origin "HEAD:$GITHUB_REF_NAME"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Push verified upstream snapshots and records
+        if: steps.publish.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/sing-box
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "The target branch changed during upstream preparation; refusing to push."
+            exit 1
+          fi
+          auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth_header" \
+            push origin HEAD:refs/heads/sing-box
+          unset GH_TOKEN auth_header
+
   build:
-    needs: sync-upstream
+    needs: commit-upstream
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -251,7 +396,8 @@ jobs:
       - name: Check out committed snapshots
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.sync-upstream.outputs.source_sha }}
+          ref: ${{ needs.commit-upstream.outputs.source_sha }}
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -287,7 +433,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: geosite-include-review-${{ needs.sync-upstream.outputs.source_sha }}
+          name: route-rules-${{ needs.commit-upstream.outputs.source_sha }}-build-geosite-include-review-${{ github.run_id }}-${{ github.run_attempt }}
           path: work/geosite-include-change-report.md
           if-no-files-found: warn
           retention-days: 30
@@ -310,7 +456,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: upstream-index-review-${{ needs.sync-upstream.outputs.source_sha }}
+          name: route-rules-${{ needs.commit-upstream.outputs.source_sha }}-build-upstream-index-review-${{ github.run_id }}-${{ github.run_attempt }}
           path: work/index-change-report.md
           if-no-files-found: warn
           retention-days: 30
@@ -416,7 +562,7 @@ jobs:
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ needs.sync-upstream.outputs.source_sha }}
+          name: route-rules-${{ needs.commit-upstream.outputs.source_sha }}-build-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/
           if-no-files-found: error
           retention-days: 30

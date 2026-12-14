@@ -45,7 +45,7 @@ GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发
 
 同步工作流会在执行 sing-box 和 Mihomo 前校验对应 GitHub Release 资产的 SHA-256，并将工具版本与摘要记录在 `upstream/records/manifest.json`；构建工作流再次校验所记录的 sing-box 编译器摘要。
 
-从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 route-rules-<commit>。工件包含运行配置模板、六个只含上游规则的 SRS（route-upstream-<动作>、dns-upstream-<动作>），以及最多六个只含自定义规则的优先规则集：route-custom-reject.srs、route-custom-direct.srs、route-custom-proxy.srs、dns-custom-reject.srs、dns-custom-direct.srs、dns-custom-proxy.srs。空规则集不输出；请保留 config/ 目录结构。工件保留 30 天。
+从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载名称以 `route-rules-<commit>-build-` 开头的工件。工件包含运行配置模板、六个只含上游规则的 SRS（route-upstream-<动作>、dns-upstream-<动作>），以及最多六个只含自定义规则的优先规则集：route-custom-reject.srs、route-custom-direct.srs、route-custom-proxy.srs、dns-custom-reject.srs、dns-custom-direct.srs、dns-custom-proxy.srs。空规则集不输出；请保留 config/ 目录结构。构建工件保留 30 天。
 
 Aethersailor 索引的类别、来源地址或目标组发生变化时，工作流生成审查报告并暂停发布。数据内容更新但索引语义未变化时，会按现有固定映射重新构建。空规则集不会生成 SRS，工件中的运行配置也会移除对应引用。
 
