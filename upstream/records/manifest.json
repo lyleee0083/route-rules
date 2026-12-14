@@ -100,13 +100,13 @@
     },
     {
       "path": "upstream/data/clang/all_cn.txt",
-      "size_bytes": 67309,
-      "sha256": "014c23b7d5a99e4b4d24e454476fcd6e5f6b83708eeebba9a7343f2e6a380316"
+      "size_bytes": 67032,
+      "sha256": "e0a3d69703897148e78f7df680efe2e5b018ab365d510911114453a282b3b977"
     },
     {
       "path": "upstream/data/clang/all_cn_apnic.txt",
-      "size_bytes": 85453,
-      "sha256": "12aa1020d1d6cbd09a715d7b2c3378d7d6270a20cb91661f67d075cc186bbf1f"
+      "size_bytes": 85437,
+      "sha256": "421ba5e4ac7ba6862de1678f3407b0370cb2a377c2a5d42d70f987d1e5cb0bf0"
     },
     {
       "path": "upstream/data/loyalsoldier/geodata-content-snapshot.json",
@@ -192,13 +192,13 @@
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
-      "size_bytes": 67310,
-      "sha256": "8061951f57d82520e15f023ebe7aa51db4704bbeb99701296a0eddb9063daa29"
+      "size_bytes": 67033,
+      "sha256": "f8134b6d8d2da8b95df2177460530c4c622a68b8ce95191d624a5d60123b465e"
     },
     {
       "path": "upstream/records/clang/all_cn_apnic.txt",
-      "size_bytes": 85453,
-      "sha256": "c11169d79e8b65787ba34c34b593a9422ce16390d80ee643fef93592b729f781"
+      "size_bytes": 85437,
+      "sha256": "5b650148b15ba5a10a1c09bade8bce86cf1b815d03ef7245ecfc138e003cd754"
     },
     {
       "path": "upstream/records/loyalsoldier/geodata-content-snapshot.json",
