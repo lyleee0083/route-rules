@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -252,6 +253,9 @@ func readIncludes(path string) ([]includeEdge, error) {
 			return nil, fmt.Errorf("line %d: empty include directive", lineNumber+1)
 		}
 		child := strings.ToLower(fields[0])
+		if !validIncludePath(child) {
+			return nil, fmt.Errorf("line %d: include category must be a relative path within the data directory, got %q", lineNumber+1, child)
+		}
 		attributes := strings.Join(fields[1:], " ")
 		set[includeEdge{child: child, attributes: attributes}] = struct{}{}
 	}
@@ -266,6 +270,13 @@ func readIncludes(path string) ([]includeEdge, error) {
 		return result[i].child < result[j].child
 	})
 	return result, nil
+}
+
+func validIncludePath(category string) bool {
+	return category != "" && category != "." &&
+		category != ".." && !strings.HasPrefix(category, "../") &&
+		!strings.ContainsAny(category, "\\:") &&
+		!path.IsAbs(category) && path.Clean(category) == category
 }
 
 func reachableFrom(root string, graph map[string][]includeEdge) map[string]struct{} {

@@ -1,8 +1,12 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "tools": {
     "mihomo": "v1.19.35",
     "sing-box": "1.14.9"
+  },
+  "tool_sha256": {
+    "mihomo": "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f",
+    "sing-box": "24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33"
   },
   "source_records": {
     "upstream/data/217heidai/adblocksingbox.srs": [

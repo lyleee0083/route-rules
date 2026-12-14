@@ -43,6 +43,8 @@ GitHub 项目使用 GitHub raw 或 Releases 官方链接；其他上游使用发
 
 工作流在推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00 运行（GitHub Actions 使用 UTC 16:00）。每次运行拉取并保存上游原始快照到 `upstream/data/`，再转换为按来源分类的可读数据记录并保存到 `upstream/records/`；原始快照或记录变化时由 Actions 机器人提交两者。构建 job 校验记录清单后只从已提交的数据记录生成规则。SRS 编译器版本与记录清单中的转换版本一致。
 
+同步工作流会在执行 sing-box 和 Mihomo 前校验对应 GitHub Release 资产的 SHA-256，并将工具版本与摘要记录在 `upstream/records/manifest.json`；构建工作流再次校验所记录的 sing-box 编译器摘要。
+
 从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行的 Artifacts 下载 route-rules-<commit>。工件包含运行配置模板、六个只含上游规则的 SRS（route-upstream-<动作>、dns-upstream-<动作>），以及最多六个只含自定义规则的优先规则集：route-custom-reject.srs、route-custom-direct.srs、route-custom-proxy.srs、dns-custom-reject.srs、dns-custom-direct.srs、dns-custom-proxy.srs。空规则集不输出；请保留 config/ 目录结构。工件保留 30 天。
 
 Aethersailor 索引的类别、来源地址或目标组发生变化时，工作流生成审查报告并暂停发布。数据内容更新但索引语义未变化时，会按现有固定映射重新构建。空规则集不会生成 SRS，工件中的运行配置也会移除对应引用。
@@ -72,8 +74,10 @@ AnyTLS 订阅的 `insecure=1` 会映射为运行模板中的 `tls.insecure: true
 - [运行配置说明](docs/sing-box-runtime.md)
 - [自定义规则格式](docs/custom-rules.md)
 - [自定义设置与优先级](docs/custom-settings.md)
+- [项目构建计划](docs/plan.md)
+- [项目交接记录](docs/PROJECT_HANDOFF.md)
 - [上游来源与许可](UPSTREAM-NOTICE.md)
 
 ## 许可
 
-本仓库合并第三方规则数据。使用、修改或再分发构建产物前，请阅读各上游项目的许可和[来源说明](UPSTREAM-NOTICE.md)。
+本仓库尚未为项目自编代码、配置和自定义规则指定许可证；`LICENSES/` 目录只保存上游项目的许可副本。使用、修改或再分发包含第三方规则数据的构建产物前，请阅读各上游项目的许可和[来源说明](UPSTREAM-NOTICE.md)。

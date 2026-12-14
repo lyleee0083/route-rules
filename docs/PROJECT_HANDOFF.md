@@ -1,0 +1,10 @@
+# Project handoff
+
+- Updated — 2026-12-14 (Asia/Shanghai)
+- Baseline — `sing-box` at `a372a5bfa2d916adc3f52b09620ecb684f43b0c0`; working branch `codex/route-rules-audit-fixes`.
+- Objective — Review and harden upstream processing, build automation, and repository documentation.
+- Progress — GeoSite include paths are constrained to relative category paths. sing-box and Mihomo release asset digests are verified and recorded in the upstream manifest, and the build verifies the recorded compiler digest again. Downloads and jobs have explicit limits. Project-authored documentation now follows the repository language convention. `AGENTS.md` records the project reading order and checks.
+- SRS toolchain — SRS output is produced by `sing-box rule-set compile`; this repository emits rule-set format version 2, supported by sing-box 1.10.0 and later. Compiler choice does not define SRS compatibility: official and LLVM-built binaries can load the same files when both support format v2 and the custom build has not changed the SRS reader. Byte-for-byte output is not guaranteed across builds. CI intentionally accepts and verifies the exact official release asset recorded in the manifest; a custom binary has a different digest and is not accepted by that workflow.
+- Verification — Go 1.23.12: `gofmt -d cmd tools`, `go test ./...`, `go vet ./...`, and `go run ./cmd/snapshot-records -check` passed. Workflow YAML parsed and all 12 shell steps passed `bash -n`. The GitHub Actions end-to-end workflow has not run for this review branch.
+- Blockers — The workflow runs on pushes to `sing-box`, not pull requests; its full build remains to be confirmed after the change reaches that branch. The repository still has no license for project-authored code, configuration, or custom rules; the owner must choose one before reuse terms are added.
+- Next — Review the audit pull request against `sing-box`. After it is merged, confirm the triggered workflow succeeds and inspect the generated Artifact and its manifest.
