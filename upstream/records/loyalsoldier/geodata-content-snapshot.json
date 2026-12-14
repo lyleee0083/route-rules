@@ -95,8 +95,8 @@
       {
         "action": "direct",
         "category": "cn",
-        "matcher_count": 108571,
-        "sha256": "337b46f27d13edc282030c65b9e86195baef4ca341c4edcbb5a3dab2c3c0babe"
+        "matcher_count": 108533,
+        "sha256": "f3991a59454702184910b9ed1baebb443080ec5c709b652a57f8926bd4c6d154"
       },
       {
         "action": "direct",
@@ -345,10 +345,10 @@
         "sha256": "301b10b86d220fc43af6306dce531c1b82f33c3b9f49f413bef942c30af355c2"
       }
     ],
-    "sha256": "eebe2743c40a65d3197f272c853bfd48cde5a4b86fb40f0d6c55ec3ad46b23cb",
-    "size_bytes": 11739690
+    "sha256": "61fbf109bab87f69b73d0afe40b40776945e51bbab8193e1fd794de344bb38e0",
+    "size_bytes": 11747209
   },
-  "loyalsoldier_release": "202612122204",
+  "loyalsoldier_release": "202612132204",
   "observed_source_heads": {
     "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
     "Loyalsoldier/geoip": "e1c7dda900c2b269dfc40cf5f37ab83ee59614b8",
