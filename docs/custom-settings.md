@@ -14,7 +14,7 @@
 | Upstream rule order | Aggregate groups use `reject > direct` (including deferred GeoSite direct parents) `> proxy`. GeoSite parent/child exceptions remain in intermediate audit JSON. If a matcher overlaps both direct and proxy, direct wins. Custom reject/direct/proxy priority sets run before aggregate upstream groups. Unresolvable custom domain intersections stop the build. China IPv4 lists are included in direct. |
 | Default action | `PROXY` |
 | DNS | The TUN uses native system DNS at `172.19.0.2`; only queries sent to port 53 at that address enter sing-box DNS. Reverse mapping associates resolved IPs with domains, and reject/direct/proxy domain routing runs before IP CIDR rules. Unclassified domains use `PROXY`. Reject queries return `REFUSED`; direct queries use AliDNS DoH with the default direct dial; proxy and unclassified queries use Cloudflare DoH through `PROXY`. Application-owned DoH/DoT follows ordinary route rules. |
-| Automatic build | Push, manual dispatch, and daily at 00:00 China Standard Time (16:00 UTC). The workflow first updates and commits upstream snapshots, then builds from the committed records. Artifacts are retained for 30 days. |
+| Automatic build | Push, manual dispatch, and daily at 00:00 China Standard Time (16:00 UTC). The workflow first prepares upstream snapshots, commits them through a separate write-enabled job, then builds from the committed records. Build and review artifacts are retained for 30 days; the temporary upstream handoff artifact is retained for 1 day. |
 
 ## File responsibilities
 

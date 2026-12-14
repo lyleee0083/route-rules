@@ -1,13 +1,13 @@
 # Project handoff
 
-- Updated — 2026-12-14 (Asia/Shanghai)
-- Merged changes — Audit PR #1 was merged into `sing-box` as `43f6f6441eef1444194a54a7c6c0543dedad5baa`. The first post-merge upstream sync committed refreshed snapshots and records as `d1bea556eb76cb179de96fc937ceaeaab868a1ec`.
-- Objective — Maintain and harden upstream processing, build automation, and repository documentation.
-- Progress — GeoSite include paths are constrained to relative category paths. Official sing-box and Mihomo release asset digests are verified and recorded in the upstream manifest; the build verifies the recorded sing-box compiler before use. Downloads and jobs have explicit limits. Release metadata requests use the Actions token. Project-authored documentation follows the repository language convention. `AGENTS.md` records the reading order and checks.
+- Updated — 2026-12-15 (Asia/Shanghai)
+- Baseline — `sing-box` at `815b44a0b35f09ea472a352fd37931d1167d1fe2`; clean before this audit.
+- Objective — Audit the repository against the attached rules and fix confirmed findings.
+- Progress — The upstream sync workflow previously processed downloaded data and official converter binaries in the same job that held `contents: write`; checkout credentials also persisted by default. This change separates read-only preparation from a narrow commit job, validates the downloaded artifact and staged paths, and limits write credentials to the final push. Go tests and vet now run on relevant pull requests. These changes are under review.
 - SRS toolchain — SRS output is produced by `sing-box rule-set compile`; this repository emits rule-set format version 2, supported by sing-box 1.10.0 and later. Compiler choice does not define SRS compatibility: official and LLVM-built binaries can load the same files when both support format v2 and the custom build has not changed the SRS reader. Byte-for-byte output is not guaranteed across builds. CI verifies the exact official release asset recorded in the manifest.
-- Build verification — Run #82 encountered a GitHub 403 while requesting release metadata without authentication. The workflow now authenticates those requests. Actions run [#83](https://github.com/lyleee0083/route-rules/actions/runs/49326090087) then completed upstream sync, source review gates, SRS compilation, runtime configuration validation, SRS decompilation checks, and Artifact upload successfully.
-- Tool releases — The successful refresh recorded sing-box 1.14.9 and Mihomo v1.19.35, the latest stable releases at the time.
-- Artifact — Run #83 produced `route-rules-a9327c0a4d8d12c3de618d60c83aa908a0248ee8`, expiring 2027-01-13.
-- Local verification — Go 1.23.12: `gofmt -d cmd tools`, `go test ./...`, `go vet ./...`, and `go run ./cmd/snapshot-records -check` passed. Workflow YAML parsed and all 12 shell blocks passed `bash -n`.
-- Remaining — The repository still has no license for project-authored code, configuration, or custom rules; no license has been selected.
-- Next — Download the latest successful run's Artifact from GitHub Actions. The scheduled workflow continues to synchronize upstream inputs and rebuild the rule sets.
+- Build verification — Actions run [#84](https://github.com/lyleee0083/route-rules/actions/runs/49326789067) completed successfully at `815b44a0b35f09ea472a352fd37931d1167d1fe2`.
+- Artifact — Run #84 produced `route-rules-815b44a0b35f09ea472a352fd37931d1167d1fe2` (6,053,087 bytes), expiring 2027-01-13.
+- Local verification — On the baseline, Go 1.23.12 checks (`gofmt -d cmd tools`, `go test ./...`, `go vet ./...`, and `go run ./cmd/snapshot-records -check`) passed. For this audit, the workflow YAML parsed, all 17 shell blocks passed `bash -n`, and artifact validation accepted regular files while rejecting unexpected paths, symbolic links, special files, and staged changes outside the allowlist. Go tests and vet are configured to run in the PR validation job.
+- Branch cleanup — Repository setting `delete_branch_on_merge` is enabled. PR #1 merged from `lyleee0083/route-rules:refs/heads/codex/route-rules-audit-fixes` at head `16bb3d9bbc333b33a9a0cad6f201528f5d58d48d` into `sing-box`, producing `43f6f6441eef1444194a54a7c6c0543dedad5baa`. No dependent open PRs remained. The source ref is absent from the remote branch listing, but it was manually deleted during earlier work; automatic deletion was not evidenced.
+- Blockers — No license has been selected for project-authored code, configuration, or custom rules.
+- Next — Review and merge the current audit changes, verify the workflow run on the resulting target commit, and confirm GitHub's automatic cleanup of the new source branch without manually deleting it.
