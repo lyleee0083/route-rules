@@ -15,7 +15,7 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - Clang APNIC list: [`https://ispip.clang.cn/all_cn_apnic.txt`](https://ispip.clang.cn/all_cn_apnic.txt)
 - Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by higher-priority reject/custom rules, then include them in `route-upstream-direct.srs`.
 - Accuracy note: the publisher warns that the data may contain errors and is not suitable for use requiring absolute accuracy; see the [source homepage](https://ispip.clang.cn/).
-- License and provenance: Clang says these lists are generated from IPNetDB and APNIC data, but its page does not state separate licensing terms. IPNetDB's [published license](https://ipnetdb.com/#licencing) permits non-commercial use with attribution under CC BY-NC-ND 4.0 and requires a commercial license for commercial applications. This repository has not confirmed whether the Clang-derived lists and converted SRS outputs may be redistributed under those terms; review this before redistributing or using the outputs in production.
+- License and provenance: Clang says these lists are generated from IPNetDB and APNIC data, but its page does not state separate licensing terms. IPNetDB's [published license](https://ipnetdb.com/#licencing) permits non-commercial use with attribution under CC BY-NC-ND 4.0 and requires a commercial license for commercial applications. On 2026-12-15, the repository maintainer confirmed that public redistribution of the Clang-derived lists and converted SRS outputs is authorized. Keep the applicable written permission or license reference with this notice when available.
 
 ## Aethersailor sources and index monitoring
 
