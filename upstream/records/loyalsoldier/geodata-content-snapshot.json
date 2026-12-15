@@ -143,8 +143,8 @@
       {
         "action": "proxy",
         "category": "category-ai-!cn",
-        "matcher_count": 183,
-        "sha256": "d58f370674d4ef47327f777929dac4b10b5485d957fc4789c4f8afa8edf4eacd"
+        "matcher_count": 184,
+        "sha256": "11459a7acee1d2b3dc12278ecb274cef00d264b4b0b50425d294b483a5d296d0"
       },
       {
         "action": "proxy",
@@ -233,8 +233,8 @@
       {
         "action": "proxy",
         "category": "geolocation-!cn",
-        "matcher_count": 17811,
-        "sha256": "71266a882d8ae4654da70ab15df048dc6cb1475b97c180bf593317f03f509faa"
+        "matcher_count": 17813,
+        "sha256": "dac7cadb08c71993d40fa8d730aea8c2a0cdfd0e913a23c8dc988388de7e5d3a"
       },
       {
         "action": "proxy",
@@ -251,14 +251,14 @@
       {
         "action": "proxy",
         "category": "google",
-        "matcher_count": 901,
-        "sha256": "eb68b8926913e4a9af4d75e6711e9d4df101392cac9d6fca432a7044c9fff0ce"
+        "matcher_count": 902,
+        "sha256": "7f95613f6698771abe13970fbec7b93f1a57d6b0df473a8c78878b3bbde4be57"
       },
       {
         "action": "proxy",
         "category": "google-gemini",
-        "matcher_count": 57,
-        "sha256": "27e5b759c473c01d332fed752cc443e539ed30f36dac034ffef59db2877f1b9a"
+        "matcher_count": 58,
+        "sha256": "f64c7784d611d00c45f79652e5f0f7905445450ab50e287dd88b9c27accc611f"
       },
       {
         "action": "proxy",
@@ -345,10 +345,10 @@
         "sha256": "301b10b86d220fc43af6306dce531c1b82f33c3b9f49f413bef942c30af355c2"
       }
     ],
-    "sha256": "61fbf109bab87f69b73d0afe40b40776945e51bbab8193e1fd794de344bb38e0",
-    "size_bytes": 11747209
+    "sha256": "338ee3a952623c7e8d62e59ee1076bb43f645a124fac749a8e0e66d8687ba196",
+    "size_bytes": 11800300
   },
-  "loyalsoldier_release": "202612132204",
+  "loyalsoldier_release": "202612142204",
   "observed_source_heads": {
     "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
     "Loyalsoldier/geoip": "e1c7dda900c2b269dfc40cf5f37ab83ee59614b8",
