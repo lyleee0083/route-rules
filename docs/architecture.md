@@ -17,12 +17,13 @@ This repository combines maintained policy and reviewed upstream rule data into 
 | [`upstream/data/`](../upstream/data/) | Retained source snapshots, including original upstream files. |
 | [`upstream/records/`](../upstream/records/) | Normalized, readable records and build inputs derived from snapshots. |
 | [`upstream/`](../upstream/) | Fixed policy mappings and accepted semantic baselines. |
+| [`internal/`](../internal/) | Shared internal helpers used by project commands. |
 | [`cmd/`](../cmd/) | Data import, snapshot conversion, and rule merging commands. |
 | [`tools/`](../tools/) | Review and artifact validation commands. |
 | [`.github/workflows/build.yml`](../.github/workflows/build.yml) | Snapshot synchronization, review gates, SRS compilation, and artifact checks. |
-| [`LICENSES/`](../LICENSES/) and [`UPSTREAM-NOTICE.md`](../UPSTREAM-NOTICE.md) | Upstream license copies, source attribution, and redistribution notes. |
+| [`licenses/`](../licenses/) and [`upstream-notice.md`](../upstream-notice.md) | Upstream license copies, source attribution, and redistribution notes. |
 
-The exact upstream URLs, revisions, transformations, and license information are maintained in the [upstream notice](../UPSTREAM-NOTICE.md). The data and record directory contracts are documented in [`upstream/README.md`](../upstream/README.md) and [`upstream/records/README.md`](../upstream/records/README.md).
+The exact upstream URLs, revisions, transformations, and license information are maintained in the [upstream notice](../upstream-notice.md). The data and record directory contracts are documented in [`upstream/README.md`](../upstream/README.md) and [`upstream/records/README.md`](../upstream/records/README.md).
 
 ## Data flow
 
@@ -44,7 +45,7 @@ flowchart LR
 
 The sync job downloads the canonical source snapshots and required converter tools. It verifies executable release assets and checksum-bearing downloads against the matching upstream SHA-256 metadata, retains the raw snapshots, and generates normalized records. When snapshots or records change, a separate write-enabled job validates and commits those paths. The build job verifies the committed record manifest and policy baselines, then reads its upstream matcher data from the committed records; it does not parse the raw snapshots again.
 
-The build merges custom input with upstream records using the fixed mappings under `upstream/`. Semantic changes to monitored indexes or category relationships stop the build for review. A rule-data refresh with unchanged accepted mappings can proceed automatically. The sync/build workflow and detailed source policy are documented in the [upstream notice](../UPSTREAM-NOTICE.md).
+The build merges custom input with upstream records using the fixed mappings under `upstream/`. Semantic changes to monitored indexes or category relationships stop the build for review. A rule-data refresh with unchanged accepted mappings can proceed automatically. The sync/build workflow and detailed source policy are documented in the [upstream notice](../upstream-notice.md).
 
 ## Outputs and boundaries
 

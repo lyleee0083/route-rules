@@ -16,22 +16,22 @@
       "upstream/records/aethersailor/index.json"
     ],
     "upstream/data/aethersailor/rule/Custom_Direct_Classical_IP.yaml": [
-      "upstream/records/aethersailor/rules/Custom_Direct_Classical_IP.json"
+      "upstream/records/aethersailor/rules/custom-direct-classical-ip.json"
     ],
     "upstream/data/aethersailor/rule/Custom_Direct_Domain.mrs": [
-      "upstream/records/aethersailor/rules/Custom_Direct_Domain.json"
+      "upstream/records/aethersailor/rules/custom-direct-domain.json"
     ],
     "upstream/data/aethersailor/rule/Custom_Port_Direct.yaml": [
-      "upstream/records/aethersailor/rules/Custom_Port_Direct.json"
+      "upstream/records/aethersailor/rules/custom-port-direct.json"
     ],
     "upstream/data/aethersailor/rule/Custom_Proxy_Classical_IP.yaml": [
-      "upstream/records/aethersailor/rules/Custom_Proxy_Classical_IP.json"
+      "upstream/records/aethersailor/rules/custom-proxy-classical-ip.json"
     ],
     "upstream/data/aethersailor/rule/Custom_Proxy_Domain.mrs": [
-      "upstream/records/aethersailor/rules/Custom_Proxy_Domain.json"
+      "upstream/records/aethersailor/rules/custom-proxy-domain.json"
     ],
     "upstream/data/aethersailor/rule/Steam_CDN_Classical.yaml": [
-      "upstream/records/aethersailor/rules/Steam_CDN_Classical.json"
+      "upstream/records/aethersailor/rules/steam-cdn-classical.json"
     ],
     "upstream/data/clang/all_cn.txt": [
       "upstream/records/clang/all_cn.txt"
@@ -61,7 +61,7 @@
     {
       "path": "upstream/data/README.md",
       "size_bytes": 2791,
-      "sha256": "324378e92fa47e699bbee583a6fcb21a7eff353acf931388e72ea3b284cc81fa"
+      "sha256": "3c45757b19dbe530c9e4f118087ac6c9d3ac79659dbcb72232bc93813ed64850"
     },
     {
       "path": "upstream/data/aethersailor/Custom_Clash_Full.ini",
@@ -141,32 +141,32 @@
       "sha256": "8272f6b8398d339129f22601890a1d1fe812f18beeda8b1483e4a1ef94ab4f25"
     },
     {
-      "path": "upstream/records/aethersailor/rules/Custom_Direct_Classical_IP.json",
+      "path": "upstream/records/aethersailor/rules/custom-direct-classical-ip.json",
       "size_bytes": 6534,
       "sha256": "677d57396988afd4f8f3eff0e9261c587336abff3e2f1f28c07e877460f75bf2"
     },
     {
-      "path": "upstream/records/aethersailor/rules/Custom_Direct_Domain.json",
+      "path": "upstream/records/aethersailor/rules/custom-direct-domain.json",
       "size_bytes": 37270,
       "sha256": "2d996db5a4ecf401b0f51781b7d0ee522e800a325d395cb3caf6a6cf9af9b527"
     },
     {
-      "path": "upstream/records/aethersailor/rules/Custom_Port_Direct.json",
+      "path": "upstream/records/aethersailor/rules/custom-port-direct.json",
       "size_bytes": 133,
       "sha256": "d0f0e0a251888d996ff5166701783b6187fef56587a33286cb5b3a876f723e75"
     },
     {
-      "path": "upstream/records/aethersailor/rules/Custom_Proxy_Classical_IP.json",
+      "path": "upstream/records/aethersailor/rules/custom-proxy-classical-ip.json",
       "size_bytes": 103,
       "sha256": "4ba09d4f81959c2683b2bcf70627710f35af0c7110dbb395089809425bee9d82"
     },
     {
-      "path": "upstream/records/aethersailor/rules/Custom_Proxy_Domain.json",
+      "path": "upstream/records/aethersailor/rules/custom-proxy-domain.json",
       "size_bytes": 661,
       "sha256": "fb8844826729a7196708edde55d5423ec472f684b57b6baf109faef15315b7d9"
     },
     {
-      "path": "upstream/records/aethersailor/rules/Steam_CDN_Classical.json",
+      "path": "upstream/records/aethersailor/rules/steam-cdn-classical.json",
       "size_bytes": 842,
       "sha256": "67d4ecac3508d45dca848d8a82eada5c5b57a97b9bbf20a90bdebca16fdce69b"
     },
