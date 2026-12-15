@@ -78,6 +78,16 @@ func TestValidateArtifactRejectsUnsafeAndCaseCollidingPaths(t *testing.T) {
 	}
 }
 
+func TestValidateArtifactRejectsWindowsReservedAndTrailingDotPaths(t *testing.T) {
+	for _, name := range []string{"data/CON.txt", "records/lpt9.dat", "data/trailing."} {
+		root := makeArtifact(t)
+		writeArtifactFile(t, root, name, "x")
+		if err := validateArtifact(root); err == nil {
+			t.Errorf("validateArtifact() accepted Windows-incompatible path %q", name)
+		}
+	}
+}
+
 func TestValidateArtifactRejectsTooManyEntries(t *testing.T) {
 	root := makeArtifact(t)
 	for i := 0; i <= maxArtifactEntries; i++ {

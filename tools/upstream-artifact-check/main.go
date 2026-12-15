@@ -73,8 +73,11 @@ func validateArtifact(root string) error {
 		relative = filepath.ToSlash(relative)
 		parts := strings.Split(relative, "/")
 		for _, part := range parts {
-			if part == "." || part == ".." || !safePathComponent.MatchString(part) {
+			if part == "." || part == ".." || strings.HasSuffix(part, ".") || !safePathComponent.MatchString(part) {
 				return fmt.Errorf("artifact contains an unsafe path: %q", relative)
+			}
+			if isWindowsReservedComponent(part) {
+				return fmt.Errorf("artifact contains a Windows-reserved path: %q", relative)
 			}
 			if strings.EqualFold(part, ".git") {
 				return fmt.Errorf("artifact contains a reserved path: %q", relative)
@@ -117,4 +120,17 @@ func validateArtifact(root string) error {
 		return fmt.Errorf("validate artifact entries: %w", err)
 	}
 	return nil
+}
+
+func isWindowsReservedComponent(part string) bool {
+	stem, _, _ := strings.Cut(part, ".")
+	stem = strings.ToUpper(stem)
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	if len(stem) == 4 && (strings.HasPrefix(stem, "COM") || strings.HasPrefix(stem, "LPT")) {
+		return stem[3] >= '1' && stem[3] <= '9'
+	}
+	return false
 }

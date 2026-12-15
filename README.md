@@ -29,7 +29,7 @@
 
 ## 构建与下载
 
-工作流在推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。同步 job 保留原始快照并生成可读记录；build job 校验记录清单后从已提交的记录构建。sing-box 与 Mihomo 的 release 资产在执行前按对应发布元数据中的 SHA-256 校验，工具版本与摘要记入 `upstream/records/manifest.json`。
+工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验；不会同步或提交上游更新。同步 job 保留原始快照并生成可读记录；分支构建 job 校验记录清单后从已提交的记录构建。sing-box 与 Mihomo 的 release 资产在执行前按对应发布元数据中的 SHA-256 校验，工具版本与摘要记入 `upstream/records/manifest.json`。
 
 从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 最近一次成功运行下载名称以 `route-rules-<commit>-build-` 开头的工件。工件保留 30 天，包含渲染后的运行配置和非空 SRS 文件；下载后保留 `config/` 目录结构。空规则集不会生成文件，其运行配置引用也会被移除。
 

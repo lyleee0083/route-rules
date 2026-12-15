@@ -7,7 +7,7 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
 - Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
 - Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries covered by higher-priority custom rules, then merge the residual reject matchers into `route-upstream-reject.srs`.
-- License: upstream identifies GPL-3.0; a copy is retained at [`licenses/217heidai-adblockfilters-license.txt`](licenses/217heidai-adblockfilters-license.txt).
+- License: upstream identifies GPL-3.0; its identical license text is retained once at [`licenses/gpl-3.0.txt`](licenses/gpl-3.0.txt), which also applies to Loyalsoldier's source below.
 
 ## China IPv4 direct sources
 
@@ -43,7 +43,7 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - Use: decode only categories listed in the fixed Aethersailor action map. GeoSite domain types become `domain`, `domain_suffix`, `domain_keyword`, or `domain_regex`; GeoIP entries become IPv4 CIDRs. IPv6 CIDRs are discarded by policy.
 - Audit: both files are downloaded from one release tag and checked against upstream SHA-256 files. `upstream/data/loyalsoldier/geodata-content-snapshot.json` fingerprints the effective mapped category contents after this project's GeoSite attribute/exclusion and GeoIP IPv4 policies, so changes from Loyalsoldier processing and GeoIP data are visible by category.
 - Provenance: the snapshot records current observed source HEADs for V2Fly, Loyalsoldier's builder and source repositories. Loyalsoldier does not publish a complete per-release input revision manifest, so those HEADs are not asserted as the exact commits used to build the tagged artifact.
-- License: upstream identifies GPL-3.0; see [`licenses/loyalsoldier-v2ray-rules-dat-license.txt`](licenses/loyalsoldier-v2ray-rules-dat-license.txt).
+- License: upstream identifies GPL-3.0; see the shared [`licenses/gpl-3.0.txt`](licenses/gpl-3.0.txt) copy.
 
 ## GeoSite include relationship snapshot
 
@@ -60,6 +60,6 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 ## Build and outputs
 
-GitHub Actions runs on push to `sing-box`, manual dispatch, and daily at 00:00 China Standard Time (16:00 UTC). It downloads upstream inputs, synchronizes and commits changed snapshots under [`upstream/data/`](upstream/data/), then copies those committed files into the build workspace. The GeoSite include review reads the committed relationship snapshot, not a second live download. The workflow decompiles the 217heidai SRS with the latest stable sing-box, converts Aethersailor MRS with Mihomo, decodes mapped Loyalsoldier DAT categories, merges all inputs by fixed priority, and compiles up to six matcher-only SRS files grouped by route/DNS purpose and final action. Each successful run uploads the rendered runtime template and non-empty SRS files as an Artifact retained for 30 days. Empty rule sets and intermediate files are omitted from the Artifact. Custom policy input lives under `custom/`; upstream source snapshots, fixed mappings, and index baseline live under `upstream/`. No command-line binaries or `dist` branch are published.
+GitHub Actions runs on pull requests targeting `sing-box`, pushes to `sing-box`, manual dispatch, and daily at 00:00 China Standard Time (16:00 UTC). Pull requests run the complete build against their committed records with read-only repository permissions; they do not download or publish refreshed upstream snapshots. Push, manual, and scheduled runs download upstream inputs, synchronize and commit changed snapshots under [`upstream/data/`](upstream/data/), then copy those committed files into the build workspace. The GeoSite include review reads the committed relationship snapshot, not a second live download. The workflow decompiles the 217heidai SRS with the latest stable sing-box, converts Aethersailor MRS with Mihomo, decodes mapped Loyalsoldier DAT categories, merges all inputs by fixed priority, and compiles up to six matcher-only SRS files grouped by route/DNS purpose and final action. Each successful run uploads the rendered runtime template and non-empty SRS files as an Artifact retained for 30 days. Empty rule sets and intermediate files are omitted from the Artifact. Custom policy input lives under `custom/`; upstream source snapshots, fixed mappings, and index baseline live under `upstream/`. No command-line binaries or `dist` branch are published.
 
 The template JSON is a runtime configuration maintained in the repository; it is manually edited and contains no personal subscription data. Custom policy input is maintained separately under `custom/`. SRS files contain matchers only; routing actions are defined by the runtime template.

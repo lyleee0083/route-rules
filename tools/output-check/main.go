@@ -98,8 +98,17 @@ type dnsRule struct {
 	NoDrop  bool     `json:"no_drop"`
 }
 
+type outboundSecurity struct {
+	Type string `json:"type"`
+	Tag  string `json:"tag"`
+	TLS  struct {
+		Insecure bool `json:"insecure"`
+	} `json:"tls"`
+}
+
 type runtimeConfig struct {
-	Inbounds []struct {
+	Outbounds []outboundSecurity `json:"outbounds"`
+	Inbounds  []struct {
 		Type        string   `json:"type"`
 		AutoRoute   bool     `json:"auto_route"`
 		StrictRoute bool     `json:"strict_route"`
@@ -138,15 +147,16 @@ func main() {
 	rulesDir := flag.String("rules-dir", "dist/config", "Directory containing final JSON and SRS files")
 	decompiledDir := flag.String("decompiled-dir", "work/decompiled", "Directory containing decompiled final SRS JSON files")
 	sourceDir := flag.String("source-dir", "work/rulesets", "Directory containing merged intermediate rule sources")
+	examplesPath := flag.String("examples", "", "Optional outbound example JSON to check for disabled TLS verification")
 	flag.Parse()
 
-	if err := check(*configPath, *rulesDir, *decompiledDir, *sourceDir); err != nil {
+	if err := check(*configPath, *rulesDir, *decompiledDir, *sourceDir, *examplesPath); err != nil {
 		fmt.Fprintln(os.Stderr, "output-check:", err)
 		os.Exit(1)
 	}
 }
 
-func check(configPath, rulesDir, decompiledDir, sourceDir string) error {
+func check(configPath, rulesDir, decompiledDir, sourceDir, examplesPath string) error {
 	configData, err := os.ReadFile(configPath)
 	if err != nil {
 		return fmt.Errorf("read runtime JSON: %w", err)
@@ -157,6 +167,11 @@ func check(configPath, rulesDir, decompiledDir, sourceDir string) error {
 	}
 	if err := checkRuntime(config); err != nil {
 		return err
+	}
+	if examplesPath != "" {
+		if err := checkOutboundExamples(examplesPath); err != nil {
+			return err
+		}
 	}
 
 	sets, err := loadFinalSets(decompiledDir)
@@ -200,6 +215,9 @@ func check(configPath, rulesDir, decompiledDir, sourceDir string) error {
 }
 
 func checkRuntime(config runtimeConfig) error {
+	if err := checkOutboundTLS(config.Outbounds); err != nil {
+		return err
+	}
 	if !config.DNS.ReverseMapping {
 		return errors.New("DNS reverse_mapping must be enabled so resolved IP connections can use domain route policy")
 	}
@@ -279,6 +297,36 @@ func checkRuntime(config runtimeConfig) error {
 	}
 	if err := requireDNSServer(servers, "dns-cloudflare", "1.1.1.1", "PROXY", "cloudflare-dns.com"); err != nil {
 		return err
+	}
+	return nil
+}
+
+func checkOutboundExamples(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read outbound examples: %w", err)
+	}
+	var config struct {
+		Outbounds []outboundSecurity `json:"outbounds"`
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		return fmt.Errorf("parse outbound examples: %w", err)
+	}
+	if len(config.Outbounds) == 0 {
+		return errors.New("outbound examples contain no outbounds")
+	}
+	return checkOutboundTLS(config.Outbounds)
+}
+
+func checkOutboundTLS(outbounds []outboundSecurity) error {
+	for _, outbound := range outbounds {
+		if outbound.TLS.Insecure {
+			name := outbound.Tag
+			if name == "" {
+				name = outbound.Type
+			}
+			return fmt.Errorf("outbound %q disables TLS certificate verification", name)
+		}
 	}
 	return nil
 }
