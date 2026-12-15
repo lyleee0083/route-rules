@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/pathcheck"
 )
 
 type matcherRule struct {
@@ -203,7 +205,7 @@ func check(configPath, rulesDir, decompiledDir, sourceDir, examplesPath string) 
 	if err := checkDNSDomainRouting(config, sets); err != nil {
 		return err
 	}
-	if err := checkArtifactFiles(rulesDir); err != nil {
+	if err := checkArtifactFiles(rulesDir, config); err != nil {
 		return err
 	}
 
@@ -478,25 +480,32 @@ func loadSourceSets(dir string) (map[string]matcherSets, error) {
 }
 
 func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matcherSets) error {
+	if err := pathcheck.CheckDirectory(rulesDir); err != nil {
+		return fmt.Errorf("inspect rule-set output directory %q: %w", rulesDir, err)
+	}
+
 	refs := make(map[string]setReference)
 	referencedFiles := make(map[string]struct{})
 	for _, ref := range config.Route.RuleSet {
-		if ref.Tag == "" || ref.Path == "" || ref.Type != "local" || ref.Format != "binary" {
-			return fmt.Errorf("invalid local binary rule-set reference: %+v", ref)
+		if _, err := validateRuleSetReference(ref); err != nil {
+			return err
 		}
 		if _, duplicate := refs[ref.Tag]; duplicate {
 			return fmt.Errorf("duplicate rule-set tag %q", ref.Tag)
 		}
 		refs[ref.Tag] = ref
-		path := filepath.Join(filepath.Dir(rulesDir), filepath.FromSlash(ref.Path))
-		if _, err := os.Stat(path); err != nil {
-			return fmt.Errorf("rule-set %q points to missing file %s", ref.Tag, path)
+		artifactPath := filepath.Join(filepath.Dir(filepath.Clean(rulesDir)), filepath.FromSlash(ref.Path))
+		fileInfo, err := os.Lstat(artifactPath)
+		if err != nil {
+			return fmt.Errorf("inspect rule-set %q output %s: %w", ref.Tag, artifactPath, err)
 		}
-		name := strings.TrimSuffix(filepath.Base(ref.Path), ".srs")
-		if _, ok := sets[name]; !ok {
+		if !fileInfo.Mode().IsRegular() {
+			return fmt.Errorf("rule-set %q output %s is not a regular file", ref.Tag, artifactPath)
+		}
+		if _, ok := sets[ref.Tag]; !ok {
 			return fmt.Errorf("rule-set %q has no decompiled final SRS", ref.Tag)
 		}
-		referencedFiles[name] = struct{}{}
+		referencedFiles[ref.Tag] = struct{}{}
 	}
 	for name := range sets {
 		if _, ok := referencedFiles[name]; !ok {
@@ -955,22 +964,54 @@ func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matche
 	return nil
 }
 
-func checkArtifactFiles(dir string) error {
+var ruleSetTagPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+func validateRuleSetReference(ref setReference) (string, error) {
+	if !ruleSetTagPattern.MatchString(ref.Tag) || ref.Type != "local" || ref.Format != "binary" {
+		return "", fmt.Errorf("invalid local binary rule-set reference: %+v", ref)
+	}
+	wantPath := "config/" + ref.Tag + ".srs"
+	if ref.Path != wantPath {
+		return "", fmt.Errorf("rule-set %q path = %q, want %q", ref.Tag, ref.Path, wantPath)
+	}
+	return ref.Tag + ".srs", nil
+}
+
+func checkArtifactFiles(dir string, config runtimeConfig) error {
+	if err := pathcheck.CheckDirectory(dir); err != nil {
+		return fmt.Errorf("inspect Artifact directory %q: %w", dir, err)
+	}
+	expected := map[string]struct{}{"sing-box.runtime.template.json": {}}
+	for _, ref := range config.Route.RuleSet {
+		name, err := validateRuleSetReference(ref)
+		if err != nil {
+			return err
+		}
+		expected[name] = struct{}{}
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
+	actual := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() {
-			return fmt.Errorf("unexpected nested output directory %q", entry.Name())
+		if _, ok := expected[entry.Name()]; !ok {
+			return fmt.Errorf("unexpected Artifact file %q", entry.Name())
 		}
-		ext := strings.ToLower(filepath.Ext(entry.Name()))
-		if ext != ".json" && ext != ".srs" {
-			return fmt.Errorf("unexpected Artifact file %q; only JSON and SRS are allowed", entry.Name())
+		entryPath := filepath.Join(dir, entry.Name())
+		info, err := os.Lstat(entryPath)
+		if err != nil {
+			return fmt.Errorf("inspect Artifact entry %q: %w", entry.Name(), err)
 		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("unexpected non-regular output entry %q", entry.Name())
+		}
+		actual[entry.Name()] = struct{}{}
 	}
-	if _, err := os.Stat(filepath.Join(dir, "sing-box.runtime.template.json")); err != nil {
-		return errors.New("Artifact is missing sing-box.runtime.template.json")
+	for name := range expected {
+		if _, ok := actual[name]; !ok {
+			return fmt.Errorf("Artifact is missing expected file %q", name)
+		}
 	}
 	return nil
 }
