@@ -537,7 +537,7 @@ jobs:
             name="$(basename "$ruleset" .srs)"
             "$compiler" rule-set decompile "$ruleset" -o "work/decompiled/${name}.json"
           done
-          go run ./cmd/output-check \
+          go run ./tools/output-check \
             -config dist/config/sing-box.runtime.template.json \
             -rules-dir dist/config \
             -decompiled-dir work/decompiled \

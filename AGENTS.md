@@ -13,14 +13,15 @@
 Before changing the project, inspect the branch, commit, and complete working tree. Then read:
 
 1. [`README.md`](README.md)
-2. [`docs/plan.md`](docs/plan.md)
-3. [`docs/custom-settings.md`](docs/custom-settings.md)
+2. [`docs/architecture.md`](docs/architecture.md)
+3. [`docs/runtime-configuration.md`](docs/runtime-configuration.md)
 4. [`docs/custom-rules.md`](docs/custom-rules.md)
-5. [`docs/sing-box-runtime.md`](docs/sing-box-runtime.md)
-6. [`UPSTREAM-NOTICE.md`](UPSTREAM-NOTICE.md)
-7. [`upstream/README.md`](upstream/README.md) and [`upstream/records/README.md`](upstream/records/README.md)
+5. [`UPSTREAM-NOTICE.md`](UPSTREAM-NOTICE.md)
+6. [`upstream/README.md`](upstream/README.md) and [`upstream/records/README.md`](upstream/records/README.md)
 
-For changes to automation, also read [`.github/workflows/build.yml`](.github/workflows/build.yml). Reconcile the project handoff with the checkout before resuming active work.
+Also reconcile the [project handoff](docs/PROJECT_HANDOFF.md) with the checkout. For changes to automation, read [`.github/workflows/build.yml`](.github/workflows/build.yml).
+
+Put data transformation and import commands under `cmd/`; put review, validation, and artifact-check commands under `tools/`.
 
 ## Build and checks
 
