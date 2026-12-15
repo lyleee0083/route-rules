@@ -304,6 +304,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Set up Go for artifact validation
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
       - name: Download upstream snapshot artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -313,35 +319,13 @@ jobs:
       - name: Validate and stage upstream snapshots and records
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import stat
-          import sys
-
-          root = Path("work/upstream-artifact")
-          if root.is_symlink() or not root.is_dir():
-              sys.exit("Upstream artifact root is missing or is not a directory")
-          if {entry.name for entry in root.iterdir()} != {"data", "records"}:
-              sys.exit("Upstream artifact contains unexpected top-level paths")
-          for name in ("data", "records"):
-              base = root / name
-              if base.is_symlink() or not base.is_dir():
-                  sys.exit(f"Upstream artifact is missing the {name} directory")
-              for entry in base.rglob("*"):
-                  relative_parts = entry.relative_to(root).parts
-                  if any(part.casefold() == ".git" for part in relative_parts):
-                      sys.exit(f"Upstream artifact contains a reserved path: {entry}")
-                  mode = entry.lstat().st_mode
-                  if stat.S_ISLNK(mode):
-                      sys.exit(f"Upstream artifact contains a symbolic link: {entry}")
-                  if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
-                      sys.exit(f"Upstream artifact contains a special file: {entry}")
-          PY
+          go run ./tools/upstream-artifact-check -root work/upstream-artifact
 
           rm -rf upstream/data upstream/records
           mkdir -p upstream/data upstream/records
           cp -a work/upstream-artifact/data/. upstream/data/
           cp -a work/upstream-artifact/records/. upstream/records/
+          go run ./cmd/snapshot-records -check
           git add -A -- upstream/data upstream/records
           python3 - <<'PY'
           import subprocess
