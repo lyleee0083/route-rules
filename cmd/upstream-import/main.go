@@ -186,10 +186,7 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snaps
 					return fmt.Errorf("%s source %s for build: %w", action.name, name, err)
 				}
 			case ".yaml", ".yml":
-				var excludedDestinationPorts []int
-				if name == "Custom_Port_Direct.yaml" {
-					excludedDestinationPorts = []int{53, 3478, 19302}
-				}
+				excludedDestinationPorts := customPortDirectExcludedPorts(name)
 				if err := addClassicalYAML(path, sourceMatchers, nil, true); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
 				}
@@ -1224,6 +1221,13 @@ func addPortValue(destination sets, kind, value string, excludedDestinationPorts
 		if kind != "port" || !containsInt(excludedDestinationPorts, port) {
 			destination.add(kind, strconv.Itoa(port))
 		}
+	}
+	return nil
+}
+
+func customPortDirectExcludedPorts(name string) []int {
+	if name == "Custom_Port_Direct.yaml" {
+		return []int{53, 80, 443, 3478, 19302}
 	}
 	return nil
 }
