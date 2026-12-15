@@ -7,7 +7,7 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
 - Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
 - Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries covered by higher-priority custom rules, then merge the residual reject matchers into `route-upstream-reject.srs`.
-- License: upstream identifies GPL-3.0; a copy is retained at [`LICENSES/217heidai-adblockfilters-LICENSE.txt`](LICENSES/217heidai-adblockfilters-LICENSE.txt).
+- License: upstream identifies GPL-3.0; a copy is retained at [`licenses/217heidai-adblockfilters-license.txt`](licenses/217heidai-adblockfilters-license.txt).
 
 ## China IPv4 direct sources
 
@@ -43,14 +43,14 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - Use: decode only categories listed in the fixed Aethersailor action map. GeoSite domain types become `domain`, `domain_suffix`, `domain_keyword`, or `domain_regex`; GeoIP entries become IPv4 CIDRs. IPv6 CIDRs are discarded by policy.
 - Audit: both files are downloaded from one release tag and checked against upstream SHA-256 files. `upstream/data/loyalsoldier/geodata-content-snapshot.json` fingerprints the effective mapped category contents after this project's GeoSite attribute/exclusion and GeoIP IPv4 policies, so changes from Loyalsoldier processing and GeoIP data are visible by category.
 - Provenance: the snapshot records current observed source HEADs for V2Fly, Loyalsoldier's builder and source repositories. Loyalsoldier does not publish a complete per-release input revision manifest, so those HEADs are not asserted as the exact commits used to build the tagged artifact.
-- License: upstream identifies GPL-3.0; see [`LICENSES/loyalsoldier-v2ray-rules-dat-LICENSE.txt`](LICENSES/loyalsoldier-v2ray-rules-dat-LICENSE.txt).
+- License: upstream identifies GPL-3.0; see [`licenses/loyalsoldier-v2ray-rules-dat-license.txt`](licenses/loyalsoldier-v2ray-rules-dat-license.txt).
 
 ## GeoSite include relationship snapshot
 
 - Source: [`v2fly/domain-list-community`](https://github.com/v2fly/domain-list-community), category files under `data/`.
 - Snapshot: [`upstream/data/v2fly/geosite-include-snapshot.json`](upstream/data/v2fly/geosite-include-snapshot.json), generated from include paths that connect mapped GeoSite categories.
 - Use: compare the committed snapshot with [`upstream/geosite-include-manifest.json`](upstream/geosite-include-manifest.json) and the fixed exclusion map. Relationship additions/removals or path/attribute changes produce a review report and hold the build.
-- License: MIT; see [`LICENSES/v2fly-domain-list-community-LICENSE.txt`](LICENSES/v2fly-domain-list-community-LICENSE.txt).
+- License: MIT; see [`licenses/v2fly-domain-list-community-license.txt`](licenses/v2fly-domain-list-community-license.txt).
 
 ## Transformation tools
 

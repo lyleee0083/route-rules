@@ -16,6 +16,6 @@ This directory stores retained raw upstream snapshots, not the build inputs. Git
 
 The mapped Aethersailor rule data is attributed to Aethersailor and identified by GitHub as [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). This project converts selected inputs to sing-box matchers, normalizes and deduplicates them, applies its fixed action priority, and compiles SRS output. Adapted Aethersailor rule data is shared under CC BY-SA 4.0.
 
-The GeoSite include relationship snapshot is derived from the V2Fly domain-list-community category files, distributed under MIT; see [`../../LICENSES/v2fly-domain-list-community-LICENSE.txt`](../../LICENSES/v2fly-domain-list-community-LICENSE.txt). The Loyalsoldier content snapshot fingerprints the final mapped category data from the published `.dat` files; it is not a copy of their source lists.
+The GeoSite include relationship snapshot is derived from the V2Fly domain-list-community category files, distributed under MIT; see [`../../licenses/v2fly-domain-list-community-license.txt`](../../licenses/v2fly-domain-list-community-license.txt). The Loyalsoldier content snapshot fingerprints the final mapped category data from the published `.dat` files; it is not a copy of their source lists.
 
 These are source snapshots, not generated SRS outputs. Build intermediates remain temporary, and the downloadable build Artifact contains only the runtime JSON and non-empty SRS files.

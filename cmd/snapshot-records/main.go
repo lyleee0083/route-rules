@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/recordpath"
 )
 
 type fileDigest struct {
@@ -118,7 +120,7 @@ func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, s
 		"Steam_CDN_Classical.yaml",
 	} {
 		sourceRecords["upstream/data/aethersailor/rule/"+name] = []string{
-			"upstream/records/aethersailor/rules/" + strings.TrimSuffix(name, filepath.Ext(name)) + ".json",
+			"upstream/records/aethersailor/rules/" + recordpath.ForSource(name),
 		}
 	}
 	for source, outputs := range sourceRecords {

@@ -10,7 +10,7 @@
 - `loyalsoldier/geoip.jsonl`: every GeoIP category CIDR, one JSON object per line. IPv4 and IPv6 source entries are retained even though runtime policy may exclude IPv6.
 - `loyalsoldier/geodata-content-snapshot.json` and `v2fly/geosite-include-snapshot.json`: canonical JSON records of mapped data fingerprints and include relationships.
 - `aethersailor/index.json`: canonical semantic index declarations; comments, ordering, formatting, and polling intervals are excluded.
-- `aethersailor/rules/*.json`: each mapped MRS/YAML source converted to canonical matcher records. These are source records; the separate `build/*.json` records apply the existing runtime exclusions, such as excluded destination ports and IPv6 policy.
+- `aethersailor/rules/*.json`: each mapped MRS/YAML source converted to canonical matcher records. Record filenames use lowercase kebab case derived from the source stem; raw snapshots keep their exact upstream filenames. These are source records; the separate `build/*.json` records apply the existing runtime exclusions, such as excluded destination ports and IPv6 policy.
 - `build/*.json`: normalized upstream matcher aggregates consumed by the final rule merge.
 
 JSONL rows are sorted and deduplicated. Each row is a complete source data record, so Git diffs show changed categories and matcher values instead of only a binary snapshot hash.

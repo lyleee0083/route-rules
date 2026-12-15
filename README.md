@@ -25,7 +25,7 @@
 | [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | 固定映射的域名、IP、端口和服务分类 |
 | [Clang IPNetDB](https://ispip.clang.cn/all_cn.txt)、[Clang APNIC](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
 
-上游链接、转换方式、许可和再分发限制见[上游来源说明](UPSTREAM-NOTICE.md)。
+上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream-notice.md)。
 
 ## 构建与下载
 
@@ -40,13 +40,14 @@
 | `config/` | 运行配置模板、脱敏出站示例及构建工件路径 |
 | `custom/` | 仓库维护的自定义规则输入 |
 | `cmd/` | 上游导入、记录转换和规则合并命令 |
+| `internal/` | 命令和清单共用的内部路径规则 |
 | `tools/` | 来源索引、数据和构建工件校验器 |
 | `upstream/data/` | 保留的上游原始快照 |
 | `upstream/records/` | 从快照生成的记录、构建输入和哈希清单 |
 | `upstream/` | 上游固定策略映射和已接受基线 |
 | `docs/` | 架构、运行配置和自定义规则说明 |
 | `.github/workflows/` | 自动同步、检查和构建流程 |
-| `LICENSES/` | 随仓库保存的上游许可副本 |
+| `licenses/` | 随仓库保存的上游许可副本 |
 
 ## 配置说明
 
@@ -55,9 +56,9 @@
 - [项目架构](docs/architecture.md)
 - [运行配置说明](docs/runtime-configuration.md)
 - [自定义规则格式与优先级](docs/custom-rules.md)
-- [项目交接记录](docs/PROJECT_HANDOFF.md)
-- [上游来源与许可](UPSTREAM-NOTICE.md)
+- [项目交接记录](docs/project-handoff.md)
+- [上游来源与许可](upstream-notice.md)
 
 ## 许可
 
-本仓库尚未为项目自编代码、配置和自定义规则指定许可证；`LICENSES/` 只保存上游项目的许可副本。使用、修改或再分发包含第三方规则数据的构建产物前，请阅读各上游项目的许可和[来源说明](UPSTREAM-NOTICE.md)。
+本仓库尚未为项目自编代码、配置和自定义规则指定许可证；`licenses/` 只保存上游项目的许可副本。使用、修改或再分发包含第三方规则数据的构建产物前，请阅读各上游项目的许可和[来源说明](upstream-notice.md)。

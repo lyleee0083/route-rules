@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/recordpath"
 )
 
 type ruleSet struct {
@@ -198,7 +200,7 @@ func importSources(dataDir, policyPath, geoSitePath, geoIPPath, outputDir, snaps
 			}
 			mergeSets(action.set, buildMatchers)
 			if recordsDir != "" {
-				recordName := strings.TrimSuffix(name, filepath.Ext(name)) + ".json"
+				recordName := recordpath.ForSource(name)
 				if err := writeRuleSet(filepath.Join(recordsDir, "aethersailor", "rules", recordName), sourceMatchers); err != nil {
 					return fmt.Errorf("write Aethersailor record %s: %w", name, err)
 				}

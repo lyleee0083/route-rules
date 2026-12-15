@@ -16,10 +16,10 @@ Before changing the project, inspect the branch, commit, and complete working tr
 2. [`docs/architecture.md`](docs/architecture.md)
 3. [`docs/runtime-configuration.md`](docs/runtime-configuration.md)
 4. [`docs/custom-rules.md`](docs/custom-rules.md)
-5. [`UPSTREAM-NOTICE.md`](UPSTREAM-NOTICE.md)
+5. [`upstream-notice.md`](upstream-notice.md)
 6. [`upstream/README.md`](upstream/README.md) and [`upstream/records/README.md`](upstream/records/README.md)
 
-Also reconcile the [project handoff](docs/PROJECT_HANDOFF.md) with the checkout. For changes to automation, read [`.github/workflows/build.yml`](.github/workflows/build.yml).
+Also reconcile the [project handoff](docs/project-handoff.md) with the checkout. For changes to automation, read [`.github/workflows/build.yml`](.github/workflows/build.yml).
 
 Put data transformation and import commands under `cmd/`; put review, validation, and artifact-check commands under `tools/`.
 
