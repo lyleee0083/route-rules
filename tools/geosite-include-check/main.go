@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/pathcheck"
 )
 
 type policyMap struct {
@@ -162,17 +164,21 @@ func mappedCategories(policy policyMap) []string {
 }
 
 func buildSnapshot(sourceDir string, categories []string, sourceRevision string) (snapshot, error) {
+	if err := pathcheck.CheckDirectory(sourceDir); err != nil {
+		return snapshot{}, fmt.Errorf("inspect source directory %q: %w", sourceDir, err)
+	}
+
 	graph := make(map[string][]includeEdge)
 	loaded := make(map[string]bool)
 	missingRoots := make([]string, 0)
 	for _, root := range categories {
-		path := filepath.Join(sourceDir, filepath.FromSlash(root))
-		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		_, err := resolveCategoryPath(sourceDir, root)
+		if errors.Is(err, os.ErrNotExist) {
 			missingRoots = append(missingRoots, root)
 			loaded[root] = true
 			continue
 		} else if err != nil {
-			return snapshot{}, fmt.Errorf("stat category %q: %w", root, err)
+			return snapshot{}, fmt.Errorf("resolve category %q: %w", root, err)
 		}
 		queue := []string{root}
 		for len(queue) > 0 {
@@ -182,18 +188,20 @@ func buildSnapshot(sourceDir string, categories []string, sourceRevision string)
 				continue
 			}
 			loaded[category] = true
-			path := filepath.Join(sourceDir, filepath.FromSlash(category))
-			edges, err := readIncludes(path)
+			categoryPath, err := resolveCategoryPath(sourceDir, category)
+			if err != nil {
+				return snapshot{}, fmt.Errorf("resolve category %q: %w", category, err)
+			}
+			edges, err := readIncludes(categoryPath)
 			if err != nil {
 				return snapshot{}, fmt.Errorf("read category %q: %w", category, err)
 			}
 			graph[category] = edges
 			for _, edge := range edges {
-				childPath := filepath.Join(sourceDir, filepath.FromSlash(edge.child))
-				if _, err := os.Stat(childPath); errors.Is(err, os.ErrNotExist) {
+				if _, err := resolveCategoryPath(sourceDir, edge.child); errors.Is(err, os.ErrNotExist) {
 					return snapshot{}, fmt.Errorf("category %q includes missing category %q", category, edge.child)
 				} else if err != nil {
-					return snapshot{}, fmt.Errorf("stat included category %q: %w", edge.child, err)
+					return snapshot{}, fmt.Errorf("resolve included category %q: %w", edge.child, err)
 				}
 				queue = append(queue, edge.child)
 			}
@@ -232,6 +240,34 @@ func buildSnapshot(sourceDir string, categories []string, sourceRevision string)
 	relevant = uniqueIncludes(relevant)
 	sort.Strings(missingRoots)
 	return snapshot{SchemaVersion: 1, SourceRevision: sourceRevision, Categories: categories, Relations: relations, Includes: relevant, MissingRoots: missingRoots}, nil
+}
+
+func resolveCategoryPath(sourceDir, category string) (string, error) {
+	if !validIncludePath(category) {
+		return "", fmt.Errorf("category must be a relative path within the source directory, got %q", category)
+	}
+	current := sourceDir
+	parts := strings.Split(category, "/")
+	for index, part := range parts {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("category path %q contains a symbolic link at %q", category, current)
+		}
+		if index < len(parts)-1 {
+			if !info.IsDir() {
+				return "", fmt.Errorf("category path component %q is not a directory", current)
+			}
+			continue
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("category path %q is not a regular file", current)
+		}
+	}
+	return current, nil
 }
 
 func readIncludes(path string) ([]includeEdge, error) {
