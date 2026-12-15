@@ -111,7 +111,7 @@
     {
       "path": "upstream/data/loyalsoldier/geodata-content-snapshot.json",
       "size_bytes": 11591,
-      "sha256": "4035303737382cf8c66702ff9c52eef5ebf51a3a9e3046a9daa585dc90242a6a"
+      "sha256": "73a94e5d68bae4324c91b3771e8539486ddd6f87301cdf852b64546c874c1a47"
     },
     {
       "path": "upstream/data/loyalsoldier/geoip.dat",
@@ -126,7 +126,7 @@
     {
       "path": "upstream/data/v2fly/geosite-include-snapshot.json",
       "size_bytes": 240490,
-      "sha256": "ec2f806f441d2e6a9815ee6dcdd354f27859ab3fb4add17a59816301c593b6c3"
+      "sha256": "542d25b91a2199c34deda2483910d5bbba84bb67fc4fa0b5525344e435d1476e"
     }
   ],
   "records": [
@@ -203,7 +203,7 @@
     {
       "path": "upstream/records/loyalsoldier/geodata-content-snapshot.json",
       "size_bytes": 11591,
-      "sha256": "28923c8299ca787a9f93535cd7a1d420492c767fa896a74e990ff45f4d4238b8"
+      "sha256": "eae3115c36174903d61eb70a808d0017dd2c957776b5ac076bdd6d6377829f31"
     },
     {
       "path": "upstream/records/loyalsoldier/geoip.jsonl",
@@ -218,7 +218,7 @@
     {
       "path": "upstream/records/v2fly/geosite-include-snapshot.json",
       "size_bytes": 240490,
-      "sha256": "11c90074c980e664fe12f1d0dd1f0afcb7f75e8c43fd9c86d60f33f0e513e9e4"
+      "sha256": "91e3e9464eecbe9325d86d1de55d54ad5a37e78dcacc86b1513562082b6791c0"
     }
   ]
 }
