@@ -35,6 +35,6 @@ A destination-port rule cannot select a DNS resolver because the destination por
 
 ## AnyTLS example
 
-Some AnyTLS subscriptions provide `hpkp`, the SHA-256 fingerprint of the complete server certificate. It is not a browser client fingerprint. To match the source subscription's `insecure=1` setting, the template and AnyTLS example use `tls.insecure: true`; this skips server certificate verification. No certificate fingerprint pin is configured, which reduces TLS identity protection. Do not copy real subscription URLs, node credentials, or fingerprints into this repository.
+The template and AnyTLS example leave certificate verification enabled by default. Some AnyTLS subscriptions provide `hpkp`, the SHA-256 fingerprint of the complete server certificate; it is not a browser client fingerprint. If a provider explicitly requires its source `insecure=1` setting, enable `tls.insecure: true` only in a local configuration after accepting that it skips server certificate verification. No certificate fingerprint pin is configured. Do not copy real subscription URLs, node credentials, or fingerprints into this repository.
 
 The VLESS example in `config/sing-box-outbound-examples.json` retains XHTTP fields from a subscription for comparison. The current official sing-box [V2Ray Transport reference](https://sing-box.sagernet.org/configuration/shared/v2ray-transport/) lists HTTP, WebSocket, QUIC, gRPC, and HTTPUpgrade transports, but not XHTTP; this example is therefore not directly runnable with the official sing-box transport set as written.

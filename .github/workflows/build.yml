@@ -4,12 +4,15 @@ on:
   pull_request:
     branches: [sing-box]
     paths:
+      - ".gitattributes"
+      - ".gitignore"
+      - "AGENTS.md"
       - "cmd/**"
       - "internal/**"
       - "tools/**"
       - "custom/**"
       - "upstream/**"
-      - "config/sing-box.runtime.template.json"
+      - "config/**"
       - "docs/**"
       - "README.md"
       - "upstream-notice.md"
@@ -20,12 +23,15 @@ on:
   push:
     branches: [sing-box]
     paths:
+      - ".gitattributes"
+      - ".gitignore"
+      - "AGENTS.md"
       - "cmd/**"
       - "internal/**"
       - "tools/**"
       - "custom/**"
       - "upstream/**"
-      - "config/sing-box.runtime.template.json"
+      - "config/**"
       - "docs/**"
       - "README.md"
       - "upstream-notice.md"
@@ -67,6 +73,12 @@ jobs:
 
       - name: Run Go vet
         run: go vet ./...
+
+      - name: Validate JSON configuration inputs
+        run: |
+          python3 -m json.tool config/sing-box.runtime.template.json >/dev/null
+          python3 -m json.tool config/sing-box-outbound-examples.json >/dev/null
+          python3 -m json.tool custom/rules.json >/dev/null
 
   sync-upstream:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/sing-box'
@@ -373,7 +385,11 @@ jobs:
           unset GH_TOKEN auth_header
 
   build:
-    needs: commit-upstream
+    needs: [validate, commit-upstream]
+    if: >-
+      always() &&
+      needs.validate.result == 'success' &&
+      (github.event_name == 'pull_request' || needs.commit-upstream.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -382,8 +398,12 @@ jobs:
       - name: Check out committed snapshots
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.commit-upstream.outputs.source_sha }}
+          ref: ${{ github.event_name == 'pull_request' && github.sha || needs.commit-upstream.outputs.source_sha }}
           persist-credentials: false
+
+      - name: Record build source revision
+        id: build-source
+        run: echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -419,7 +439,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ needs.commit-upstream.outputs.source_sha }}-build-geosite-include-review-${{ github.run_id }}-${{ github.run_attempt }}
+          name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-geosite-include-review-${{ github.run_id }}-${{ github.run_attempt }}
           path: work/geosite-include-change-report.md
           if-no-files-found: warn
           retention-days: 30
@@ -442,7 +462,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ needs.commit-upstream.outputs.source_sha }}-build-upstream-index-review-${{ github.run_id }}-${{ github.run_attempt }}
+          name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-upstream-index-review-${{ github.run_id }}-${{ github.run_attempt }}
           path: work/index-change-report.md
           if-no-files-found: warn
           retention-days: 30
@@ -543,12 +563,13 @@ jobs:
             -config dist/config/sing-box.runtime.template.json \
             -rules-dir dist/config \
             -decompiled-dir work/decompiled \
-            -source-dir work/rulesets
+            -source-dir work/rulesets \
+            -examples config/sing-box-outbound-examples.json
 
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ needs.commit-upstream.outputs.source_sha }}-build-${{ github.run_id }}-${{ github.run_attempt }}
+          name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
