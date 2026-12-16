@@ -95,8 +95,8 @@
       {
         "action": "direct",
         "category": "cn",
-        "matcher_count": 108533,
-        "sha256": "f3991a59454702184910b9ed1baebb443080ec5c709b652a57f8926bd4c6d154"
+        "matcher_count": 108488,
+        "sha256": "f47b1a4e03c54601b4e4b2c78a1d63dfc020563541f31e7e9fc68e3202924a40"
       },
       {
         "action": "direct",
@@ -143,8 +143,8 @@
       {
         "action": "proxy",
         "category": "category-ai-!cn",
-        "matcher_count": 184,
-        "sha256": "11459a7acee1d2b3dc12278ecb274cef00d264b4b0b50425d294b483a5d296d0"
+        "matcher_count": 185,
+        "sha256": "1f73141408f50d4776111fa5eee4e014f8d797d31759e38b48184494d7da20de"
       },
       {
         "action": "proxy",
@@ -233,8 +233,8 @@
       {
         "action": "proxy",
         "category": "geolocation-!cn",
-        "matcher_count": 17813,
-        "sha256": "dac7cadb08c71993d40fa8d730aea8c2a0cdfd0e913a23c8dc988388de7e5d3a"
+        "matcher_count": 17818,
+        "sha256": "34c027a00bbd551ab0f9852db1e45f2f0eb419ec9e828bae94656e37dc247d31"
       },
       {
         "action": "proxy",
@@ -251,8 +251,8 @@
       {
         "action": "proxy",
         "category": "google",
-        "matcher_count": 902,
-        "sha256": "7f95613f6698771abe13970fbec7b93f1a57d6b0df473a8c78878b3bbde4be57"
+        "matcher_count": 903,
+        "sha256": "9810282e3d48ef0ae41eb852a73dac911a209944ce42194c134b7fa42d080a01"
       },
       {
         "action": "proxy",
@@ -335,8 +335,8 @@
       {
         "action": "proxy",
         "category": "youtube",
-        "matcher_count": 178,
-        "sha256": "cb0f4beae9014cc20bfa7a17c96ae7c118abef99099ef8e58fe0e03f45e941ec"
+        "matcher_count": 179,
+        "sha256": "0c02f959d390e4a758aa21afef862d9f506a36144c0e8aab3490bbcfcd392901"
       },
       {
         "action": "proxy",
@@ -345,15 +345,15 @@
         "sha256": "301b10b86d220fc43af6306dce531c1b82f33c3b9f49f413bef942c30af355c2"
       }
     ],
-    "sha256": "338ee3a952623c7e8d62e59ee1076bb43f645a124fac749a8e0e66d8687ba196",
-    "size_bytes": 11800300
+    "sha256": "667ed5a15a2697a0202cd929505998cd735953a5e6d00cabce1fe687e5ea77c1",
+    "size_bytes": 11808089
   },
-  "loyalsoldier_release": "202612142204",
+  "loyalsoldier_release": "202612152204",
   "observed_source_heads": {
     "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
     "Loyalsoldier/geoip": "e1c7dda900c2b269dfc40cf5f37ab83ee59614b8",
     "Loyalsoldier/v2ray-rules-dat": "9a1fbf47e0a1f673eac87ebe90178db5ecd7d21c",
-    "v2fly/domain-list-community": "ed62611d7bee44136a630e233c29e4cd07cf155c"
+    "v2fly/domain-list-community": "fbb87d2f0aae61a10d7c06287e97bf3ef120f701"
   },
   "schema_version": 1
 }
