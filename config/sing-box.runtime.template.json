@@ -161,24 +161,6 @@
     "rule_set": [
       {
         "type": "local",
-        "tag": "route-custom-reject",
-        "format": "binary",
-        "path": "config/route-custom-reject.srs"
-      },
-      {
-        "type": "local",
-        "tag": "route-custom-direct",
-        "format": "binary",
-        "path": "config/route-custom-direct.srs"
-      },
-      {
-        "type": "local",
-        "tag": "route-custom-proxy",
-        "format": "binary",
-        "path": "config/route-custom-proxy.srs"
-      },
-      {
-        "type": "local",
         "tag": "dns-custom-reject",
         "format": "binary",
         "path": "config/dns-custom-reject.srs"
@@ -212,6 +194,24 @@
         "tag": "dns-upstream-proxy",
         "format": "binary",
         "path": "config/dns-upstream-proxy.srs"
+      },
+      {
+        "type": "local",
+        "tag": "route-custom-reject",
+        "format": "binary",
+        "path": "config/route-custom-reject.srs"
+      },
+      {
+        "type": "local",
+        "tag": "route-custom-direct",
+        "format": "binary",
+        "path": "config/route-custom-direct.srs"
+      },
+      {
+        "type": "local",
+        "tag": "route-custom-proxy",
+        "format": "binary",
+        "path": "config/route-custom-proxy.srs"
       },
       {
         "type": "local",
