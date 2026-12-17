@@ -350,7 +350,7 @@
   },
   "loyalsoldier_release": "202612162203",
   "observed_source_heads": {
-    "Loyalsoldier/domain-list-custom": "0b3b2122b819ff0b8a747663890e6b3ef4ace4a0",
+    "Loyalsoldier/domain-list-custom": "6935779b1b255646baa183eccb449c3afce24ad8",
     "Loyalsoldier/geoip": "e1c7dda900c2b269dfc40cf5f37ab83ee59614b8",
     "Loyalsoldier/v2ray-rules-dat": "9a1fbf47e0a1f673eac87ebe90178db5ecd7d21c",
     "v2fly/domain-list-community": "345470dac5b0f053cfa7733a93a8fc5858baed67"
