@@ -117,7 +117,7 @@
         "utls": {
           "enabled": true,
           "fingerprint": "chrome"
-        },
+        }
       }
     },
     {
@@ -139,7 +139,7 @@
         "server_name": "vless.example.invalid",
         "alpn": [
           "h2"
-        ],
+        ]
       }
     },
     {
