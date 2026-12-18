@@ -100,8 +100,8 @@
     },
     {
       "path": "upstream/data/clang/all_cn.txt",
-      "size_bytes": 66790,
-      "sha256": "1e244521fbb33998664442da1f1c5f8c627d1317742dba85a10fbe69d942c338"
+      "size_bytes": 66761,
+      "sha256": "2b7dcf73d8d5321ec64e64e58d40526d9e08e504ae8f4db75fc1d5fe9c722ec3"
     },
     {
       "path": "upstream/data/clang/all_cn_apnic.txt",
@@ -192,8 +192,8 @@
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
-      "size_bytes": 66791,
-      "sha256": "cf70e6cb5706f05a9507f9d081bc2bf293bbb3b98cdd3f3869e5341eb626554a"
+      "size_bytes": 66762,
+      "sha256": "71134af2e7e4c064184ce8cc9c22fc9b271aa7a7a47f3612e240c9c396d0e707"
     },
     {
       "path": "upstream/records/clang/all_cn_apnic.txt",
