@@ -118,7 +118,6 @@
           "enabled": true,
           "fingerprint": "chrome"
         },
-        "insecure": true
       }
     },
     {
@@ -141,7 +140,6 @@
         "alpn": [
           "h2"
         ],
-        "insecure": true
       }
     },
     {
