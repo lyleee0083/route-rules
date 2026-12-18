@@ -1,21 +1,21 @@
 {
   "schema_version": 1,
-  "loyalsoldier_release": "202612162203",
+  "loyalsoldier_release": "202612172205",
   "observed_source_heads": {
-    "Loyalsoldier/domain-list-custom": "e13868ff94d0d262a85b23e67b381ed527ce2322",
+    "Loyalsoldier/domain-list-custom": "d176f1e11686d83dd790fa6bf171096d1d95af7c",
     "Loyalsoldier/geoip": "e1c7dda900c2b269dfc40cf5f37ab83ee59614b8",
-    "Loyalsoldier/v2ray-rules-dat": "9a1fbf47e0a1f673eac87ebe90178db5ecd7d21c",
-    "v2fly/domain-list-community": "ac0c1585fb8128dbb0277e9a948d186d8081ac31"
+    "Loyalsoldier/v2ray-rules-dat": "186f503ea5b368a227e8d153bde51b20d39f8112",
+    "v2fly/domain-list-community": "a66d7331c93a0268eb9517b57ca288d1e05f9722"
   },
   "geosite": {
-    "sha256": "af10196111a0de56d070f39cc5eab6f8ae724f827ef4da226d74d4115cb930cc",
-    "size_bytes": 11820985,
+    "sha256": "3074cfdfdfd12cde82245f4de14cc1ffc12cdec8e677e056a7f3aa33c12daabe",
+    "size_bytes": 11830344,
     "mapped_categories": [
       {
         "category": "apple",
         "action": "direct",
-        "matcher_count": 1664,
-        "sha256": "0df04b5b55582202d42cc84fd8de2802a75e4ffb9c6cfdae47fe23a7d3f15af6"
+        "matcher_count": 1666,
+        "sha256": "8cccc96eaa17c8350ad106667c02acd1609ed736c1c79531f8a39c30083e9579"
       },
       {
         "category": "category-ai-cn",
@@ -57,14 +57,14 @@
       {
         "category": "cn",
         "action": "direct",
-        "matcher_count": 108576,
-        "sha256": "b9ad2164011dc90412d6bca49853019b1cf4b0004965804950b53e8a407e8b5c"
+        "matcher_count": 108205,
+        "sha256": "df31a0613864a72e2b15136c4709a6e682aa1bdee19ee654f37c66525e1441ab"
       },
       {
         "category": "microsoft",
         "action": "direct",
-        "matcher_count": 647,
-        "sha256": "5d1cd21b7bbd86cb3205ce79fbd8053f9bec4e3c1242cb4d3c89c4d688e47ce3"
+        "matcher_count": 624,
+        "sha256": "6702d6c45dd01079f880e3cb1b7cb1ea7fa4fd249d0ead97a01882c80edf1c09"
       },
       {
         "category": "onedrive",
@@ -129,14 +129,14 @@
       {
         "category": "category-dev",
         "action": "proxy",
-        "matcher_count": 626,
-        "sha256": "dcfdbf69566b7b27f7bdb134e44694e1d7155d008450ab64b480cdac6eba49f0"
+        "matcher_count": 625,
+        "sha256": "65c710ff6056e6ebea894a40e4ef091feba04e0b030af0ff2aa40f9ed9048902"
       },
       {
         "category": "category-ecommerce",
         "action": "proxy",
-        "matcher_count": 1330,
-        "sha256": "78ae0c7b151fd34876d7c7238bbc5acd0596d760c2daaaf28303619db658e77b"
+        "matcher_count": 1329,
+        "sha256": "dd47e3c823e84281a0f780b6a8b574879becd5932b77f2ce0fcf4b96818689c7"
       },
       {
         "category": "category-emby",
@@ -147,14 +147,14 @@
       {
         "category": "category-entertainment",
         "action": "proxy",
-        "matcher_count": 1513,
-        "sha256": "e13d764e80ab34819b7acab699c613aa09ffa773e22e5a4be6f21a9870e33f18"
+        "matcher_count": 1512,
+        "sha256": "49729e7b00cbd4e420ab7dfd513d3bb6112599c201763c03618744ada77ea3f7"
       },
       {
         "category": "category-games",
         "action": "proxy",
-        "matcher_count": 1024,
-        "sha256": "c5ca265d57ccda4e9b25b11f22d77a15d8e20add96731f9ef36ddf46c740dbff"
+        "matcher_count": 1137,
+        "sha256": "0e379f0bb71365c99e1ac16e8ecd0c30ca167adb9d67850a375c81dfc3f74099"
       },
       {
         "category": "category-media",
@@ -165,14 +165,14 @@
       {
         "category": "category-scholar-!cn",
         "action": "proxy",
-        "matcher_count": 466,
-        "sha256": "d313181de151abb764132bedb28101b80688c6002c1638f882c573e864c2fd44"
+        "matcher_count": 465,
+        "sha256": "1d8565368561231a823b38883b6356a0df886432bd3a329d2fea88feed302cde"
       },
       {
         "category": "category-social-media-!cn",
         "action": "proxy",
-        "matcher_count": 627,
-        "sha256": "5bffff2c4593bca257e39de04a15be3578a0e82235c4df2ccde2add3d7d0536b"
+        "matcher_count": 625,
+        "sha256": "295530b4e73c97bd087b1632d58577f12c6d1d5a17bdedbb864fbe7988e58af8"
       },
       {
         "category": "discord",
@@ -183,8 +183,8 @@
       {
         "category": "disney",
         "action": "proxy",
-        "matcher_count": 225,
-        "sha256": "2c24a045dc2abe60d796e0b30e3e75e8aa1a67703f8f1d2de47ab693e29d0e32"
+        "matcher_count": 223,
+        "sha256": "8d843d09a7311051b431943ad517416e056fd06dd133f8be788f8521a907096e"
       },
       {
         "category": "docker",
@@ -195,26 +195,26 @@
       {
         "category": "geolocation-!cn",
         "action": "proxy",
-        "matcher_count": 17818,
-        "sha256": "34c027a00bbd551ab0f9852db1e45f2f0eb419ec9e828bae94656e37dc247d31"
+        "matcher_count": 17651,
+        "sha256": "8c631b9ac65ef5c831f71669ed6f917f0e523ae3a2f6a51c1c7c0c6860c53f61"
       },
       {
         "category": "gfw",
         "action": "proxy",
-        "matcher_count": 4470,
-        "sha256": "3d4b49e5a71e38c6b8e1dead932ba76b61873dbb212cb2149aa4119f9d3ea50b"
+        "matcher_count": 4471,
+        "sha256": "554c78db07343088a29d03adc0d4825c019a035bc592ac0656b247ee477a6b1d"
       },
       {
         "category": "github",
         "action": "proxy",
-        "matcher_count": 66,
-        "sha256": "86d8d349557fae19d19d6c5e9dac1a19cb9529ac05c285021a7b434fff1e0cda"
+        "matcher_count": 64,
+        "sha256": "b92b08df279e5bead636625a326282d71567520c3b0e3a6fcdd62f1352e75b89"
       },
       {
         "category": "google",
         "action": "proxy",
-        "matcher_count": 903,
-        "sha256": "9810282e3d48ef0ae41eb852a73dac911a209944ce42194c134b7fa42d080a01"
+        "matcher_count": 789,
+        "sha256": "383a9c53715150c331a681c149e3ecc7858e637b7dc0ac321d41a43cc29b9928"
       },
       {
         "category": "google-gemini",
@@ -309,14 +309,14 @@
     ]
   },
   "geoip": {
-    "sha256": "51f2d65dc6427334235b09e1477963c087241d25f0c16bbf9da744d1f4b51013",
-    "size_bytes": 16644992,
+    "sha256": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef",
+    "size_bytes": 16694876,
     "mapped_categories": [
       {
         "category": "cn",
         "action": "direct",
-        "matcher_count": 4139,
-        "sha256": "b4490a67547da75f86a736301da6ed5d3f1cbc381c3c08169f74f7e68806ce37"
+        "matcher_count": 4134,
+        "sha256": "2dfcf2f00ebe78669a85e1e6d2dee839ed56791e0bd622494789bfddedb917ff"
       },
       {
         "category": "private",
@@ -333,8 +333,8 @@
       {
         "category": "google",
         "action": "proxy",
-        "matcher_count": 3048,
-        "sha256": "dc61db1e434c3a44fcc3545bddec86194160c09f0f4fcb3886d3805135c99b0a"
+        "matcher_count": 3035,
+        "sha256": "68ba4f9a0691939c2bd5a32236672314fbe981affab3ab713b049f3da42110f7"
       },
       {
         "category": "netflix",
