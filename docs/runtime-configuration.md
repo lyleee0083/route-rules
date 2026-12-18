@@ -6,6 +6,10 @@
 
 The Actions artifact contains the rendered runtime JSON and non-empty SRS files under `config/`. Preserve that directory structure when extracting it. The build removes references to rule sets that are empty and therefore have no SRS file. For local use, copy the template and replace its placeholder nodes locally. Keep subscriptions, node addresses, credentials, and certificate data out of the repository and build artifacts.
 
+## Zashboard
+
+The template binds the Clash API to `127.0.0.1:9090` and serves a pinned Zashboard `v3.22.0` build at `http://127.0.0.1:9090/ui/`. Zashboard removed sing-box support in `v3.23.0`, so the release URL is intentionally pinned instead of using `latest`. The `external_ui` path is the relative `ui` directory. sing-box downloads `dist-no-fonts.zip` only when that directory is empty, using `PROXY` as the download detour. The populated `PROXY` selector can be changed at runtime from the dashboard. Reload or restart sing-box after changing these settings; keep the API bound to loopback.
+
 ## TUN and DNS
 
 The TUN uses `dns_mode: native` and sets the system-interface DNS address to `172.19.0.2`. The route rules hijack DNS only when a connection targets `172.19.0.2` on port 53. Queries sent to other DNS addresses are not redirected. Application-owned DoH/DoT connections follow ordinary route rules.
