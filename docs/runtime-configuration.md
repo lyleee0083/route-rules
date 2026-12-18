@@ -8,7 +8,7 @@ The Actions artifact contains the rendered runtime JSON and non-empty SRS files 
 
 ## Zashboard
 
-The template binds the Clash API to `127.0.0.1:9090` and serves a pinned Zashboard `v3.22.0` build at `http://127.0.0.1:9090/ui/`. Zashboard removed sing-box support in `v3.23.0`, so the release URL is intentionally pinned instead of using `latest`. The `external_ui` path is the relative `ui` directory. sing-box downloads `dist-no-fonts.zip` only when that directory is empty, using `PROXY` as the download detour. The populated `PROXY` selector can be changed at runtime from the dashboard. Reload or restart sing-box after changing these settings; keep the API bound to loopback.
+The template binds the Clash API to `127.0.0.1:9090` and serves a pinned Zashboard `v3.22.0` build at `http://127.0.0.1:9090/ui/`. Zashboard removed sing-box support in `v3.23.0`, so the release URL is intentionally pinned instead of using `latest`. The `external_ui` path is the relative `ui` directory. sing-box downloads `dist-no-fonts.zip` only when that directory is empty, using `PROXY` as the download detour. The template's VLESS example uses `packet_encoding: "xudp"`; it leaves `network` unset because sing-box enables both TCP and UDP by default. The populated `PROXY` selector can be changed at runtime from the dashboard. Reload or restart sing-box after changing these settings; keep the API bound to loopback.
 
 ## TUN and DNS
 
