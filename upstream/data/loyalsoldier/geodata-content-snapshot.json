@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "loyalsoldier_release": "202612172205",
+  "loyalsoldier_release": "202612182203",
   "observed_source_heads": {
     "Loyalsoldier/domain-list-custom": "d176f1e11686d83dd790fa6bf171096d1d95af7c",
     "Loyalsoldier/geoip": "e1c7dda900c2b269dfc40cf5f37ab83ee59614b8",
@@ -8,8 +8,8 @@
     "v2fly/domain-list-community": "a66d7331c93a0268eb9517b57ca288d1e05f9722"
   },
   "geosite": {
-    "sha256": "3074cfdfdfd12cde82245f4de14cc1ffc12cdec8e677e056a7f3aa33c12daabe",
-    "size_bytes": 11830344,
+    "sha256": "c2ca0b42b2589dc224db3c9d7edc98c724b27e728b54207866a0689383b3a174",
+    "size_bytes": 11838858,
     "mapped_categories": [
       {
         "category": "apple",
@@ -57,8 +57,8 @@
       {
         "category": "cn",
         "action": "direct",
-        "matcher_count": 108205,
-        "sha256": "df31a0613864a72e2b15136c4709a6e682aa1bdee19ee654f37c66525e1441ab"
+        "matcher_count": 108177,
+        "sha256": "6a3bc92ad83476294aa73563178a2c5aedbc325f8d4907220faa0c7da4935b9f"
       },
       {
         "category": "microsoft",
@@ -195,14 +195,14 @@
       {
         "category": "geolocation-!cn",
         "action": "proxy",
-        "matcher_count": 17651,
-        "sha256": "8c631b9ac65ef5c831f71669ed6f917f0e523ae3a2f6a51c1c7c0c6860c53f61"
+        "matcher_count": 17652,
+        "sha256": "c9309096111375fe45848a344e62cdada46c1431dee34ddef448c475542a770b"
       },
       {
         "category": "gfw",
         "action": "proxy",
-        "matcher_count": 4471,
-        "sha256": "554c78db07343088a29d03adc0d4825c019a035bc592ac0656b247ee477a6b1d"
+        "matcher_count": 4474,
+        "sha256": "55964b8e5131c3f238c20505be08cf4d6d2932c2938c87aa2eb0297b1305f662"
       },
       {
         "category": "github",
