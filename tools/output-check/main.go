@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -8,12 +9,14 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
-	"regexp/syntax"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/lyleee0083/route-rules/internal/domainmatch"
 	"github.com/lyleee0083/route-rules/internal/pathcheck"
 )
 
@@ -83,11 +86,15 @@ type routeRule struct {
 }
 
 type dnsServer struct {
+	Port   uint16 `json:"server_port"`
+	Path   string `json:"path"`
 	Type   string `json:"type"`
 	Tag    string `json:"tag"`
 	Server string `json:"server"`
 	Detour string `json:"detour"`
 	TLS    struct {
+		Enabled    bool   `json:"enabled"`
+		Insecure   bool   `json:"insecure"`
 		ServerName string `json:"server_name"`
 	} `json:"tls"`
 }
@@ -102,14 +109,41 @@ type dnsRule struct {
 }
 
 type outboundSecurity struct {
-	Type string `json:"type"`
-	Tag  string `json:"tag"`
-	TLS  struct {
+	Members []string `json:"outbounds"`
+	Default string   `json:"default"`
+	Detour  string   `json:"detour"`
+	Type    string   `json:"type"`
+	Tag     string   `json:"tag"`
+	TLS     struct {
 		Insecure bool `json:"insecure"`
 	} `json:"tls"`
 }
 
+// Policy predicates affect which connections can match. Reject additional
+// fields instead of silently ignoring them when checking the template.
+func (r *routeRule) UnmarshalJSON(data []byte) error {
+	type plain routeRule
+	return decodeFields(data, (*plain)(r))
+}
+
+func (r *dnsRule) UnmarshalJSON(data []byte) error {
+	type plain dnsRule
+	return decodeFields(data, (*plain)(r))
+}
+
+func decodeFields(data []byte, dst any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	return dec.Decode(dst)
+}
+
 type runtimeConfig struct {
+	Services []struct {
+		Type      string `json:"type"`
+		Listen    string `json:"listen"`
+		Port      int    `json:"listen_port"`
+		Dashboard bool   `json:"dashboard"`
+	} `json:"services"`
 	Outbounds []outboundSecurity `json:"outbounds"`
 	Inbounds  []struct {
 		Type        string   `json:"type"`
@@ -132,9 +166,11 @@ type runtimeConfig struct {
 		Final   string      `json:"final"`
 	} `json:"dns"`
 	Route struct {
-		RuleSet []setReference `json:"rule_set"`
-		Rules   []routeRule    `json:"rules"`
-		Final   string         `json:"final"`
+		Resolver            string         `json:"default_domain_resolver"`
+		AutoDetectInterface bool           `json:"auto_detect_interface"`
+		RuleSet             []setReference `json:"rule_set"`
+		Rules               []routeRule    `json:"rules"`
+		Final               string         `json:"final"`
 	} `json:"route"`
 }
 
@@ -200,7 +236,7 @@ func check(configPath, rulesDir, decompiledDir, sourceDir, examplesPath string) 
 	if err := checkFinalActionUniqueness(sources); err != nil {
 		return err
 	}
-	if err := checkDNSDomainSets(config, sources, sets); err != nil {
+	if err := checkDNSDomainSets(sources); err != nil {
 		return err
 	}
 	if err := checkDNSDomainRouting(config, sets); err != nil {
@@ -221,36 +257,43 @@ func checkRuntime(config runtimeConfig) error {
 	if err := checkOutboundTLS(config.Outbounds); err != nil {
 		return err
 	}
+	outbounds := make(map[string]outboundSecurity)
+	for _, ob := range config.Outbounds {
+		if _, ok := outbounds[ob.Tag]; ok {
+			return fmt.Errorf("duplicate outbound tag %q", ob.Tag)
+		}
+		outbounds[ob.Tag] = ob
+	}
+	if direct := outbounds["DIRECT"]; direct.Type != "direct" || direct.Detour != "" {
+		return errors.New("DIRECT must use the direct outbound without a detour")
+	}
+	proxy := outbounds["PROXY"]
+	if proxy.Type != "selector" || len(proxy.Members) == 0 || !slices.Contains(proxy.Members, proxy.Default) {
+		return errors.New("PROXY must select a configured proxy by default")
+	}
+	members := make(map[string]bool)
+	for _, tag := range proxy.Members {
+		ob, exists := outbounds[tag]
+		if !exists || members[tag] || ob.Type == "direct" || ob.Type == "selector" || ob.Type == "block" || ob.Type == "dns" {
+			return fmt.Errorf("unexpected or repeated PROXY member %q", tag)
+		}
+		members[tag] = true
+	}
+	if len(config.Services) != 1 {
+		return errors.New("expected one native API service")
+	}
+	api := config.Services[0]
+	if api.Type != "api" || api.Listen != "127.0.0.1" || api.Port != 9090 || !api.Dashboard {
+		return errors.New("native Dashboard must listen on 127.0.0.1:9090")
+	}
+	if config.Route.Resolver != "dns-alidns" || !config.Route.AutoDetectInterface {
+		return errors.New("route must use dns-alidns for outbound resolution and detect the interface")
+	}
 	if !config.DNS.ReverseMapping {
 		return errors.New("DNS reverse_mapping must be enabled so resolved IP connections can use domain route policy")
 	}
 	if config.Route.Final != "PROXY" {
 		return fmt.Errorf("route.final = %q, want PROXY", config.Route.Final)
-	}
-	if len(config.Route.Rules) == 0 {
-		return errors.New("route.rules is empty")
-	}
-	first := config.Route.Rules[0]
-	if first.Action != "reject" || len(first.IPCIDR) != 1 || first.IPCIDR[0] != "::/0" {
-		return errors.New("the first route rule must reject exactly ::/0")
-	}
-	ipv6Rules := 0
-	for ruleIndex, rule := range config.Route.Rules {
-		for _, raw := range rule.IPCIDR {
-			prefix, err := netip.ParsePrefix(raw)
-			if err != nil {
-				return fmt.Errorf("invalid runtime ip_cidr %q: %w", raw, err)
-			}
-			if prefix.Addr().Is6() {
-				ipv6Rules++
-				if raw != "::/0" || ruleIndex != 0 {
-					return fmt.Errorf("unexpected runtime IPv6 CIDR rule %q", raw)
-				}
-			}
-		}
-	}
-	if ipv6Rules != 1 {
-		return fmt.Errorf("runtime has %d IPv6 route matchers, want exactly one", ipv6Rules)
 	}
 	tunFound := false
 	for _, inbound := range config.Inbounds {
@@ -267,21 +310,6 @@ func checkRuntime(config runtimeConfig) error {
 	if !tunFound {
 		return errors.New("runtime config has no TUN inbound")
 	}
-	if len(config.Route.Rules) < 3 {
-		return errors.New("runtime route must include IPv6 reject, scoped DNS handling, and sniff")
-	}
-	dnsRule := config.Route.Rules[1]
-	if dnsRule.Action != "hijack-dns" || len(dnsRule.IPCIDR) != 1 || dnsRule.IPCIDR[0] != "172.19.0.2/32" || len(dnsRule.Port) != 1 || dnsRule.Port[0] != 53 {
-		return errors.New("the second route rule must handle only port 53 sent to the TUN DNS address")
-	}
-	if config.Route.Rules[2].Action != "sniff" {
-		return errors.New("the third route rule must enable protocol sniffing")
-	}
-	for ruleIndex, rule := range config.Route.Rules {
-		if rule.Action == "hijack-dns" && ruleIndex != 1 {
-			return errors.New("DNS handling must only match the configured TUN DNS address")
-		}
-	}
 	if config.DNS.Final != "dns-cloudflare" {
 		return fmt.Errorf("dns.final = %q, want dns-cloudflare", config.DNS.Final)
 	}
@@ -290,6 +318,9 @@ func checkRuntime(config runtimeConfig) error {
 	}
 	if !config.DNS.Optimistic.Enabled || config.DNS.Optimistic.Timeout != "1d" {
 		return errors.New("optimistic DNS cache must be enabled with a 1d stale-response window")
+	}
+	if len(config.DNS.Servers) != 2 {
+		return errors.New("expected exactly two DoH servers")
 	}
 	servers := make(map[string]dnsServer)
 	for _, server := range config.DNS.Servers {
@@ -339,10 +370,58 @@ func requireDNSServer(servers map[string]dnsServer, tag, address, detour, server
 	if !ok {
 		return fmt.Errorf("missing DNS server %q", tag)
 	}
-	if server.Type != "https" || server.Server != address || server.Detour != detour || server.TLS.ServerName != serverName {
+	if server.Type != "https" || server.Path != "/dns-query" || server.Port != 443 || !server.TLS.Enabled || server.TLS.Insecure || server.Server != address || server.Detour != detour || server.TLS.ServerName != serverName {
 		return fmt.Errorf("DNS server %q does not match required address, DoH transport, TLS name, and detour", tag)
 	}
 	return nil
+}
+
+// The compiler emits one matcher kind per headless rule. Flattening a
+// conjunction (for example, domain AND port) would change its meaning.
+func readMatchers(file string) (matcherSets, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	var source ruleSetDocument
+	if !json.Valid(data) {
+		return nil, fmt.Errorf("invalid JSON in %s", file)
+	}
+	if err := decodeFields(data, &source); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", file, err)
+	}
+	if source.Version != 2 {
+		return nil, fmt.Errorf("%s has rule-set version %d, want 2", file, source.Version)
+	}
+	set := newMatcherSets()
+	for i, rule := range source.Rules {
+		fields := map[string]stringList{
+			"domain": rule.Domain, "domain_suffix": rule.DomainSuffix, "domain_keyword": rule.DomainKeyword, "domain_regex": rule.DomainRegex,
+			"ip_cidr": rule.IPCIDR, "port_range": rule.PortRange, "source_port_range": rule.SourcePortRange,
+		}
+		for _, port := range rule.Port {
+			fields["port"] = append(fields["port"], strconv.Itoa(int(port)))
+		}
+		for _, port := range rule.SourcePort {
+			fields["source_port"] = append(fields["source_port"], strconv.Itoa(int(port)))
+		}
+		kinds := 0
+		for kind, values := range fields {
+			if len(values) == 0 {
+				continue
+			}
+			kinds++
+			for _, value := range values {
+				if err := addUnique(set, kind, value, file); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if kinds != 1 {
+			return nil, fmt.Errorf("%s rule %d must contain exactly one matcher kind", file, i)
+		}
+	}
+	return set, nil
 }
 
 func loadFinalSets(dir string) (map[string]matcherSets, error) {
@@ -353,48 +432,9 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 	sets := make(map[string]matcherSets)
 	for _, file := range files {
 		name := strings.TrimSuffix(filepath.Base(file), ".json")
-		data, err := os.ReadFile(file)
+		set, err := readMatchers(file)
 		if err != nil {
-			return nil, fmt.Errorf("read decompiled %s: %w", name, err)
-		}
-		var source ruleSetDocument
-		if err := json.Unmarshal(data, &source); err != nil {
-			return nil, fmt.Errorf("parse decompiled %s: %w", name, err)
-		}
-		set := newMatcherSets()
-		for _, rule := range source.Rules {
-			fields := map[string]stringList{
-				"domain": rule.Domain, "domain_suffix": rule.DomainSuffix,
-				"domain_keyword": rule.DomainKeyword, "domain_regex": rule.DomainRegex,
-				"ip_cidr": rule.IPCIDR, "port_range": rule.PortRange,
-				"source_port_range": rule.SourcePortRange,
-			}
-			for kind, values := range fields {
-				for _, value := range []string(values) {
-					if kind == "ip_cidr" {
-						prefix, err := netip.ParsePrefix(value)
-						if err != nil {
-							return nil, fmt.Errorf("%s contains invalid CIDR %q: %w", name, value, err)
-						}
-						if prefix.Addr().Is6() {
-							return nil, fmt.Errorf("%s contains IPv6 CIDR %q", name, value)
-						}
-					}
-					if err := addUnique(set, kind, value, name); err != nil {
-						return nil, err
-					}
-				}
-			}
-			for _, port := range []uint16(rule.Port) {
-				if err := addUnique(set, "port", strconv.Itoa(int(port)), name); err != nil {
-					return nil, err
-				}
-			}
-			for _, port := range []uint16(rule.SourcePort) {
-				if err := addUnique(set, "source_port", strconv.Itoa(int(port)), name); err != nil {
-					return nil, err
-				}
-			}
+			return nil, err
 		}
 		if set.count() == 0 {
 			return nil, fmt.Errorf("empty SRS output %q must not be published", name)
@@ -412,7 +452,6 @@ func loadSourceSets(dir string) (map[string]matcherSets, error) {
 		{"custom-reject", "route-custom-reject"},
 		{"custom-direct", "route-custom-direct"},
 		{"custom-proxy", "route-custom-proxy"},
-		{"reject-rules", "route-upstream-reject"},
 		{"direct-upstream", "route-upstream-direct-source"},
 		{"proxy-upstream", "route-upstream-proxy-source"},
 		{"direct-geosite-deferred", "route-geosite-direct-deferred"},
@@ -432,48 +471,9 @@ func loadSourceSets(dir string) (map[string]matcherSets, error) {
 	for _, sourceFile := range names {
 		name := sourceFile.name
 		file := filepath.Join(dir, sourceFile.file+".json")
-		data, err := os.ReadFile(file)
+		set, err := readMatchers(file)
 		if err != nil {
-			return nil, fmt.Errorf("read intermediate %s: %w", name, err)
-		}
-		var source ruleSetDocument
-		if err := json.Unmarshal(data, &source); err != nil {
-			return nil, fmt.Errorf("parse intermediate %s: %w", name, err)
-		}
-		set := newMatcherSets()
-		for _, rule := range source.Rules {
-			fields := map[string]stringList{
-				"domain": rule.Domain, "domain_suffix": rule.DomainSuffix,
-				"domain_keyword": rule.DomainKeyword, "domain_regex": rule.DomainRegex,
-				"ip_cidr": rule.IPCIDR, "port_range": rule.PortRange,
-				"source_port_range": rule.SourcePortRange,
-			}
-			for kind, values := range fields {
-				for _, value := range []string(values) {
-					if kind == "ip_cidr" {
-						prefix, err := netip.ParsePrefix(value)
-						if err != nil {
-							return nil, fmt.Errorf("%s contains invalid CIDR %q: %w", name, value, err)
-						}
-						if prefix.Addr().Is6() {
-							return nil, fmt.Errorf("%s contains IPv6 CIDR %q", name, value)
-						}
-					}
-					if err := addUnique(set, kind, value, name); err != nil {
-						return nil, err
-					}
-				}
-			}
-			for _, port := range []uint16(rule.Port) {
-				if err := addUnique(set, "port", strconv.Itoa(int(port)), name); err != nil {
-					return nil, err
-				}
-			}
-			for _, port := range []uint16(rule.SourcePort) {
-				if err := addUnique(set, "source_port", strconv.Itoa(int(port)), name); err != nil {
-					return nil, err
-				}
-			}
+			return nil, err
 		}
 		sets[name] = set
 	}
@@ -486,7 +486,6 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 	}
 
 	refs := make(map[string]setReference)
-	referencedFiles := make(map[string]struct{})
 	for _, ref := range config.Route.RuleSet {
 		if _, err := validateRuleSetReference(ref); err != nil {
 			return err
@@ -506,10 +505,9 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 		if _, ok := sets[ref.Tag]; !ok {
 			return fmt.Errorf("rule-set %q has no decompiled final SRS", ref.Tag)
 		}
-		referencedFiles[ref.Tag] = struct{}{}
 	}
 	for name := range sets {
-		if _, ok := referencedFiles[name]; !ok {
+		if _, ok := refs[name]; !ok {
 			return fmt.Errorf("SRS output %q is not referenced by the runtime config", name)
 		}
 	}
@@ -534,7 +532,7 @@ func checkPriority(sets map[string]matcherSets) error {
 	customReject := sets["custom-reject"]
 	customDirect := sets["custom-direct"]
 	customProxy := sets["custom-proxy"]
-	rejectUpstream := sets["reject-rules"]
+	rejectUpstream := sets["route-upstream-reject-source"]
 	directUpstream := sets["direct-upstream"]
 	proxyExceptions := sets["proxy-geosite-exceptions"]
 	deferredDirect := sets["direct-geosite-deferred"]
@@ -565,7 +563,7 @@ func checkPriority(sets map[string]matcherSets) error {
 }
 
 func checkAggregateSets(sources, outputs map[string]matcherSets) error {
-	wantRouteReject := sources["reject-rules"]
+	wantRouteReject := sources["route-upstream-reject-source"]
 	wantRouteDirect := mergeMatcherSets(sources["direct-upstream"], sources["direct-geosite-deferred"])
 	wantRouteProxy := sources["proxy-upstream"]
 	wantDNSReject := selectDomainMatchers(wantRouteReject)
@@ -576,7 +574,7 @@ func checkAggregateSets(sources, outputs map[string]matcherSets) error {
 		sourceName string
 		set        matcherSets
 	}{
-		{"route-upstream-reject", "route-upstream-reject-source", wantRouteReject},
+		{"route-upstream-reject", "route-upstream-reject-source", nil},
 		{"route-upstream-direct", "route-upstream-direct-source", wantRouteDirect},
 		{"route-upstream-proxy", "route-upstream-proxy-source", wantRouteProxy},
 		{"dns-upstream-reject", "dns-upstream-reject-source", wantDNSReject},
@@ -584,7 +582,7 @@ func checkAggregateSets(sources, outputs map[string]matcherSets) error {
 		{"dns-upstream-proxy", "dns-upstream-proxy-source", wantDNSProxy},
 	} {
 		grouped := sources[expected.sourceName]
-		if !sameMatchers(expected.set, grouped) {
+		if expected.set != nil && !sameMatchers(expected.set, grouped) {
 			return fmt.Errorf("%s.json does not match its upstream-only matcher source: %s", expected.name, matcherDifferenceSummary(expected.set, grouped))
 		}
 		if !sameMatchersExceptCIDR(grouped, outputs[expected.name]) || !sameCIDRUnion(grouped["ip_cidr"], outputs[expected.name]["ip_cidr"]) {
@@ -713,27 +711,42 @@ func cidrRanges(values map[string]struct{}) []string {
 }
 
 func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets) error {
-	wantAction := map[string]struct{ action, outbound string }{
-		"dns-custom-reject":     {"reject", ""},
-		"dns-upstream-reject":   {"reject", ""},
-		"dns-custom-direct":     {"route", "DIRECT"},
-		"dns-upstream-direct":   {"route", "DIRECT"},
-		"dns-custom-proxy":      {"route", "PROXY"},
-		"dns-upstream-proxy":    {"route", "PROXY"},
-		"route-custom-reject":   {"reject", ""},
-		"route-upstream-reject": {"reject", ""},
-		"route-custom-direct":   {"route", "DIRECT"},
-		"route-upstream-direct": {"route", "DIRECT"},
-		"route-custom-proxy":    {"route", "PROXY"},
-		"route-upstream-proxy":  {"route", "PROXY"},
+	if _, ok := outputs["route-custom-direct"]["port"]["123"]; !ok {
+		return errors.New("route-custom-direct must include destination port 123")
 	}
-	dnsPriority := []string{
-		"dns-custom-reject", "dns-upstream-reject",
-		"dns-custom-direct", "dns-upstream-direct",
-		"dns-custom-proxy", "dns-upstream-proxy",
+	var declarations []string
+	var dns []dnsRule
+	for _, purpose := range []string{"dns", "route"} {
+		for _, action := range []string{"reject", "direct", "proxy"} {
+			for _, source := range []string{"custom", "upstream"} {
+				tag := purpose + "-" + source + "-" + action
+				if outputs[tag].count() == 0 {
+					continue
+				}
+				declarations = append(declarations, tag)
+				if purpose != "dns" {
+					continue
+				}
+				rule := dnsRule{RuleSet: []string{tag}, Action: "route"}
+				switch action {
+				case "reject":
+					rule.Action, rule.Method, rule.NoDrop = "reject", "default", true
+				case "direct":
+					rule.Server = "dns-alidns"
+				case "proxy":
+					rule.Server = "dns-cloudflare"
+				}
+				dns = append(dns, rule)
+			}
+		}
 	}
-	var dnsOrder, routeDNSOrder []string
-	previousDNSPriority := -1
+	var actual []string
+	for _, ref := range config.Route.RuleSet {
+		actual = append(actual, ref.Tag)
+	}
+	if len(outputs) != len(declarations) || !slices.Equal(actual, declarations) {
+		return fmt.Errorf("rule-set declarations must match non-empty policy sets in order: got %v, want %v", actual, declarations)
+	}
 	for _, rule := range config.DNS.Rules {
 		if rule.Race {
 			return errors.New("DNS race rules cannot be used with global action priority")
@@ -741,122 +754,50 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 		if len(rule.RuleSet) == 0 {
 			return errors.New("DNS policy rules must reference a policy rule-set")
 		}
-		var priority int
+	}
+	if !slices.EqualFunc(config.DNS.Rules, dns, func(a, b dnsRule) bool { return reflect.DeepEqual(a, b) }) {
+		return fmt.Errorf("unsupported DNS policy action/server or incorrect reject > direct > proxy order: got %v, want %v", config.DNS.Rules, dns)
+	}
+	// Compare complete rules. A port or IP condition on a policy rule can
+	// silently narrow its match even when the action order is correct.
+	routes := []routeRule{
+		{Action: "reject", IPCIDR: []string{"::/0"}},
+		{Action: "hijack-dns", IPCIDR: []string{"172.19.0.2/32"}, Port: []uint16{53}},
+		{Action: "sniff"},
+	}
+	for _, tag := range []string{
+		"dns-custom-reject", "dns-upstream-reject", "route-custom-reject", "route-upstream-reject",
+		"route-custom-direct", "dns-custom-direct", "dns-upstream-direct", "route-upstream-direct",
+		"dns-custom-proxy", "dns-upstream-proxy", "route-custom-proxy", "route-upstream-proxy",
+	} {
+		if outputs[tag].count() == 0 {
+			continue
+		}
+		rule := routeRule{RuleSet: []string{tag}, Action: "route"}
 		switch {
-		case rule.Action == "reject":
-			priority = 0
-		case rule.Action == "route" && rule.Server == "dns-alidns":
-			priority = 1
-		case rule.Action == "route" && rule.Server == "dns-cloudflare":
-			priority = 2
+		case strings.HasSuffix(tag, "-reject"):
+			rule.Action = "reject"
+		case strings.HasSuffix(tag, "-direct"):
+			rule.Outbound = "DIRECT"
 		default:
-			return fmt.Errorf("unsupported DNS policy action/server %q/%q", rule.Action, rule.Server)
+			rule.Outbound = "PROXY"
 		}
-		if priority < previousDNSPriority {
-			return errors.New("DNS rules violate global reject > direct > proxy priority")
+		routes = append(routes, rule)
+	}
+	routes = append(routes, routeRule{Action: "route", Outbound: "PROXY", DomainRegex: stringList{".+"}})
+	if len(routes) != len(config.Route.Rules) {
+		return fmt.Errorf("unsupported route action/outbound or missing policy: got %d rules, want %d", len(config.Route.Rules), len(routes))
+	}
+	for i, want := range routes {
+		if got := config.Route.Rules[i]; !reflect.DeepEqual(got, want) {
+			return fmt.Errorf("route rule %d violates reject > direct > proxy policy: got %+v, want %+v", i, got, want)
 		}
-		previousDNSPriority = priority
-		for _, tag := range rule.RuleSet {
-			if _, ok := wantAction[tag]; !ok || !strings.HasPrefix(tag, "dns-") {
-				return fmt.Errorf("unexpected DNS policy rule-set %q", tag)
-			}
-			dnsOrder = append(dnsOrder, tag)
-		}
-	}
-	fallbackIndex, lastPolicyIndex, portDirectIndex := -1, -1, -1
-	lastDNSRouteIndex := -1
-	previousPriority := -1
-	for index, rule := range config.Route.Rules {
-		priority := actionPriority(rule.Action, rule.Outbound)
-		if priority < 0 {
-			switch rule.Action {
-			case "hijack-dns", "sniff":
-			default:
-				return fmt.Errorf("unsupported route action/outbound %q/%q", rule.Action, rule.Outbound)
-			}
-		} else {
-			if priority < previousPriority {
-				return errors.New("route rules violate global reject > direct > proxy priority")
-			}
-			previousPriority = priority
-		}
-		if len(rule.DomainRegex) > 0 {
-			if len(rule.DomainRegex) != 1 || rule.DomainRegex[0] != ".+" || rule.Action != "route" || rule.Outbound != "PROXY" {
-				return errors.New("domain fallback must route all remaining domains to PROXY using domain_regex .+")
-			}
-			if fallbackIndex >= 0 {
-				return errors.New("runtime must contain only one domain fallback rule")
-			}
-			fallbackIndex = index
-		}
-		for _, tag := range rule.RuleSet {
-			want, isPolicy := wantAction[tag]
-			if !isPolicy {
-				return fmt.Errorf("unexpected route policy rule-set %q", tag)
-			}
-			if outputs[tag].count() == 0 {
-				if strings.HasPrefix(tag, "dns-") {
-					return fmt.Errorf("empty DNS policy set %q is referenced by route rules", tag)
-				}
-			}
-			if rule.Action != want.action || rule.Outbound != want.outbound {
-				return fmt.Errorf("route policy for %q has unexpected action/outbound %q/%q", tag, rule.Action, rule.Outbound)
-			}
-			lastPolicyIndex = index
-			if tag == "route-custom-direct" {
-				portDirectIndex = index
-			}
-			if strings.HasPrefix(tag, "dns-") {
-				routeDNSOrder = append(routeDNSOrder, tag)
-				lastDNSRouteIndex = index
-			}
-		}
-	}
-	var expectedOrder []string
-	for _, tag := range dnsPriority {
-		if outputs[tag].count() > 0 {
-			expectedOrder = append(expectedOrder, tag)
-		}
-	}
-	if strings.Join(dnsOrder, ",") != strings.Join(expectedOrder, ",") {
-		return fmt.Errorf("DNS rules must match non-empty DNS policy sets: got %v, want %v", dnsOrder, expectedOrder)
-	}
-	if strings.Join(routeDNSOrder, ",") != strings.Join(expectedOrder, ",") {
-		return fmt.Errorf("DNS-derived route rules must match DNS policy order: got %v, want %v", routeDNSOrder, expectedOrder)
-	}
-	if fallbackIndex < 0 {
-		return errors.New("runtime is missing the domain fallback route to PROXY")
-	}
-	if fallbackIndex <= lastDNSRouteIndex {
-		return errors.New("domain fallback must follow all DNS-derived route rules")
-	}
-	if fallbackIndex <= lastPolicyIndex {
-		return errors.New("domain fallback must follow all explicit route policy sets")
-	}
-	if portDirectIndex < 0 {
-		return errors.New("target port 123 direct policy is missing from route rules")
-	}
-	if _, ok := outputs["route-custom-direct"]["port"]["123"]; !ok {
-		return errors.New("route-custom-direct must include destination port 123")
 	}
 	return nil
 }
 
-func actionPriority(action, outbound string) int {
-	switch {
-	case action == "reject":
-		return 0
-	case action == "route" && outbound == "DIRECT":
-		return 1
-	case action == "route" && outbound == "PROXY":
-		return 2
-	default:
-		return -1
-	}
-}
-
-func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matcherSets) error {
-	wantReject := mergeMatcherSets(sources["custom-reject"], sources["reject-rules"])
+func checkDNSDomainSets(sources map[string]matcherSets) error {
+	wantReject := mergeMatcherSets(sources["custom-reject"], sources["route-upstream-reject-source"])
 	wantDirect := mergeMatcherSets(sources["custom-direct"], sources["direct-upstream"], sources["direct-geosite-deferred"])
 	wantProxy := mergeMatcherSets(sources["custom-proxy"], sources["proxy-upstream"])
 	wantDirect = withoutCovered(wantDirect, wantReject)
@@ -898,33 +839,6 @@ func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matche
 					}
 				}
 			}
-		}
-	}
-	for _, expected := range []struct {
-		tag    string
-		action string
-		server string
-		method string
-	}{
-		{"dns-custom-reject", "reject", "", "default"},
-		{"dns-custom-direct", "route", "dns-alidns", ""},
-		{"dns-custom-proxy", "route", "dns-cloudflare", ""},
-		{"dns-upstream-reject", "reject", "", "default"},
-		{"dns-upstream-direct", "route", "dns-alidns", ""},
-		{"dns-upstream-proxy", "route", "dns-cloudflare", ""},
-	} {
-		if outputs[expected.tag].count() == 0 {
-			if containsDNSRule(config.DNS.Rules, expected.tag) {
-				return fmt.Errorf("empty DNS rule set %q is still referenced", expected.tag)
-			}
-			continue
-		}
-		if expected.action == "reject" {
-			if !dnsRuleRejects(config.DNS.Rules, expected.tag, expected.method) {
-				return fmt.Errorf("DNS rules for %s must reject with method %s", expected.tag, expected.method)
-			}
-		} else if !dnsRuleRoutesTo(config.DNS.Rules, expected.tag, expected.server) {
-			return fmt.Errorf("DNS rules for %s must route to %s", expected.tag, expected.server)
 		}
 	}
 	return nil
@@ -1146,17 +1060,24 @@ func addUnique(sets matcherSets, kind, value, setName string) error {
 	case "domain", "domain_suffix", "domain_keyword":
 		value = strings.ToLower(value)
 	case "ip_cidr":
-		if prefix, err := netip.ParsePrefix(value); err == nil {
-			value = prefix.Masked().String()
+		if addr, err := netip.ParseAddr(value); err == nil && addr.Is4() {
+			value += "/32"
 		}
+		prefix, err := netip.ParsePrefix(value)
+		if err != nil || !prefix.Addr().Is4() {
+			return fmt.Errorf("%s contains invalid IPv4 CIDR %q", setName, value)
+		}
+		value = prefix.Masked().String()
 	case "port", "source_port":
-		if port, err := strconv.Atoi(value); err == nil {
-			value = strconv.Itoa(port)
+		if value == "0" {
+			return fmt.Errorf("%s contains port zero", setName)
 		}
 	case "port_range", "source_port_range":
-		if start, end, valid := parsePortRange(value); valid {
-			value = fmt.Sprintf("%d:%d", start, end)
+		start, end, valid := parsePortRange(value)
+		if !valid {
+			return fmt.Errorf("%s contains invalid port range %q", setName, value)
 		}
+		value = fmt.Sprintf("%d:%d", start, end)
 	}
 	if _, exists := sets[kind][value]; exists {
 		return fmt.Errorf("%s contains duplicate %s matcher %q", setName, kind, value)
@@ -1249,15 +1170,8 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 	}
 	switch kind {
 	case "domain":
-		for candidate := value; candidate != ""; {
-			if _, ok := higher["domain_suffix"][candidate]; ok {
-				return true
-			}
-			dot := strings.IndexByte(candidate, '.')
-			if dot < 0 {
-				break
-			}
-			candidate = candidate[dot+1:]
+		if hasCoveringDomainSuffix(value, higher["domain_suffix"]) {
+			return true
 		}
 		for keyword := range higher["domain_keyword"] {
 			if strings.Contains(value, keyword) {
@@ -1270,15 +1184,8 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 			}
 		}
 	case "domain_suffix":
-		for candidate := value; candidate != ""; {
-			if _, ok := higher["domain_suffix"][candidate]; ok {
-				return true
-			}
-			dot := strings.IndexByte(candidate, '.')
-			if dot < 0 {
-				break
-			}
-			candidate = candidate[dot+1:]
+		if hasCoveringDomainSuffix(value, higher["domain_suffix"]) {
+			return true
 		}
 		for keyword := range higher["domain_keyword"] {
 			if strings.Contains(value, keyword) {
@@ -1292,17 +1199,7 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 			}
 		}
 	case "domain_regex":
-		tail := regexTailLiteral(value)
-		for candidate := tail; candidate != ""; {
-			if _, ok := higher["domain_suffix"][candidate]; ok {
-				return true
-			}
-			dot := strings.IndexByte(candidate, '.')
-			if dot < 0 {
-				break
-			}
-			candidate = candidate[dot+1:]
-		}
+		return hasCoveringDomainSuffix(domainmatch.RegexSuffix(value), higher["domain_suffix"])
 	case "ip_cidr":
 		prefix, err := netip.ParsePrefix(value)
 		if err == nil {
@@ -1359,51 +1256,6 @@ func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
 	return false
 }
 
-func regexCoveredBySuffix(pattern, suffix string) bool {
-	value := regexTailLiteral(pattern)
-	return value != "" && (value == suffix || strings.HasSuffix(value, "."+suffix))
-}
-
-func regexTailLiteral(pattern string) string {
-	parsed, err := syntax.Parse(pattern, syntax.Perl)
-	if err != nil || parsed.Op != syntax.OpConcat || len(parsed.Sub) == 0 || parsed.Sub[len(parsed.Sub)-1].Op != syntax.OpEndText {
-		return ""
-	}
-	var literals []string
-	for index := len(parsed.Sub) - 2; index >= 0; index-- {
-		literal, ok := fixedRegexLiteral(parsed.Sub[index])
-		if !ok {
-			break
-		}
-		literals = append(literals, literal)
-	}
-	var tail strings.Builder
-	for index := len(literals) - 1; index >= 0; index-- {
-		tail.WriteString(literals[index])
-	}
-	value := strings.TrimPrefix(strings.ToLower(tail.String()), ".")
-	return value
-}
-
-func fixedRegexLiteral(parsed *syntax.Regexp) (string, bool) {
-	switch parsed.Op {
-	case syntax.OpLiteral:
-		return string(parsed.Rune), true
-	case syntax.OpCapture:
-		if len(parsed.Sub) == 1 {
-			return fixedRegexLiteral(parsed.Sub[0])
-		}
-	case syntax.OpRepeat:
-		if parsed.Min == parsed.Max && len(parsed.Sub) == 1 {
-			literal, ok := fixedRegexLiteral(parsed.Sub[0])
-			if ok {
-				return strings.Repeat(literal, parsed.Min), true
-			}
-		}
-	}
-	return "", false
-}
-
 func parsePortRange(value string) (int, int, bool) {
 	parts := strings.Split(value, ":")
 	if len(parts) != 2 {
@@ -1412,40 +1264,4 @@ func parsePortRange(value string) (int, int, bool) {
 	start, startErr := strconv.Atoi(parts[0])
 	end, endErr := strconv.Atoi(parts[1])
 	return start, end, startErr == nil && endErr == nil && start >= 1 && end <= 65535 && end >= start
-}
-
-func contains(values []string, wanted string) bool {
-	for _, value := range values {
-		if value == wanted {
-			return true
-		}
-	}
-	return false
-}
-
-func containsDNSRule(rules []dnsRule, tag string) bool {
-	for _, rule := range rules {
-		if contains(rule.RuleSet, tag) {
-			return true
-		}
-	}
-	return false
-}
-
-func dnsRuleRoutesTo(rules []dnsRule, tag, server string) bool {
-	for _, rule := range rules {
-		if contains(rule.RuleSet, tag) {
-			return rule.Action == "route" && rule.Server == server
-		}
-	}
-	return false
-}
-
-func dnsRuleRejects(rules []dnsRule, tag, method string) bool {
-	for _, rule := range rules {
-		if contains(rule.RuleSet, tag) {
-			return rule.Action == "reject" && rule.Method == method && rule.NoDrop
-		}
-	}
-	return false
 }

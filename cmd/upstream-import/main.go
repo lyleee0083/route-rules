@@ -12,11 +12,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"regexp/syntax"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/lyleee0083/route-rules/internal/domainmatch"
 	"github.com/lyleee0083/route-rules/internal/recordpath"
 )
 
@@ -614,48 +614,8 @@ func intersectGeoSiteMatchers(left, right sets) sets {
 }
 
 func regexCoveredBySuffix(pattern, suffix string) bool {
-	literalSuffix, ok := regexTrailingLiteral(pattern)
-	return ok && domainMatchesSuffix(literalSuffix, suffix)
-}
-
-func regexTrailingLiteral(pattern string) (string, bool) {
-	parsed, err := syntax.Parse(pattern, syntax.Perl)
-	if err != nil || parsed.Op != syntax.OpConcat || len(parsed.Sub) == 0 || parsed.Sub[len(parsed.Sub)-1].Op != syntax.OpEndText {
-		return "", false
-	}
-	var literals []string
-	for index := len(parsed.Sub) - 2; index >= 0; index-- {
-		literal, ok := fixedRegexLiteral(parsed.Sub[index])
-		if !ok {
-			break
-		}
-		literals = append(literals, literal)
-	}
-	var suffix strings.Builder
-	for index := len(literals) - 1; index >= 0; index-- {
-		suffix.WriteString(literals[index])
-	}
-	value := strings.TrimPrefix(strings.ToLower(suffix.String()), ".")
-	return value, value != ""
-}
-
-func fixedRegexLiteral(parsed *syntax.Regexp) (string, bool) {
-	switch parsed.Op {
-	case syntax.OpLiteral:
-		return string(parsed.Rune), true
-	case syntax.OpCapture:
-		if len(parsed.Sub) == 1 {
-			return fixedRegexLiteral(parsed.Sub[0])
-		}
-	case syntax.OpRepeat:
-		if parsed.Min == parsed.Max && len(parsed.Sub) == 1 {
-			literal, ok := fixedRegexLiteral(parsed.Sub[0])
-			if ok {
-				return strings.Repeat(literal, parsed.Min), true
-			}
-		}
-	}
-	return "", false
+	literalSuffix := domainmatch.RegexSuffix(pattern)
+	return literalSuffix != "" && domainMatchesSuffix(literalSuffix, suffix)
 }
 
 func uniqueStrings(values []string) []string {

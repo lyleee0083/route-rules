@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,6 +71,9 @@ func run(currentPath, baselinePath, policyPath, reportPath, recordOutput string,
 	}
 	unmapped := unmappedSources(current, policy)
 	if initBaseline {
+		if len(unmapped) > 0 {
+			return fmt.Errorf("cannot accept %d unmapped sources", len(unmapped))
+		}
 		return writeManifest(baselinePath, current)
 	}
 	baseline, err := loadManifest(baselinePath)
@@ -220,10 +224,10 @@ func loadPolicy(path string) (policyMap, error) {
 }
 
 func validatePolicyPriority(policy policyMap) error {
-	if strings.Join(policy.Precedence, ",") != "global-ipv6-reject,all-source-reject,all-source-direct,all-source-proxy,default-proxy" {
+	if !slices.Equal(policy.Precedence, []string{"global-ipv6-reject", "all-source-reject", "all-source-direct", "all-source-proxy", "default-proxy"}) {
 		return errors.New("policy precedence must be global IPv6 reject, all-source reject, direct, proxy, then default PROXY")
 	}
-	if strings.Join(policy.ActionPriority, ",") != "reject,direct,proxy" {
+	if !slices.Equal(policy.ActionPriority, []string{"reject", "direct", "proxy"}) {
 		return errors.New("action_priority must be reject, direct, proxy")
 	}
 	if len(policy.DestinationPortDirect) != 1 || policy.DestinationPortDirect[0] != 123 {

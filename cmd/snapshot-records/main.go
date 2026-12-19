@@ -11,9 +11,11 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 
+	"github.com/lyleee0083/route-rules/internal/pathcheck"
 	"github.com/lyleee0083/route-rules/internal/recordpath"
 )
 
@@ -95,6 +97,29 @@ func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, s
 			return err
 		}
 	}
+	raw, err := digestTree(dataDir, "upstream/data", nil)
+	if err != nil {
+		return err
+	}
+	records, err := digestTree(recordsDir, "upstream/records", map[string]bool{"manifest.json": true, "README.md": true})
+	if err != nil {
+		return err
+	}
+	if err := validateSources(raw, records); err != nil {
+		return err
+	}
+	manifest := recordManifest{
+		SchemaVersion: 2,
+		Tools:         map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion},
+		ToolSHA256:    map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256},
+		SourceRecords: sourceMapping(),
+		RawSnapshots:  raw,
+		Records:       records,
+	}
+	return writeJSON(filepath.Join(recordsDir, "manifest.json"), manifest)
+}
+
+func sourceMapping() map[string][]string {
 	sourceRecords := map[string][]string{
 		"upstream/data/217heidai/adblocksingbox.srs": {"upstream/records/217heidai/adblocksingbox.json"},
 		"upstream/data/clang/all_cn.txt":             {"upstream/records/clang/all_cn.txt"},
@@ -123,34 +148,42 @@ func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, s
 			"upstream/records/aethersailor/rules/" + recordpath.ForSource(name),
 		}
 	}
-	for source, outputs := range sourceRecords {
+
+	return sourceRecords
+}
+
+func validateSources(raw, records []fileDigest) error {
+	paths := make(map[string]bool)
+	for _, list := range [][]fileDigest{raw, records} {
+		for _, entry := range list {
+			paths[entry.Path] = true
+		}
+	}
+	for source, outputs := range sourceMapping() {
+		if !paths[source] {
+			return fmt.Errorf("missing snapshot %s", source)
+		}
 		for _, output := range outputs {
-			if _, err := os.Stat(output); err != nil {
-				return fmt.Errorf("source %s has no data record %s: %w", source, output, err)
+			if !paths[output] {
+				return fmt.Errorf("source %s has no record %s", source, output)
 			}
 		}
 	}
-	raw, err := digestTree(dataDir, "upstream/data", nil)
-	if err != nil {
-		return err
-	}
-	records, err := digestTree(recordsDir, "upstream/records", map[string]bool{"manifest.json": true, "README.md": true})
-	if err != nil {
-		return err
-	}
-	manifest := recordManifest{
-		SchemaVersion: 2,
-		Tools:         map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion},
-		ToolSHA256:    map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256},
-		SourceRecords: sourceRecords,
-		RawSnapshots:  raw,
-		Records:       records,
-	}
-	return writeJSON(filepath.Join(recordsDir, "manifest.json"), manifest)
+	return nil
 }
 
 func checkManifest(dataDir, recordsDir string) error {
+	if err := pathcheck.CheckDirectory(recordsDir); err != nil {
+		return err
+	}
 	path := filepath.Join(recordsDir, "manifest.json")
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("manifest must be a regular file")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read manifest: %w", err)
@@ -170,15 +203,8 @@ func checkManifest(dataDir, recordsDir string) error {
 			return fmt.Errorf("manifest is missing a valid %s SHA-256 digest", name)
 		}
 	}
-	for source, outputs := range expected.SourceRecords {
-		if len(outputs) == 0 {
-			return fmt.Errorf("source %s has no records", source)
-		}
-		for _, output := range outputs {
-			if _, err := os.Stat(output); err != nil {
-				return fmt.Errorf("source %s record %s is missing: %w", source, output, err)
-			}
-		}
+	if !reflect.DeepEqual(expected.SourceRecords, sourceMapping()) {
+		return errors.New("manifest source mapping differs from canonical input and record paths")
 	}
 	raw, err := digestTree(dataDir, "upstream/data", nil)
 	if err != nil {
@@ -186,6 +212,9 @@ func checkManifest(dataDir, recordsDir string) error {
 	}
 	records, err := digestTree(recordsDir, "upstream/records", map[string]bool{"manifest.json": true, "README.md": true})
 	if err != nil {
+		return err
+	}
+	if err := validateSources(raw, records); err != nil {
 		return err
 	}
 	if !equalDigests(raw, expected.RawSnapshots) {
@@ -266,6 +295,9 @@ func copyFile(input, output string) error {
 }
 
 func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, error) {
+	if err := pathcheck.CheckDirectory(root); err != nil {
+		return nil, err
+	}
 	var result []fileDigest
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -273,6 +305,9 @@ func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, err
 		}
 		if entry.IsDir() {
 			return nil
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("unexpected non-regular file %q", path)
 		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil {

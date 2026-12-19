@@ -1,9 +1,13 @@
 # Project handoff
 
-- Updated — 2026-12-19 (Asia/Shanghai).
-- Baseline — `sing-box` at merge commit `ab96604b95f5e4402578ef7cdf6680346ed4fffb`, after PR [#15](https://github.com/lyleee0083/route-rules/pull/15).
-- Objective — Maintain the mapped routing rules and produce a validated sing-box runtime template and SRS artifact. The [project overview](../README.md) links to runtime behavior, architecture, custom rules, and source notices; the [build workflow](../.github/workflows/build.yml) defines the automated acceptance checks.
-- Progress — PR #15 closed four validation gaps: GeoSite root traversal, symlinked or non-regular source paths, rule-set tags mapped to the wrong SRS files, and unreferenced files in the output Artifact. The validators now check each path component, require exact `config/<tag>.srs` mappings, and enforce the exact artifact file set. SRS files are compiled with the sing-box CLI `rule-set compile` command in format version 2; compatible official and LLVM-built readers can use them. PR builds validate committed records and run read-only; scheduled and branch workflows handle source synchronization. The runtime and rule generator now apply global `reject > direct > proxy` priority across custom and upstream sources; destination port 123 is direct after every reject and before every proxy. The maintainer confirmed public redistribution of Clang-derived CIDRs and compiled SRS outputs; see [`upstream-notice.md`](../upstream-notice.md). The license for project-authored code, configuration, and custom rules remains undecided.
-- Verification — Go 1.27.5 `gofmt`, `go test ./...`, and `go vet ./...` passed locally on the prior baseline. PR [#15](https://github.com/lyleee0083/route-rules/pull/15) workflow [#112](https://github.com/lyleee0083/route-rules/actions/runs/49458722707) passed Go validation and the full read-only SRS/runtime build. Post-merge workflow [#113](https://github.com/lyleee0083/route-rules/actions/runs/49459075829) passed validation, upstream synchronization, SRS compilation, runtime checks, and artifact upload for `ab96604b95f5e4402578ef7cdf6680346ed4fffb`. The current priority change adds focused regression tests; this checkout has no Go or sing-box executable, so those tests and the current SRS build remain to be run in CI.
-- Blockers — None for the audit or build. Selecting a license for project-authored material remains an open repository decision.
-- Next — On scheduled source refreshes, review the upstream index and GeoSite relationship reports when they change, then use the build artifact associated with the latest successful `sing-box` workflow.
+## Build and review
+
+The active branch is `sing-box`. Use the [build workflow](../.github/workflows/build.yml) and [Actions history](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml) to identify the build revision. Push and scheduled runs can commit updated snapshots before compiling, so use the source SHA in the artifact name. Download the runtime artifact with the pattern `route-rules-<source SHA>-build-<run ID>-<attempt>`.
+
+Pull requests build from committed records with read-only permissions. For upstream changes, review the GeoSite include and Aethersailor reports before accepting new baselines. See [upstream mapping](../upstream/README.md) and the [record manifest](../upstream/records/README.md).
+
+## Invariants
+
+- [Custom rules](custom-rules.md) and upstream rules share global reject > direct > proxy priority. Destination port 123 goes direct unless rejected.
+- The [runtime template](runtime-configuration.md) uses native TUN DNS and a loopback Dashboard. Keep private nodes and platform overrides in local copies.
+- The build validates the rendered template, sanitized examples, every non-empty SRS and its references. The [upstream notice](../upstream-notice.md) covers data attribution. The license for project-authored material remains undecided.

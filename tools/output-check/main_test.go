@@ -298,3 +298,72 @@ func makePolicyOutputFixture(config runtimeConfig) map[string]matcherSets {
 	}
 	return outputs
 }
+
+func TestRejectRuntimeDrift(t *testing.T) {
+	for name, change := range map[string]func(*runtimeConfig){
+		"exposed Dashboard": func(c *runtimeConfig) { c.Services[0].Listen = "0.0.0.0" },
+		"proxy bypass": func(c *runtimeConfig) {
+			for i, ob := range c.Outbounds {
+				if ob.Tag == "PROXY" {
+					c.Outbounds[i].Members = append(ob.Members, "DIRECT")
+				}
+			}
+		},
+		"insecure DNS":   func(c *runtimeConfig) { c.DNS.Servers[0].TLS.Insecure = true },
+		"wrong resolver": func(c *runtimeConfig) { c.Route.Resolver = "dns-cloudflare" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _, _ := makeReferenceFixture(t)
+			if err := checkRuntime(c); err != nil {
+				t.Fatal(err)
+			}
+			change(&c)
+			if checkRuntime(c) == nil {
+				t.Fatal("accepted modified runtime")
+			}
+		})
+	}
+}
+
+func TestRejectPolicyDrift(t *testing.T) {
+	for name, change := range map[string]func(*runtimeConfig){
+		"missing route":  func(c *runtimeConfig) { c.Route.Rules = append(c.Route.Rules[:5], c.Route.Rules[6:]...) },
+		"repeated route": func(c *runtimeConfig) { c.Route.Rules[5] = c.Route.Rules[6] },
+		"scoped reject":  func(c *runtimeConfig) { c.Route.Rules[0].Port = []uint16{123} },
+		"conditional direct": func(c *runtimeConfig) {
+			for i, r := range c.Route.Rules {
+				if r.Outbound == "DIRECT" {
+					c.Route.Rules[i].IPCIDR = []string{"192.0.2.0/24"}
+					break
+				}
+			}
+		},
+		"wrong DNS response":     func(c *runtimeConfig) { c.DNS.Rules[0].NoDrop = false },
+		"scoped fallback":        func(c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
+		"reordered declarations": func(c *runtimeConfig) { refs := c.Route.RuleSet; refs[0], refs[1] = refs[1], refs[0] },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _, _ := makeReferenceFixture(t)
+			outs := makePolicyOutputFixture(c)
+			change(&c)
+			if checkDNSDomainRouting(c, outs) == nil {
+				t.Fatal("accepted modified policy")
+			}
+		})
+	}
+}
+
+func TestRejectUnmodeledConditions(t *testing.T) {
+	for _, dst := range []any{&dnsRule{}, &routeRule{}} {
+		if json.Unmarshal([]byte(`{"rule_set":["dns-custom-direct"],"invert":true}`), dst) == nil {
+			t.Fatal("ignored inverted policy")
+		}
+	}
+	file := filepath.Join(t.TempDir(), "compound.json")
+	if err := os.WriteFile(file, []byte(`{"version":2,"rules":[{"domain":"example.org","port":123}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMatchers(file); err == nil {
+		t.Fatal("accepted conditional port rule")
+	}
+}

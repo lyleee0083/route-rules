@@ -11,10 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"regexp/syntax"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/domainmatch"
 )
 
 type inputFile struct {
@@ -42,11 +43,6 @@ type headlessRule struct {
 	SourcePortRange []string `json:"source_port_range,omitempty"`
 	Port            []uint16 `json:"port,omitempty"`
 	PortRange       []string `json:"port_range,omitempty"`
-}
-
-type groupKey struct {
-	typeName string
-	action   string
 }
 
 type matcherSets map[string]map[string]struct{}
@@ -114,8 +110,10 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	if err != nil {
 		return stats, err
 	}
-	if err := writeSourceRuleSet(rejectOutputPath, upstreamRemaining); err != nil {
-		return stats, fmt.Errorf("write merged reject source: %w", err)
+	if filepath.Clean(rejectOutputPath) != filepath.Join(rulesOutputDir, "route-upstream-reject.json") {
+		if err := writeSourceRuleSet(rejectOutputPath, upstreamRemaining); err != nil {
+			return stats, fmt.Errorf("write merged reject source: %w", err)
+		}
 	}
 	for _, action := range []string{"reject", "direct", "proxy"} {
 		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-custom-"+action+".json"), policies[action]); err != nil {
@@ -288,6 +286,21 @@ func readDirectCN(paths []string) (matcherSets, error) {
 	return sets, nil
 }
 
+// A combined upstream rule is a conjunction. Splitting it into independent
+// matchers could broaden a rejection or a direct route.
+func (r headlessRule) validateShape() error {
+	kinds := 0
+	for _, n := range []int{len(r.Domain), len(r.DomainSuffix), len(r.DomainKeyword), len(r.DomainRegex), len(r.IPCIDR), len(r.Port), len(r.PortRange), len(r.SourcePort), len(r.SourcePortRange)} {
+		if n > 0 {
+			kinds++
+		}
+	}
+	if kinds != 1 {
+		return errors.New("expected exactly one matcher kind per rule")
+	}
+	return nil
+}
+
 func readMatcherRuleSet(path string) (matcherSets, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -302,6 +315,9 @@ func readMatcherRuleSet(path string) (matcherSets, error) {
 	}
 	sets := newMatcherSets()
 	for index, rule := range source.Rules {
+		if err := rule.validateShape(); err != nil {
+			return nil, fmt.Errorf("%s rule %d: %w", path, index+1, err)
+		}
 		fields := []struct {
 			name   string
 			values []string
@@ -365,6 +381,9 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 	}
 
 	for ruleIndex, rule := range upstream {
+		if err := rule.validateShape(); err != nil {
+			return nil, nil, stats, fmt.Errorf("upstream rule %d: %w", ruleIndex+1, err)
+		}
 		for _, field := range []struct {
 			name   string
 			values []string
@@ -669,17 +688,7 @@ func coveredByHigher(typeName, value string, higher matcherSets) bool {
 			}
 		}
 	case "domain_regex":
-		tail := regexTailLiteral(value)
-		for candidate := tail; candidate != ""; {
-			if _, ok := higher["domain_suffix"][candidate]; ok {
-				return true
-			}
-			dot := strings.IndexByte(candidate, '.')
-			if dot < 0 {
-				break
-			}
-			candidate = candidate[dot+1:]
-		}
+		return hasCoveringDomainSuffix(domainmatch.RegexSuffix(value), higher["domain_suffix"])
 	case "ip_cidr":
 		valuePrefix, err := netip.ParsePrefix(value)
 		if err != nil {
@@ -707,51 +716,6 @@ func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
 		candidate = candidate[dot+1:]
 	}
 	return false
-}
-
-func regexCoveredBySuffix(pattern, suffix string) bool {
-	value := regexTailLiteral(pattern)
-	return value != "" && (value == suffix || strings.HasSuffix(value, "."+suffix))
-}
-
-func regexTailLiteral(pattern string) string {
-	parsed, err := syntax.Parse(pattern, syntax.Perl)
-	if err != nil || parsed.Op != syntax.OpConcat || len(parsed.Sub) == 0 || parsed.Sub[len(parsed.Sub)-1].Op != syntax.OpEndText {
-		return ""
-	}
-	var literals []string
-	for index := len(parsed.Sub) - 2; index >= 0; index-- {
-		literal, ok := fixedRegexLiteral(parsed.Sub[index])
-		if !ok {
-			break
-		}
-		literals = append(literals, literal)
-	}
-	var tail strings.Builder
-	for index := len(literals) - 1; index >= 0; index-- {
-		tail.WriteString(literals[index])
-	}
-	value := strings.TrimPrefix(strings.ToLower(tail.String()), ".")
-	return value
-}
-
-func fixedRegexLiteral(parsed *syntax.Regexp) (string, bool) {
-	switch parsed.Op {
-	case syntax.OpLiteral:
-		return string(parsed.Rune), true
-	case syntax.OpCapture:
-		if len(parsed.Sub) == 1 {
-			return fixedRegexLiteral(parsed.Sub[0])
-		}
-	case syntax.OpRepeat:
-		if parsed.Min == parsed.Max && len(parsed.Sub) == 1 {
-			literal, ok := fixedRegexLiteral(parsed.Sub[0])
-			if ok {
-				return strings.Repeat(literal, parsed.Min), true
-			}
-		}
-	}
-	return "", false
 }
 
 func toHeadlessRules(sets matcherSets) []headlessRule {

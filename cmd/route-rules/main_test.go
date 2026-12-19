@@ -13,7 +13,7 @@ func TestMergeRulesKeepsUpstreamRejectAboveCustomActions(t *testing.T) {
 		{Type: "port", Values: []string{"123"}, Action: "direct"},
 		{Type: "domain", Values: []string{"proxy-blocked.example"}, Action: "proxy"},
 	}
-	upstream := []headlessRule{{Domain: []string{"direct-blocked.example", "proxy-blocked.example"}, Port: []uint16{123}}}
+	upstream := []headlessRule{{Domain: []string{"direct-blocked.example", "proxy-blocked.example"}}, {Port: []uint16{123}}}
 
 	upstreamRejects, policies, _, err := mergeRules(custom, upstream)
 	if err != nil {
@@ -111,5 +111,23 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 	}
 	if _, ok := upstreamProxy["domain"]["direct-over-proxy.example"]; ok {
 		t.Fatal("upstream proxy matcher remained covered by a higher-priority custom direct matcher")
+	}
+}
+
+func TestRejectCompoundUpstreamMatchers(t *testing.T) {
+	_, _, _, err := mergeRules(nil, []headlessRule{{Domain: []string{"blocked.example"}, Port: []uint16{123}}})
+	if err == nil {
+		t.Fatal("compound reject would block every connection on the port")
+	}
+}
+
+func TestPartialDomainLabelMustSurviveClipping(t *testing.T) {
+	higher := newMatcherSets()
+	higher.add("domain_suffix", "example.org")
+	if coveredByHigher("domain_regex", `example\.org$`, higher) {
+		t.Fatal("suffix does not cover notexample.org")
+	}
+	if !coveredByHigher("domain_regex", `^example\.org$`, higher) {
+		t.Fatal("exact domain should be covered")
 	}
 }

@@ -12,7 +12,7 @@ The template enables the native sing-box API on `127.0.0.1:9090` and serves the 
 
 ## TUN and DNS
 
-The TUN uses `dns_mode: native` and sets the system-interface DNS address to `172.19.0.2`. The route rules hijack DNS only when a connection targets `172.19.0.2` on port 53. Queries sent to other DNS addresses are not redirected. Application-owned DoH/DoT connections follow ordinary route rules.
+The TUN uses `dns_mode: native` and sets the system-interface DNS address to `172.19.0.2`. The route rules hijack DNS only when a connection targets `172.19.0.2` on port 53. Queries sent to other DNS addresses and application-owned DoH/DoT connections follow ordinary routing rules.
 
 When sing-box stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not change the physical adapter's original DNS setting.
 
@@ -20,7 +20,7 @@ The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudfl
 
 ## Route order and domain association
 
-The runtime route list applies these stages in order:
+The runtime applies the following stages in order.
 
 1. Reject destination IPv6 `::/0`.
 2. Hijack port 53 traffic addressed to `172.19.0.2` into the DNS module.
@@ -30,7 +30,7 @@ The runtime route list applies these stages in order:
 6. Apply custom and upstream proxy rules, then route any remaining domain traffic to `PROXY`.
 7. Send traffic with no earlier match to `PROXY`.
 
-DNS reverse mapping is enabled. sing-box can associate resolved IP addresses with their DNS names. The route action order applies reject before direct before proxy regardless of whether the match came from DNS-derived domains, IP rules, destination ports, custom input, or upstream data. Therefore every non-rejected connection to destination port 123 goes `DIRECT`, including connections associated with a domain. Other direct domains remain `DIRECT`; proxy and unclassified domains use `PROXY`. The only global IPv6 route rule is the initial `::/0` reject; upstream IPv6 CIDRs are excluded by the build policy.
+DNS reverse mapping lets sing-box associate resolved IP addresses with domain names. A domain classified for proxy can still match a higher-priority reject or direct rule. For example, the current upstream direct range `3479:19301` includes port 8080. A connection to a proxy domain on that port goes direct unless rejected. Only connections remaining after all explicit rules use the domain fallback or `route.final`.
 
 A destination-port rule cannot select a DNS resolver because the destination port is not known when the DNS query is made. Port 123 connections still use the configured domain DNS rule and fallback; their connection routing then applies reject priority first and direct priority before proxy.
 
@@ -38,8 +38,6 @@ A destination-port rule cannot select a DNS resolver because the destination por
 
 `route.default_domain_resolver` is `dns-alidns`. sing-box uses it to resolve domain-based outbound server addresses during startup, so those lookups use direct DNS. This does not change the Cloudflare-through-`PROXY` default for business destination domains. To avoid direct resolution of a node address, use its IP in the local configuration or design a resolver chain that can start without a DNS leak. See sing-box [Dial Fields](https://sing-box.sagernet.org/configuration/shared/dial/#domain_resolver).
 
-## AnyTLS example
+## Outbound examples
 
-The template and AnyTLS example leave certificate verification enabled by default. Some AnyTLS subscriptions provide `hpkp`, the SHA-256 fingerprint of the complete server certificate; it is not a browser client fingerprint. If a provider explicitly requires its source `insecure=1` setting, enable `tls.insecure: true` only in a local configuration after accepting that it skips server certificate verification. No certificate fingerprint pin is configured. Do not copy real subscription URLs, node credentials, or fingerprints into this repository.
-
-The VLESS example in `config/sing-box-outbound-examples.json` retains XHTTP fields from a subscription for comparison. The current official sing-box [V2Ray Transport reference](https://sing-box.sagernet.org/configuration/shared/v2ray-transport/) lists HTTP, WebSocket, QUIC, gRPC, and HTTPUpgrade transports, but not XHTTP; this example is therefore not directly runnable with the official sing-box transport set as written.
+The build runs `sing-box check` on the [outbound examples](../config/sing-box-outbound-examples.json) as well as the rendered template. AnyTLS and VLESS use TLS with certificate verification enabled. The VLESS example uses XUDP packet encoding. Replace placeholder endpoints and credentials in a local copy before use.

@@ -544,11 +544,7 @@ jobs:
           dns-upstream-proxy|dns-upstream-proxy|dns-upstream-proxy.json
           dns-upstream-direct|dns-upstream-direct|dns-upstream-direct.json
           EOF
-          shopt -s nullglob
-          compiled_srs=(dist/config/*.srs)
-          if (( ${#compiled_srs[@]} > 0 )); then
-            cp "${compiled_srs[@]}" config/
-          fi
+          "$compiler" check -c config/sing-box-outbound-examples.json
           cp work/sing-box.runtime.json dist/config/sing-box.runtime.template.json
           (
             cd dist
