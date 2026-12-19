@@ -6,9 +6,9 @@
 
 The Actions artifact contains the rendered runtime JSON and non-empty SRS files under `config/`. Preserve that directory structure when extracting it. The build removes references to rule sets that are empty and therefore have no SRS file. For local use, copy the template and replace its placeholder nodes locally. Keep subscriptions, node addresses, credentials, and certificate data out of the repository and build artifacts.
 
-## Zashboard
+## sing-box Dashboard
 
-The template binds the Clash API to `127.0.0.1:9090` and serves a pinned Zashboard `v3.22.0` build at `http://127.0.0.1:9090/ui/`. Zashboard removed sing-box support in `v3.23.0`, so the release URL is intentionally pinned instead of using `latest`. The `external_ui` path is the relative `ui` directory. sing-box downloads `dist-no-fonts.zip` only when that directory is empty, using `PROXY` as the download detour. The template's VLESS example uses `packet_encoding: "xudp"`; it leaves `network` unset because sing-box enables both TCP and UDP by default. The populated `PROXY` selector can be changed at runtime from the dashboard. Reload or restart sing-box after changing these settings; keep the API bound to loopback.
+The template enables the native sing-box API on `127.0.0.1:9090` and serves the official web dashboard at `http://127.0.0.1:9090/dashboard/`. It uses the top-level `services` array with `type: "api"` and `dashboard: true`; no Clash API service is configured. The dashboard archive is downloaded into the `dashboard` directory in the working directory when that directory is empty. The listener is bound to loopback and has no API secret. Selector groups can be changed through the native API. Restart sing-box after changing this service configuration.
 
 ## TUN and DNS
 
