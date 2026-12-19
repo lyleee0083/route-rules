@@ -290,9 +290,9 @@ func makePolicyOutputFixture(config runtimeConfig) map[string]matcherSets {
 	for _, ref := range config.Route.RuleSet {
 		set := newMatcherSets()
 		if ref.Tag == "route-custom-direct" {
-			set.add("port", "123")
+			set["port"]["123"] = struct{}{}
 		} else {
-			set.add("domain", ref.Tag+".example")
+			set["domain"][ref.Tag+".example"] = struct{}{}
 		}
 		outputs[ref.Tag] = set
 	}
