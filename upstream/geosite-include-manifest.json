@@ -1056,6 +1056,11 @@
     {
       "from": "category-dev",
       "mapped_root": "category-dev",
+      "to": "vercel"
+    },
+    {
+      "from": "category-dev",
+      "mapped_root": "category-dev",
       "to": "webflow"
     },
     {
@@ -1197,6 +1202,11 @@
       "from": "category-ecommerce",
       "mapped_root": "category-ecommerce",
       "to": "ggsel"
+    },
+    {
+      "from": "category-ecommerce",
+      "mapped_root": "category-ecommerce",
+      "to": "goqsystem"
     },
     {
       "from": "category-ecommerce",
@@ -6920,6 +6930,11 @@
     {
       "from": "category-dev",
       "mapped_root": "geolocation-!cn",
+      "to": "vercel"
+    },
+    {
+      "from": "category-dev",
+      "mapped_root": "geolocation-!cn",
       "to": "webflow"
     },
     {
@@ -7006,6 +7021,11 @@
       "from": "category-ecommerce",
       "mapped_root": "geolocation-!cn",
       "to": "ggsel"
+    },
+    {
+      "from": "category-ecommerce",
+      "mapped_root": "geolocation-!cn",
+      "to": "goqsystem"
     },
     {
       "from": "category-ecommerce",
@@ -7665,12 +7685,27 @@
     {
       "from": "category-finance",
       "mapped_root": "geolocation-!cn",
+      "to": "mastercard"
+    },
+    {
+      "from": "category-finance",
+      "mapped_root": "geolocation-!cn",
       "to": "n26"
     },
     {
       "from": "category-finance",
       "mapped_root": "geolocation-!cn",
+      "to": "paypal"
+    },
+    {
+      "from": "category-finance",
+      "mapped_root": "geolocation-!cn",
       "to": "schwab"
+    },
+    {
+      "from": "category-finance",
+      "mapped_root": "geolocation-!cn",
+      "to": "softbank"
     },
     {
       "from": "category-finance",
@@ -7681,6 +7716,11 @@
       "from": "category-finance",
       "mapped_root": "geolocation-!cn",
       "to": "stripe"
+    },
+    {
+      "from": "category-finance",
+      "mapped_root": "geolocation-!cn",
+      "to": "visa"
     },
     {
       "from": "category-finance",
@@ -9971,11 +10011,6 @@
     {
       "from": "geolocation-!cn",
       "mapped_root": "geolocation-!cn",
-      "to": "mastercard"
-    },
-    {
-      "from": "geolocation-!cn",
-      "mapped_root": "geolocation-!cn",
       "to": "masterclass"
     },
     {
@@ -10047,11 +10082,6 @@
       "from": "geolocation-!cn",
       "mapped_root": "geolocation-!cn",
       "to": "patreon"
-    },
-    {
-      "from": "geolocation-!cn",
-      "mapped_root": "geolocation-!cn",
-      "to": "paypal"
     },
     {
       "from": "geolocation-!cn",
@@ -10211,11 +10241,6 @@
     {
       "from": "geolocation-!cn",
       "mapped_root": "geolocation-!cn",
-      "to": "softbank"
-    },
-    {
-      "from": "geolocation-!cn",
-      "mapped_root": "geolocation-!cn",
       "to": "spiceworks"
     },
     {
@@ -10327,16 +10352,6 @@
       "from": "geolocation-!cn",
       "mapped_root": "geolocation-!cn",
       "to": "udemy"
-    },
-    {
-      "from": "geolocation-!cn",
-      "mapped_root": "geolocation-!cn",
-      "to": "vercel"
-    },
-    {
-      "from": "geolocation-!cn",
-      "mapped_root": "geolocation-!cn",
-      "to": "visa"
     },
     {
       "from": "geolocation-!cn",
@@ -11205,5 +11220,5 @@
     }
   ],
   "schema_version": 1,
-  "source_revision": "22575fe669734d58b6bd9da26801ebe1979ca619"
+  "source_revision": "eed93f0164d3309ec4e987dbac484223820e1b14"
 }
