@@ -44,6 +44,7 @@
     "category-dev": ["category-container", "docker", "github"],
     "category-entertainment": ["apple-tvplus", "bahamut", "disney", "hbo", "netflix", "primevideo", "spotify", "steam", "tiktok", "youtube"],
     "category-games": ["steam"],
+    "category-games@cn": ["steam"],
     "cn": ["category-ai-cn", "tiktok"],
     "geolocation-!cn": ["anthropic", "apple", "apple-tvplus", "bahamut", "bing", "category-ai-!cn", "category-communication", "category-container", "category-cryptocurrency", "category-dev", "category-ecommerce", "category-entertainment", "category-media", "category-scholar-!cn", "category-social-media-!cn", "discord", "disney", "docker", "github", "google", "googlefcm", "hbo", "microsoft", "netflix", "onedrive", "openai", "paypal", "primevideo", "spotify", "steam", "telegram", "tiktok", "xai", "youtube", "zoom"],
     "google": ["googlefcm", "youtube"],

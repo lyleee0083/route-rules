@@ -8,7 +8,7 @@
 - `clang/*.txt`: normalized, masked, sorted, deduplicated IPv4 CIDR lines.
 - `loyalsoldier/geosite.jsonl`: every GeoSite category matcher, one JSON object per line, including category, matcher type, value, and enabled attributes.
 - `loyalsoldier/geoip.jsonl`: every GeoIP category CIDR, one JSON object per line. IPv4 and IPv6 source entries are retained even though runtime policy may exclude IPv6.
-- `loyalsoldier/geodata-content-snapshot.json` and `v2fly/geosite-include-snapshot.json`: canonical JSON records of mapped data fingerprints and include relationships.
+- `loyalsoldier/geodata-content-snapshot.json` records the release, category totals, effective selection fingerprints and exclusion counts. The [Geo review](../README.md) checks these values against the retained DAT files.
 - `aethersailor/index.json`: canonical semantic index declarations; comments, ordering, formatting, and polling intervals are excluded.
 - `aethersailor/rules/*.json`: each mapped MRS/YAML source converted to canonical matcher records. Record filenames use lowercase kebab case derived from the source stem; raw snapshots keep their exact upstream filenames. These are source records; the separate `build/*.json` records apply the existing runtime exclusions, such as excluded destination ports and IPv6 policy.
 - `build/*.json`: normalized upstream matcher aggregates consumed by the final rule merge.
@@ -25,6 +25,6 @@ The exact sing-box version and release-asset digest used to decompile the adbloc
 
 ## Updating
 
-A snapshot refresh still triggers this workflow. The sync job downloads raw sources, converts them into the records above, and commits changed snapshots and records. The subsequent build reads the committed record files; it does not decompile, convert, or parse raw upstream snapshots again.
+A snapshot refresh still triggers this workflow. The sync job downloads raw sources, converts them into the records above, and commits changed snapshots and records. The build replays the two DAT files for verification and uses the committed records for the merge.
 
 Raw snapshots remain available under `upstream/data/`. If a converter changes the records while the raw source is unchanged, the tool-version change and record diff make that transformation change visible.

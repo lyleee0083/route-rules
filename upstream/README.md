@@ -4,28 +4,20 @@
 
 Every build checks the newly downloaded index snapshot against the accepted baseline. Formatting, comments, ordering, and polling-interval changes are ignored. Added, removed, or retargeted categories and source URLs are written to a review report; the build is held until the baseline or mapping is deliberately updated. Mapped Aethersailor rule payloads are imported into the SRS outputs after this check passes.
 
-`aethersailor-policy-map.json` also records recursive GeoSite category exclusions. When a mapped category includes another separately mapped category, that child category is removed from the parent's contribution regardless of either category's action. The child is then imported through its own direct or proxy mapping. This keeps the category mapping explicit when upstream category definitions contain nested `include:` rules.
+## Loyalsoldier release and policy
 
-Cross-action overlaps use the global `reject > direct > proxy` order. Representable portions of lower-priority matchers are removed during aggregation; runtime action ordering also makes the result deterministic when matcher intersections cannot be subtracted. A direct parent therefore wins over an overlapping proxy child, and any reject matcher wins over both. GeoSite proxy-child intersections with direct parents remain in intermediate audit records; they do not override direct routing. Regex coverage requires a proven suffix at a domain label boundary. Partial overlaps remain subject to runtime priority.
+The sync job pins both DAT files to one [Loyalsoldier release](https://github.com/Loyalsoldier/v2ray-rules-dat/releases). It checks each file against both the asset digest and its published checksum. [Release metadata](data/loyalsoldier/release.json) records that tag and both digests. The importer decodes all categories into [normalized records](records/README.md), including source IPv6 CIDRs. It selects the mapped GeoSite categories with any requested attributes and the mapped IPv4 prefixes. Missing or empty selections, invalid data, duplicate selectors and unsupported wire fields stop import.
 
-The sync job records the exact `v2fly/domain-list-community` commit used to generate [`data/v2fly/geosite-include-snapshot.json`](data/v2fly/geosite-include-snapshot.json). The build checks that committed snapshot against [`geosite-include-manifest.json`](geosite-include-manifest.json) and the fixed exclusion map. Added or removed recursive relationships, changed include paths or attributes, missing mapped categories, or exclusion-map mismatches upload a review report and hold the build. Accept a changed graph only after reviewing it and deliberately updating the baseline and exclusion map.
+The fixed [policy](aethersailor-policy-map.json) defines category boundaries before actions are combined. Each GeoSite exclusion removes parent matchers covered by the named selection from the same DAT, using immutable selections throughout. The map names attribute selections explicitly. For example, both `category-games` and `category-games@cn` exclude Steam. Microsoft excludes GitHub and Bing. Exact domains may be covered by a suffix, keyword or regex. Suffixes use label boundaries, keywords use containment and regexes require equality for subtraction. A broad direct matcher can still cover a narrower proxy entry. The runtime always applies reject > direct > proxy, including destination port 123 after rejects.
 
-The sync job resolves one `Loyalsoldier/v2ray-rules-dat` release tag, downloads both `geosite.dat` and `geoip.dat` from that tag, and verifies their published checksums. It then creates [`data/loyalsoldier/geodata-content-snapshot.json`](data/loyalsoldier/geodata-content-snapshot.json) by decoding the exact downloaded files through the same mapped-category and exclusion policy used by the importer. The snapshot records each artifact's SHA-256 and size, plus the matcher count and SHA-256 for every mapped effective GeoSite and GeoIP category. This catches changes in the final data, including Loyalsoldier's filtering and additions, as well as GeoIP range changes; category-level changes are visible in the snapshot diff.
+## Review
 
-The snapshot also records observed current commit heads for `v2fly/domain-list-community`, `Loyalsoldier/domain-list-custom`, `Loyalsoldier/v2ray-rules-dat`, and `Loyalsoldier/geoip`. These are provenance breadcrumbs, not a claim that Loyalsoldier used those exact commits for the tagged release: its published release does not include a complete input-revision manifest. Exact build provenance would require the upstream release pipeline to publish that manifest or rebuilding from pinned inputs.
+Run `go run ./cmd/snapshot-records -check` and `go run ./tools/geodata-check`. The second command replays both DAT files, verifies the complete JSONL files and [effective fingerprints](records/loyalsoldier/geodata-content-snapshot.json), and checks both build records against the union of Geo and provider domain/IP inputs. It writes `work/geodata-review.md`.
 
-Mapped root names without a source file are recorded in the snapshot and report. Currently `gfw` has no category file in `v2fly/domain-list-community`; a future file addition or removal is detected, but its current include relationships cannot be inspected from that source.
+The [review baseline](geodata-manifest.json) covers selectors, actions, matcher kinds, active and inactive exclusions, and directional coverage between selections of the same data type. It also pins individual exclusions and remaining covered items where a direct selection excludes a proxy selection. Inactive boundaries remain intentional. A change to their status requires review.
 
-After reviewing a changed snapshot and updating `geosite_exclusions`, accept the new baseline with:
+Coverage measures how many matchers in one selection are provably covered by single matchers in another, before boundary subtraction. The audit checks both directions, including `gfw`, attribute selections and IPv4 prefix containment. Flattened DAT files do not expose source include paths. Partial intersections and arbitrary regex equivalence cannot be inferred from this test. Counts and fingerprints track routine data changes without freezing the release. Changes to the accepted baseline block compilation.
 
-```powershell
-go run ./tools/geosite-include-check `
-  -snapshot upstream/data/v2fly/geosite-include-snapshot.json `
-  -policy upstream/aethersailor-policy-map.json `
-  -baseline upstream/geosite-include-manifest.json `
-  -init-baseline
-```
+Review the report and record diff before running `go run ./tools/geodata-check -init-baseline` to accept a deliberate change. Inspect the baseline diff, then rerun both checks. Automation never updates the review baseline.
 
-The workflow retains raw upstream snapshots in `data/`, converts them into readable per-source records in `records/`, and commits both together. The build job verifies `records/manifest.json` against the raw snapshot and record hashes, then builds only from the committed records; it does not parse the raw snapshots again. The folder holds the current raw source version; Git history preserves prior snapshots.
-
-Do not put hand-maintained rules, credentials, subscriptions, or personal node data here. Put project-specific rules under [`../custom/`](../custom/).
+Do not put credentials, subscriptions or personal node data here. Put project-specific rules under [custom](../custom/).

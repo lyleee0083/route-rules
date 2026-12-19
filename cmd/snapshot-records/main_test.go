@@ -14,6 +14,10 @@ func TestSourceMappingRequiresEveryRecord(t *testing.T) {
 			records = append(records, fileDigest{Path: p})
 		}
 	}
+	records = append(records, fileDigest{Path: "upstream/records/build/route-upstream-direct-source.json"}, fileDigest{Path: "upstream/records/build/route-upstream-proxy-source.json"})
+	if validateSources(raw, append(records, fileDigest{Path: "upstream/records/obsolete.json"})) == nil {
+		t.Fatal("unexpected record accepted")
+	}
 	if err := validateSources(raw, records); err != nil {
 		t.Fatal(err)
 	}

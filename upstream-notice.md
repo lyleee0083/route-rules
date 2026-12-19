@@ -40,17 +40,9 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - Project: [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)
 - GeoSite data: [`geosite.dat`](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat)
 - GeoIP data: [`geoip.dat`](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat)
-- Use: decode only categories listed in the fixed Aethersailor action map. GeoSite domain types become `domain`, `domain_suffix`, `domain_keyword`, or `domain_regex`; GeoIP entries become IPv4 CIDRs. IPv6 CIDRs are discarded by policy.
-- Audit: both files are downloaded from one release tag and checked against upstream SHA-256 files. `upstream/data/loyalsoldier/geodata-content-snapshot.json` fingerprints the effective mapped category contents after this project's GeoSite attribute/exclusion and GeoIP IPv4 policies, so changes from Loyalsoldier processing and GeoIP data are visible by category.
-- Provenance: the snapshot records current observed source HEADs for V2Fly, Loyalsoldier's builder and source repositories. Loyalsoldier does not publish a complete per-release input revision manifest, so those HEADs are not asserted as the exact commits used to build the tagged artifact.
+- Use: retain all categories and import the selections listed in the fixed Aethersailor action map. GeoSite domain types become `domain`, `domain_suffix`, `domain_keyword`, or `domain_regex`; GeoIP entries become IPv4 CIDRs. IPv6 CIDRs are discarded by policy.
+- Both files come from [one release](upstream/data/loyalsoldier/release.json). The workflow verifies their published checksums and release asset digests. The [Geo audit](upstream/README.md) checks all source records, mapped content, exclusions, actual coverage and build inputs against those files.
 - License: upstream identifies GPL-3.0; see the shared [`licenses/gpl-3.0.txt`](licenses/gpl-3.0.txt) copy.
-
-## GeoSite include relationship snapshot
-
-- Source: [`v2fly/domain-list-community`](https://github.com/v2fly/domain-list-community), category files under `data/`.
-- Snapshot: [`upstream/data/v2fly/geosite-include-snapshot.json`](upstream/data/v2fly/geosite-include-snapshot.json), generated from include paths that connect mapped GeoSite categories.
-- Use: compare the committed snapshot with [`upstream/geosite-include-manifest.json`](upstream/geosite-include-manifest.json) and the fixed exclusion map. Relationship additions/removals or path/attribute changes produce a review report and hold the build.
-- License: MIT; see [`licenses/v2fly-domain-list-community-license.txt`](licenses/v2fly-domain-list-community-license.txt).
 
 ## Transformation tools
 

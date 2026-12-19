@@ -454,12 +454,9 @@ func loadSourceSets(dir string) (map[string]matcherSets, error) {
 		{"custom-proxy", "route-custom-proxy"},
 		{"direct-upstream", "route-upstream-direct-source"},
 		{"proxy-upstream", "route-upstream-proxy-source"},
-		{"direct-geosite-deferred", "route-geosite-direct-deferred"},
-		{"proxy-geosite-exceptions", "route-geosite-proxy-exceptions"},
 		{"dns-final-reject-domains", "dns-final-reject-domains"},
 		{"dns-final-direct-domains", "dns-final-direct-domains"},
 		{"dns-final-proxy-domains", "dns-final-proxy-domains"},
-		{"dns-upstream-proxy-geosite-exceptions", "dns-upstream-proxy-geosite-exceptions"},
 		{"route-upstream-reject-source", "route-upstream-reject"},
 		{"route-upstream-direct-source", "route-upstream-direct"},
 		{"route-upstream-proxy-source", "route-upstream-proxy"},
@@ -534,8 +531,6 @@ func checkPriority(sets map[string]matcherSets) error {
 	customProxy := sets["custom-proxy"]
 	rejectUpstream := sets["route-upstream-reject-source"]
 	directUpstream := sets["direct-upstream"]
-	proxyExceptions := sets["proxy-geosite-exceptions"]
-	deferredDirect := sets["direct-geosite-deferred"]
 	proxyUpstream := sets["proxy-upstream"]
 	checks := []struct {
 		name   string
@@ -546,8 +541,7 @@ func checkPriority(sets map[string]matcherSets) error {
 		{"custom proxy", customProxy, []matcherSets{customReject, customDirect}},
 		{"upstream reject", rejectUpstream, []matcherSets{customReject}},
 		{"upstream direct", directUpstream, []matcherSets{customReject, rejectUpstream}},
-		{"deferred GeoSite direct", deferredDirect, []matcherSets{customReject, rejectUpstream, customDirect, directUpstream}},
-		{"upstream proxy", proxyUpstream, []matcherSets{customReject, rejectUpstream, customDirect, directUpstream, deferredDirect}},
+		{"upstream proxy", proxyUpstream, []matcherSets{customReject, rejectUpstream, customDirect, directUpstream}},
 	}
 	for _, check := range checks {
 		for _, higher := range check.higher {
@@ -556,15 +550,12 @@ func checkPriority(sets map[string]matcherSets) error {
 			}
 		}
 	}
-	if proxyExceptions.count() > 0 && countCovered(proxyExceptions, deferredDirect) != proxyExceptions.count() {
-		return errors.New("GeoSite overlap audit entries must each be covered by a direct parent")
-	}
 	return nil
 }
 
 func checkAggregateSets(sources, outputs map[string]matcherSets) error {
 	wantRouteReject := sources["route-upstream-reject-source"]
-	wantRouteDirect := mergeMatcherSets(sources["direct-upstream"], sources["direct-geosite-deferred"])
+	wantRouteDirect := sources["direct-upstream"]
 	wantRouteProxy := sources["proxy-upstream"]
 	wantDNSReject := selectDomainMatchers(wantRouteReject)
 	wantDNSDirect := selectDomainMatchers(wantRouteDirect)
@@ -798,14 +789,13 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 
 func checkDNSDomainSets(sources map[string]matcherSets) error {
 	wantReject := mergeMatcherSets(sources["custom-reject"], sources["route-upstream-reject-source"])
-	wantDirect := mergeMatcherSets(sources["custom-direct"], sources["direct-upstream"], sources["direct-geosite-deferred"])
+	wantDirect := mergeMatcherSets(sources["custom-direct"], sources["direct-upstream"])
 	wantProxy := mergeMatcherSets(sources["custom-proxy"], sources["proxy-upstream"])
 	wantDirect = withoutCovered(wantDirect, wantReject)
 	wantProxy = withoutCovered(wantProxy, mergeMatcherSets(wantReject, wantDirect))
 	wantReject = selectDomainMatchers(wantReject)
 	wantDirect = selectDomainMatchers(wantDirect)
 	wantProxy = selectDomainMatchers(wantProxy)
-	wantProxyExceptions := selectDomainMatchers(sources["proxy-geosite-exceptions"])
 	if !sameMatchers(wantReject, sources["dns-final-reject-domains"]) {
 		return errors.New("dns-final-reject-domains does not match the final reject domain rules")
 	}
@@ -814,9 +804,6 @@ func checkDNSDomainSets(sources map[string]matcherSets) error {
 	}
 	if !sameMatchers(wantProxy, sources["dns-final-proxy-domains"]) {
 		return errors.New("dns-final-proxy-domains does not match the final PROXY domain rules")
-	}
-	if !sameMatchers(wantProxyExceptions, sources["dns-upstream-proxy-geosite-exceptions"]) {
-		return errors.New("dns-upstream-proxy-geosite-exceptions does not match the GeoSite proxy exception domains")
 	}
 	if direct := sources["direct-upstream"]; direct != nil {
 		excludedPorts := []int{53, 80, 443, 3478, 19302}

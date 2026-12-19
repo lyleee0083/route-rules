@@ -4,7 +4,7 @@
 
 The active branch is `sing-box`. Use the [build workflow](../.github/workflows/build.yml) and [Actions history](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml) to identify the build revision. Push and scheduled runs can commit updated snapshots before compiling, so use the source SHA in the artifact name. Download the runtime artifact with the pattern `route-rules-<source SHA>-build-<run ID>-<attempt>`.
 
-Pull requests build from committed records with read-only permissions. For upstream changes, review the GeoSite include and Aethersailor reports before accepting new baselines. See [upstream mapping](../upstream/README.md) and the [record manifest](../upstream/records/README.md).
+Pull requests build from committed records with read-only permissions. For upstream changes, review the Loyalsoldier geodata and Aethersailor index reports before accepting new baselines. See [upstream mapping](../upstream/README.md) and the [record manifest](../upstream/records/README.md).
 
 ## Invariants
 

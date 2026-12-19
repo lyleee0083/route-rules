@@ -43,9 +43,9 @@ flowchart LR
     Check --> Artifact[GitHub Actions artifact]
 ```
 
-The sync job downloads the canonical source snapshots and required converter tools. It verifies executable release assets and checksum-bearing downloads against the matching upstream SHA-256 metadata, retains the raw snapshots, and generates normalized records. When snapshots or records change, a separate write-enabled job validates and commits those paths. Pull requests run the build against the candidate's committed records with read-only repository permissions; they do not sync or commit upstream updates. The build verifies the committed record manifest and policy baselines, then reads its upstream matcher data from committed records; it does not parse raw snapshots again.
+The sync job downloads the canonical source snapshots and required converter tools. It verifies executable release assets and checksum-bearing downloads against the matching upstream SHA-256 metadata, retains the raw snapshots, and generates normalized records. When snapshots or records change, a separate write-enabled job validates and commits those paths. Pull requests run the build against the candidate's committed records with read-only repository permissions; they do not sync or commit upstream updates. The build verifies the committed record manifest and policy baselines, replays both Loyalsoldier DAT files to verify the normalized records and domain/IP aggregates, then reads upstream matcher data from committed records.
 
-The build merges custom input with upstream records using the fixed mappings under `upstream/`. Semantic changes to monitored indexes or category relationships stop the build for review. A rule-data refresh with unchanged accepted mappings can proceed automatically. The sync/build workflow and detailed source policy are documented in the [upstream notice](../upstream-notice.md).
+The build merges custom input with upstream records using the fixed mappings under `upstream/`. Changes to monitored indexes, Geo category boundaries or proven coverage stop the build for review. A rule-data refresh with unchanged accepted mappings can proceed automatically. The sync/build workflow and detailed source policy are documented in the [upstream notice](../upstream-notice.md).
 
 ## Outputs and boundaries
 

@@ -1,359 +1,443 @@
 {
-  "geoip": {
-    "mapped_categories": [
-      {
-        "action": "direct",
-        "category": "cn",
-        "matcher_count": 4134,
-        "sha256": "2dfcf2f00ebe78669a85e1e6d2dee839ed56791e0bd622494789bfddedb917ff"
-      },
-      {
-        "action": "direct",
-        "category": "private",
-        "matcher_count": 16,
-        "sha256": "50b40014f89753965e84c1bf510ce05cd9fd6668eb34a2d70aea0261c0d7c454"
-      },
-      {
-        "action": "proxy",
-        "category": "facebook",
-        "matcher_count": 80,
-        "sha256": "09dafb4cca3ab638d54f652bf83c459f8ed70d5877c6c7f1ae18c57bbbfc333e"
-      },
-      {
-        "action": "proxy",
-        "category": "google",
-        "matcher_count": 3035,
-        "sha256": "68ba4f9a0691939c2bd5a32236672314fbe981affab3ab713b049f3da42110f7"
-      },
-      {
-        "action": "proxy",
-        "category": "netflix",
-        "matcher_count": 36,
-        "sha256": "6262d3467781f98e022520f7a0ef2e7cce5b78898267823366f5db80ced57778"
-      },
-      {
-        "action": "proxy",
-        "category": "telegram",
-        "matcher_count": 8,
-        "sha256": "3f8092cc915c5051854f05c7449dc253068eed350a059e1154f50f886df227d4"
-      },
-      {
-        "action": "proxy",
-        "category": "twitter",
-        "matcher_count": 17,
-        "sha256": "4818155a14e67a475d1085ab2e16026a1c975c0882831b5f0d4a0311327b5e86"
-      }
-    ],
-    "sha256": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef",
-    "size_bytes": 16694876
+  "release": {
+    "tag": "202612182203",
+    "sha256": {
+      "geoip.dat": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef",
+      "geosite.dat": "c2ca0b42b2589dc224db3c9d7edc98c724b27e728b54207866a0689383b3a174"
+    }
   },
-  "geosite": {
-    "mapped_categories": [
-      {
-        "action": "direct",
-        "category": "apple",
-        "matcher_count": 1666,
-        "sha256": "8cccc96eaa17c8350ad106667c02acd1609ed736c1c79531f8a39c30083e9579"
-      },
-      {
-        "action": "direct",
-        "category": "category-ai-cn",
-        "matcher_count": 133,
-        "sha256": "92c44a530364c989153dd7f26db15d4b95683b437724fde8e0774bebb6e30fb9"
-      },
-      {
-        "action": "direct",
-        "category": "category-game-platforms-download",
-        "matcher_count": 491,
-        "sha256": "d0850080195a0d113222c296af1949f9267570ff7d9f61284135ee8756f08c38"
-      },
-      {
-        "action": "direct",
-        "attribute": "cn",
-        "category": "category-games@cn",
-        "matcher_count": 21,
-        "sha256": "bb344a5f3944eb32528d66a7b34301f46303d8a34ea79171833b13a2457b8fd8"
-      },
-      {
-        "action": "direct",
-        "category": "category-pt",
-        "matcher_count": 126,
-        "sha256": "b1cb864f8d73eaa343aa01428950d68792ed8f48994cb6e2cfc96de43e2e2165"
-      },
-      {
-        "action": "direct",
-        "category": "category-public-tracker",
-        "matcher_count": 262,
-        "sha256": "e643685c389ce5fad6c52155f29aa0e51ea668a549d101d0ec15367c9b58ace2"
-      },
-      {
-        "action": "direct",
-        "category": "category-speedtest",
-        "matcher_count": 329,
-        "sha256": "67f6c6adf32777e77aecd11f88ec3682052ef5c3397828f9ad1fb3c6348e44a7"
-      },
-      {
-        "action": "direct",
-        "category": "cn",
-        "matcher_count": 108177,
-        "sha256": "6a3bc92ad83476294aa73563178a2c5aedbc325f8d4907220faa0c7da4935b9f"
-      },
-      {
-        "action": "direct",
-        "category": "microsoft",
-        "matcher_count": 624,
-        "sha256": "6702d6c45dd01079f880e3cb1b7cb1ea7fa4fd249d0ead97a01882c80edf1c09"
-      },
-      {
-        "action": "direct",
-        "category": "onedrive",
-        "matcher_count": 11,
-        "sha256": "186805696e013cedd2555a4264e632a034dc936ae2a2da9eb16787a432c30beb"
-      },
-      {
-        "action": "direct",
-        "category": "private",
-        "matcher_count": 133,
-        "sha256": "34c9abaa1d669ef822c328b995af07be7a2a9250170ff7fa3b0252f52b8f19e7"
-      },
-      {
-        "action": "proxy",
-        "category": "anthropic",
-        "matcher_count": 21,
-        "sha256": "b22126b8710f61b078993ec6b690157a3c7c92c23d28dce1ed5949903498a84a"
-      },
-      {
-        "action": "proxy",
-        "category": "apple-tvplus",
-        "matcher_count": 8,
-        "sha256": "75a13f23dd43704e3ce66332a06dfa2e1970bf612922071305593b59a8bdf519"
-      },
-      {
-        "action": "proxy",
-        "category": "bahamut",
-        "matcher_count": 5,
-        "sha256": "c63a6933b0e05bb53cc28025c0ee107f5e3635177911a10009282b4414fea3df"
-      },
-      {
-        "action": "proxy",
-        "category": "bing",
-        "matcher_count": 41,
-        "sha256": "f002fb6f278c540aef13f53a327f258e9217945f1349c304e0bd482f0936b563"
-      },
-      {
-        "action": "proxy",
-        "category": "category-ai-!cn",
-        "matcher_count": 186,
-        "sha256": "caf59727894000a2b84896fa2793fc24641d4837579a197521773fd35f29c796"
-      },
-      {
-        "action": "proxy",
-        "category": "category-communication",
-        "matcher_count": 111,
-        "sha256": "bdeed66b69705f89e12d2562348b378b7fc87c73df68adbae071eb4182acff96"
-      },
-      {
-        "action": "proxy",
-        "category": "category-container",
-        "matcher_count": 10,
-        "sha256": "f143e456fd0cdcd4e1811a6aad7d2790d5824ed9ac78d4a7c2c022ea44f0f27a"
-      },
-      {
-        "action": "proxy",
-        "category": "category-cryptocurrency",
-        "matcher_count": 247,
-        "sha256": "6ddc0a99f48c3991b335c1dad49da781a6badeefea9e2731c3fed1c5a6c6099c"
-      },
-      {
-        "action": "proxy",
-        "category": "category-dev",
-        "matcher_count": 625,
-        "sha256": "65c710ff6056e6ebea894a40e4ef091feba04e0b030af0ff2aa40f9ed9048902"
-      },
-      {
-        "action": "proxy",
-        "category": "category-ecommerce",
-        "matcher_count": 1329,
-        "sha256": "dd47e3c823e84281a0f780b6a8b574879becd5932b77f2ce0fcf4b96818689c7"
-      },
-      {
-        "action": "proxy",
-        "category": "category-emby",
-        "matcher_count": 83,
-        "sha256": "02ce2b6f6aa18d2f0500658276b7e03649644c41214aa9cdacb39a1e18fb39f2"
-      },
-      {
-        "action": "proxy",
-        "category": "category-entertainment",
-        "matcher_count": 1512,
-        "sha256": "49729e7b00cbd4e420ab7dfd513d3bb6112599c201763c03618744ada77ea3f7"
-      },
-      {
-        "action": "proxy",
-        "category": "category-games",
-        "matcher_count": 1137,
-        "sha256": "0e379f0bb71365c99e1ac16e8ecd0c30ca167adb9d67850a375c81dfc3f74099"
-      },
-      {
-        "action": "proxy",
-        "category": "category-media",
-        "matcher_count": 1598,
-        "sha256": "f1d0ca068ae0647e39a1279ac58306c149e1c39e0cafa31ae01087ad51e8c260"
-      },
-      {
-        "action": "proxy",
-        "category": "category-scholar-!cn",
-        "matcher_count": 465,
-        "sha256": "1d8565368561231a823b38883b6356a0df886432bd3a329d2fea88feed302cde"
-      },
-      {
-        "action": "proxy",
-        "category": "category-social-media-!cn",
-        "matcher_count": 625,
-        "sha256": "295530b4e73c97bd087b1632d58577f12c6d1d5a17bdedbb864fbe7988e58af8"
-      },
-      {
-        "action": "proxy",
-        "category": "discord",
-        "matcher_count": 28,
-        "sha256": "94169223f60666a52defdd4d12cf8414ef941641930b4c9642358e5027f99714"
-      },
-      {
-        "action": "proxy",
-        "category": "disney",
-        "matcher_count": 223,
-        "sha256": "8d843d09a7311051b431943ad517416e056fd06dd133f8be788f8521a907096e"
-      },
-      {
-        "action": "proxy",
-        "category": "docker",
-        "matcher_count": 6,
-        "sha256": "4335cd70bfb2fd5825e4e0f2b8f6d300260dd95aa31b4698bebdc465bebbbb2b"
-      },
-      {
-        "action": "proxy",
-        "category": "geolocation-!cn",
-        "matcher_count": 17652,
-        "sha256": "c9309096111375fe45848a344e62cdada46c1431dee34ddef448c475542a770b"
-      },
-      {
-        "action": "proxy",
-        "category": "gfw",
-        "matcher_count": 4474,
-        "sha256": "55964b8e5131c3f238c20505be08cf4d6d2932c2938c87aa2eb0297b1305f662"
-      },
-      {
-        "action": "proxy",
-        "category": "github",
-        "matcher_count": 64,
-        "sha256": "b92b08df279e5bead636625a326282d71567520c3b0e3a6fcdd62f1352e75b89"
-      },
-      {
-        "action": "proxy",
-        "category": "google",
-        "matcher_count": 789,
-        "sha256": "383a9c53715150c331a681c149e3ecc7858e637b7dc0ac321d41a43cc29b9928"
-      },
-      {
-        "action": "proxy",
-        "category": "google-gemini",
-        "matcher_count": 58,
-        "sha256": "f64c7784d611d00c45f79652e5f0f7905445450ab50e287dd88b9c27accc611f"
-      },
-      {
-        "action": "proxy",
-        "category": "googlefcm",
-        "matcher_count": 12,
-        "sha256": "02c47a452a98bad59083fa0c1e4a66b53011d4f30eb2d34351cf73f72e902e33"
-      },
-      {
-        "action": "proxy",
-        "category": "hbo",
-        "matcher_count": 65,
-        "sha256": "ac9b315355b73c6f7503ce6465c2acfcfbb61b1818026797397882bb3fc0fc0b"
-      },
-      {
-        "action": "proxy",
-        "category": "netflix",
-        "matcher_count": 28,
-        "sha256": "7d233b5d13976258d0de151abb2717f9dc7127652b51ae07470118b579d53897"
-      },
-      {
-        "action": "proxy",
-        "category": "openai",
-        "matcher_count": 30,
-        "sha256": "3d3773efce7da58baf1245ef46c5b073d13d288783903b2ab722a142ba37f347"
-      },
-      {
-        "action": "proxy",
-        "category": "paypal",
-        "matcher_count": 245,
-        "sha256": "db60dd8aa3b4fdd57b5d1d89ac12050da437c3e81d80b47272be684683d1832e"
-      },
-      {
-        "action": "proxy",
-        "category": "primevideo",
-        "matcher_count": 24,
-        "sha256": "3da0d1490b22df186585b70255d38e8c7afe9758550ffbadbf67cb0dc5651c35"
-      },
-      {
-        "action": "proxy",
-        "category": "spotify",
-        "matcher_count": 28,
-        "sha256": "2922d81af3662fae2b6cd1da6fbbedc4a4fe65b92df2c5c89b4a80ac6214a7ce"
-      },
-      {
-        "action": "proxy",
-        "category": "steam",
-        "matcher_count": 61,
-        "sha256": "a2f1fe0e769e7328c392a396a93528877d53063e33b695010e059eaa0704f0cd"
-      },
-      {
-        "action": "proxy",
-        "category": "talkatone",
-        "matcher_count": 9,
-        "sha256": "7b6461c966ba4e0597baf2e409b2e0fb6bcb229db36c441722666ac5aadbadb9"
-      },
-      {
-        "action": "proxy",
-        "category": "telegram",
-        "matcher_count": 21,
-        "sha256": "ec495f15804ad2662a86e0d6840b26814a5968b6f65a7fa6db9ad4bd28498e7c"
-      },
-      {
-        "action": "proxy",
-        "category": "tiktok",
-        "matcher_count": 40,
-        "sha256": "b2502395856dc796117e6f93afb81a8e29d833e3c98d9a5851ab8d7368ecc9ce"
-      },
-      {
-        "action": "proxy",
-        "category": "xai",
-        "matcher_count": 5,
-        "sha256": "ef528cf73daf530853bc781e4f631e047a11e3fc5f5e65f894b8035c2ee0fa7a"
-      },
-      {
-        "action": "proxy",
-        "category": "youtube",
-        "matcher_count": 179,
-        "sha256": "0c02f959d390e4a758aa21afef862d9f506a36144c0e8aab3490bbcfcd392901"
-      },
-      {
-        "action": "proxy",
-        "category": "zoom",
-        "matcher_count": 3,
-        "sha256": "301b10b86d220fc43af6306dce531c1b82f33c3b9f49f413bef942c30af355c2"
-      }
-    ],
-    "sha256": "c2ca0b42b2589dc224db3c9d7edc98c724b27e728b54207866a0689383b3a174",
-    "size_bytes": 11838858
+  "category_counts": {
+    "geoip": 261,
+    "geosite": 1568
   },
-  "loyalsoldier_release": "202612182203",
-  "observed_source_heads": {
-    "Loyalsoldier/domain-list-custom": "d176f1e11686d83dd790fa6bf171096d1d95af7c",
-    "Loyalsoldier/geoip": "e1c7dda900c2b269dfc40cf5f37ab83ee59614b8",
-    "Loyalsoldier/v2ray-rules-dat": "186f503ea5b368a227e8d153bde51b20d39f8112",
-    "v2fly/domain-list-community": "eed93f0164d3309ec4e987dbac484223820e1b14"
-  },
-  "schema_version": 1
+  "mapped_categories": [
+    {
+      "source": "GEOIP:cn",
+      "action": "direct",
+      "matcher_count": 4134,
+      "sha256": "2dfcf2f00ebe78669a85e1e6d2dee839ed56791e0bd622494789bfddedb917ff"
+    },
+    {
+      "source": "GEOIP:facebook",
+      "action": "proxy",
+      "matcher_count": 80,
+      "sha256": "09dafb4cca3ab638d54f652bf83c459f8ed70d5877c6c7f1ae18c57bbbfc333e"
+    },
+    {
+      "source": "GEOIP:google",
+      "action": "proxy",
+      "matcher_count": 3035,
+      "sha256": "68ba4f9a0691939c2bd5a32236672314fbe981affab3ab713b049f3da42110f7"
+    },
+    {
+      "source": "GEOIP:netflix",
+      "action": "proxy",
+      "matcher_count": 36,
+      "sha256": "6262d3467781f98e022520f7a0ef2e7cce5b78898267823366f5db80ced57778"
+    },
+    {
+      "source": "GEOIP:private",
+      "action": "direct",
+      "matcher_count": 16,
+      "sha256": "50b40014f89753965e84c1bf510ce05cd9fd6668eb34a2d70aea0261c0d7c454"
+    },
+    {
+      "source": "GEOIP:telegram",
+      "action": "proxy",
+      "matcher_count": 8,
+      "sha256": "3f8092cc915c5051854f05c7449dc253068eed350a059e1154f50f886df227d4"
+    },
+    {
+      "source": "GEOIP:twitter",
+      "action": "proxy",
+      "matcher_count": 17,
+      "sha256": "4818155a14e67a475d1085ab2e16026a1c975c0882831b5f0d4a0311327b5e86"
+    },
+    {
+      "source": "GEOSITE:anthropic",
+      "action": "proxy",
+      "matcher_count": 21,
+      "sha256": "b22126b8710f61b078993ec6b690157a3c7c92c23d28dce1ed5949903498a84a"
+    },
+    {
+      "covered_proxy_matchers": {
+        "apple-tvplus": 8
+      },
+      "excluded_by_selector": {
+        "apple-tvplus": 2
+      },
+      "source": "GEOSITE:apple",
+      "action": "direct",
+      "matcher_count": 1666,
+      "sha256": "8cccc96eaa17c8350ad106667c02acd1609ed736c1c79531f8a39c30083e9579"
+    },
+    {
+      "source": "GEOSITE:apple-tvplus",
+      "action": "proxy",
+      "matcher_count": 8,
+      "sha256": "75a13f23dd43704e3ce66332a06dfa2e1970bf612922071305593b59a8bdf519"
+    },
+    {
+      "source": "GEOSITE:bahamut",
+      "action": "proxy",
+      "matcher_count": 5,
+      "sha256": "c63a6933b0e05bb53cc28025c0ee107f5e3635177911a10009282b4414fea3df"
+    },
+    {
+      "source": "GEOSITE:bing",
+      "action": "proxy",
+      "matcher_count": 41,
+      "sha256": "f002fb6f278c540aef13f53a327f258e9217945f1349c304e0bd482f0936b563"
+    },
+    {
+      "excluded_by_selector": {
+        "anthropic": 21,
+        "openai": 30,
+        "xai": 5
+      },
+      "source": "GEOSITE:category-ai-!cn",
+      "action": "proxy",
+      "matcher_count": 186,
+      "sha256": "caf59727894000a2b84896fa2793fc24641d4837579a197521773fd35f29c796"
+    },
+    {
+      "source": "GEOSITE:category-ai-cn",
+      "action": "direct",
+      "matcher_count": 133,
+      "sha256": "92c44a530364c989153dd7f26db15d4b95683b437724fde8e0774bebb6e30fb9"
+    },
+    {
+      "excluded_by_selector": {
+        "discord": 28,
+        "telegram": 21
+      },
+      "source": "GEOSITE:category-communication",
+      "action": "proxy",
+      "matcher_count": 111,
+      "sha256": "bdeed66b69705f89e12d2562348b378b7fc87c73df68adbae071eb4182acff96"
+    },
+    {
+      "source": "GEOSITE:category-container",
+      "action": "proxy",
+      "matcher_count": 10,
+      "sha256": "f143e456fd0cdcd4e1811a6aad7d2790d5824ed9ac78d4a7c2c022ea44f0f27a"
+    },
+    {
+      "source": "GEOSITE:category-cryptocurrency",
+      "action": "proxy",
+      "matcher_count": 247,
+      "sha256": "6ddc0a99f48c3991b335c1dad49da781a6badeefea9e2731c3fed1c5a6c6099c"
+    },
+    {
+      "excluded_by_selector": {
+        "category-container": 8,
+        "docker": 6,
+        "github": 64
+      },
+      "source": "GEOSITE:category-dev",
+      "action": "proxy",
+      "matcher_count": 625,
+      "sha256": "65c710ff6056e6ebea894a40e4ef091feba04e0b030af0ff2aa40f9ed9048902"
+    },
+    {
+      "source": "GEOSITE:category-ecommerce",
+      "action": "proxy",
+      "matcher_count": 1329,
+      "sha256": "dd47e3c823e84281a0f780b6a8b574879becd5932b77f2ce0fcf4b96818689c7"
+    },
+    {
+      "source": "GEOSITE:category-emby",
+      "action": "proxy",
+      "matcher_count": 83,
+      "sha256": "02ce2b6f6aa18d2f0500658276b7e03649644c41214aa9cdacb39a1e18fb39f2"
+    },
+    {
+      "excluded_by_selector": {
+        "apple-tvplus": 4,
+        "bahamut": 5,
+        "disney": 223,
+        "hbo": 65,
+        "netflix": 28,
+        "primevideo": 24,
+        "spotify": 28,
+        "steam": 61,
+        "tiktok": 40,
+        "youtube": 179
+      },
+      "source": "GEOSITE:category-entertainment",
+      "action": "proxy",
+      "matcher_count": 1512,
+      "sha256": "49729e7b00cbd4e420ab7dfd513d3bb6112599c201763c03618744ada77ea3f7"
+    },
+    {
+      "source": "GEOSITE:category-game-platforms-download",
+      "action": "direct",
+      "matcher_count": 491,
+      "sha256": "d0850080195a0d113222c296af1949f9267570ff7d9f61284135ee8756f08c38"
+    },
+    {
+      "excluded_by_selector": {
+        "steam": 61
+      },
+      "source": "GEOSITE:category-games",
+      "action": "proxy",
+      "matcher_count": 1137,
+      "sha256": "0e379f0bb71365c99e1ac16e8ecd0c30ca167adb9d67850a375c81dfc3f74099"
+    },
+    {
+      "excluded_by_selector": {
+        "steam": 17
+      },
+      "source": "GEOSITE:category-games@cn",
+      "action": "direct",
+      "matcher_count": 21,
+      "sha256": "bb344a5f3944eb32528d66a7b34301f46303d8a34ea79171833b13a2457b8fd8"
+    },
+    {
+      "source": "GEOSITE:category-media",
+      "action": "proxy",
+      "matcher_count": 1598,
+      "sha256": "f1d0ca068ae0647e39a1279ac58306c149e1c39e0cafa31ae01087ad51e8c260"
+    },
+    {
+      "source": "GEOSITE:category-pt",
+      "action": "direct",
+      "matcher_count": 126,
+      "sha256": "b1cb864f8d73eaa343aa01428950d68792ed8f48994cb6e2cfc96de43e2e2165"
+    },
+    {
+      "source": "GEOSITE:category-public-tracker",
+      "action": "direct",
+      "matcher_count": 262,
+      "sha256": "e643685c389ce5fad6c52155f29aa0e51ea668a549d101d0ec15367c9b58ace2"
+    },
+    {
+      "source": "GEOSITE:category-scholar-!cn",
+      "action": "proxy",
+      "matcher_count": 465,
+      "sha256": "1d8565368561231a823b38883b6356a0df886432bd3a329d2fea88feed302cde"
+    },
+    {
+      "source": "GEOSITE:category-social-media-!cn",
+      "action": "proxy",
+      "matcher_count": 625,
+      "sha256": "295530b4e73c97bd087b1632d58577f12c6d1d5a17bdedbb864fbe7988e58af8"
+    },
+    {
+      "source": "GEOSITE:category-speedtest",
+      "action": "direct",
+      "matcher_count": 329,
+      "sha256": "67f6c6adf32777e77aecd11f88ec3682052ef5c3397828f9ad1fb3c6348e44a7"
+    },
+    {
+      "excluded_by_selector": {
+        "category-ai-cn": 80,
+        "tiktok": 2
+      },
+      "source": "GEOSITE:cn",
+      "action": "direct",
+      "matcher_count": 108177,
+      "sha256": "6a3bc92ad83476294aa73563178a2c5aedbc325f8d4907220faa0c7da4935b9f"
+    },
+    {
+      "source": "GEOSITE:discord",
+      "action": "proxy",
+      "matcher_count": 28,
+      "sha256": "94169223f60666a52defdd4d12cf8414ef941641930b4c9642358e5027f99714"
+    },
+    {
+      "source": "GEOSITE:disney",
+      "action": "proxy",
+      "matcher_count": 223,
+      "sha256": "8d843d09a7311051b431943ad517416e056fd06dd133f8be788f8521a907096e"
+    },
+    {
+      "source": "GEOSITE:docker",
+      "action": "proxy",
+      "matcher_count": 6,
+      "sha256": "4335cd70bfb2fd5825e4e0f2b8f6d300260dd95aa31b4698bebdc465bebbbb2b"
+    },
+    {
+      "excluded_by_selector": {
+        "anthropic": 19,
+        "apple": 1343,
+        "apple-tvplus": 0,
+        "bahamut": 2,
+        "bing": 30,
+        "category-ai-!cn": 159,
+        "category-communication": 156,
+        "category-container": 6,
+        "category-cryptocurrency": 240,
+        "category-dev": 584,
+        "category-ecommerce": 1211,
+        "category-entertainment": 1825,
+        "category-media": 1573,
+        "category-scholar-!cn": 386,
+        "category-social-media-!cn": 600,
+        "discord": 26,
+        "disney": 216,
+        "docker": 4,
+        "github": 32,
+        "google": 826,
+        "googlefcm": 0,
+        "hbo": 62,
+        "microsoft": 497,
+        "netflix": 27,
+        "onedrive": 9,
+        "openai": 19,
+        "paypal": 232,
+        "primevideo": 11,
+        "spotify": 18,
+        "steam": 30,
+        "telegram": 21,
+        "tiktok": 33,
+        "xai": 4,
+        "youtube": 171,
+        "zoom": 3
+      },
+      "source": "GEOSITE:geolocation-!cn",
+      "action": "proxy",
+      "matcher_count": 17652,
+      "sha256": "c9309096111375fe45848a344e62cdada46c1431dee34ddef448c475542a770b"
+    },
+    {
+      "source": "GEOSITE:gfw",
+      "action": "proxy",
+      "matcher_count": 4474,
+      "sha256": "55964b8e5131c3f238c20505be08cf4d6d2932c2938c87aa2eb0297b1305f662"
+    },
+    {
+      "source": "GEOSITE:github",
+      "action": "proxy",
+      "matcher_count": 64,
+      "sha256": "b92b08df279e5bead636625a326282d71567520c3b0e3a6fcdd62f1352e75b89"
+    },
+    {
+      "excluded_by_selector": {
+        "googlefcm": 7,
+        "youtube": 174
+      },
+      "source": "GEOSITE:google",
+      "action": "proxy",
+      "matcher_count": 789,
+      "sha256": "383a9c53715150c331a681c149e3ecc7858e637b7dc0ac321d41a43cc29b9928"
+    },
+    {
+      "source": "GEOSITE:google-gemini",
+      "action": "proxy",
+      "matcher_count": 58,
+      "sha256": "f64c7784d611d00c45f79652e5f0f7905445450ab50e287dd88b9c27accc611f"
+    },
+    {
+      "source": "GEOSITE:googlefcm",
+      "action": "proxy",
+      "matcher_count": 12,
+      "sha256": "02c47a452a98bad59083fa0c1e4a66b53011d4f30eb2d34351cf73f72e902e33"
+    },
+    {
+      "source": "GEOSITE:hbo",
+      "action": "proxy",
+      "matcher_count": 65,
+      "sha256": "ac9b315355b73c6f7503ce6465c2acfcfbb61b1818026797397882bb3fc0fc0b"
+    },
+    {
+      "covered_proxy_matchers": {
+        "bing": 4,
+        "github": 22
+      },
+      "excluded_by_selector": {
+        "bing": 38,
+        "github": 42,
+        "onedrive": 9
+      },
+      "source": "GEOSITE:microsoft",
+      "action": "direct",
+      "matcher_count": 624,
+      "sha256": "6702d6c45dd01079f880e3cb1b7cb1ea7fa4fd249d0ead97a01882c80edf1c09"
+    },
+    {
+      "source": "GEOSITE:netflix",
+      "action": "proxy",
+      "matcher_count": 28,
+      "sha256": "7d233b5d13976258d0de151abb2717f9dc7127652b51ae07470118b579d53897"
+    },
+    {
+      "source": "GEOSITE:onedrive",
+      "action": "direct",
+      "matcher_count": 11,
+      "sha256": "186805696e013cedd2555a4264e632a034dc936ae2a2da9eb16787a432c30beb"
+    },
+    {
+      "source": "GEOSITE:openai",
+      "action": "proxy",
+      "matcher_count": 30,
+      "sha256": "3d3773efce7da58baf1245ef46c5b073d13d288783903b2ab722a142ba37f347"
+    },
+    {
+      "source": "GEOSITE:paypal",
+      "action": "proxy",
+      "matcher_count": 245,
+      "sha256": "db60dd8aa3b4fdd57b5d1d89ac12050da437c3e81d80b47272be684683d1832e"
+    },
+    {
+      "source": "GEOSITE:primevideo",
+      "action": "proxy",
+      "matcher_count": 24,
+      "sha256": "3da0d1490b22df186585b70255d38e8c7afe9758550ffbadbf67cb0dc5651c35"
+    },
+    {
+      "source": "GEOSITE:private",
+      "action": "direct",
+      "matcher_count": 133,
+      "sha256": "34c9abaa1d669ef822c328b995af07be7a2a9250170ff7fa3b0252f52b8f19e7"
+    },
+    {
+      "source": "GEOSITE:spotify",
+      "action": "proxy",
+      "matcher_count": 28,
+      "sha256": "2922d81af3662fae2b6cd1da6fbbedc4a4fe65b92df2c5c89b4a80ac6214a7ce"
+    },
+    {
+      "source": "GEOSITE:steam",
+      "action": "proxy",
+      "matcher_count": 61,
+      "sha256": "a2f1fe0e769e7328c392a396a93528877d53063e33b695010e059eaa0704f0cd"
+    },
+    {
+      "source": "GEOSITE:talkatone",
+      "action": "proxy",
+      "matcher_count": 9,
+      "sha256": "7b6461c966ba4e0597baf2e409b2e0fb6bcb229db36c441722666ac5aadbadb9"
+    },
+    {
+      "source": "GEOSITE:telegram",
+      "action": "proxy",
+      "matcher_count": 21,
+      "sha256": "ec495f15804ad2662a86e0d6840b26814a5968b6f65a7fa6db9ad4bd28498e7c"
+    },
+    {
+      "source": "GEOSITE:tiktok",
+      "action": "proxy",
+      "matcher_count": 40,
+      "sha256": "b2502395856dc796117e6f93afb81a8e29d833e3c98d9a5851ab8d7368ecc9ce"
+    },
+    {
+      "source": "GEOSITE:xai",
+      "action": "proxy",
+      "matcher_count": 5,
+      "sha256": "ef528cf73daf530853bc781e4f631e047a11e3fc5f5e65f894b8035c2ee0fa7a"
+    },
+    {
+      "source": "GEOSITE:youtube",
+      "action": "proxy",
+      "matcher_count": 179,
+      "sha256": "0c02f959d390e4a758aa21afef862d9f506a36144c0e8aab3490bbcfcd392901"
+    },
+    {
+      "source": "GEOSITE:zoom",
+      "action": "proxy",
+      "matcher_count": 3,
+      "sha256": "301b10b86d220fc43af6306dce531c1b82f33c3b9f49f413bef942c30af355c2"
+    }
+  ]
 }

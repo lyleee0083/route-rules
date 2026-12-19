@@ -28,6 +28,8 @@
 
 上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream-notice.md)。
 
+Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor-policy-map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再对各来源统一执行拒绝、直连、代理的优先级。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看 `geodata-review` 报告和[审查说明](upstream/README.md)。
+
 ## 构建与下载
 
 工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验；不会同步或提交上游更新。同步 job 保留原始快照并生成可读记录；分支构建 job 校验记录清单后从已提交的记录构建。sing-box 与 Mihomo 的 release 资产在执行前按对应发布元数据中的 SHA-256 校验，工具版本与摘要记入 `upstream/records/manifest.json`。
@@ -41,7 +43,7 @@
 | `config/` | 运行配置模板、脱敏出站示例及构建工件路径 |
 | `custom/` | 仓库维护的自定义规则输入 |
 | `cmd/` | 上游导入、记录转换和规则合并命令 |
-| `internal/` | 命令和清单共用的内部路径规则 |
+| `internal/` | Geo 数据解析、匹配和路径校验等共用逻辑 |
 | `tools/` | 来源索引、数据和构建工件校验器 |
 | `upstream/data/` | 保留的上游原始快照 |
 | `upstream/records/` | 从快照生成的记录、构建输入和哈希清单 |

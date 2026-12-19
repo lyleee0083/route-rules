@@ -62,11 +62,9 @@ func main() {
 	cnAPNICPath := flag.String("cn-apnic", "work/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
 	directUpstreamPath := flag.String("direct-upstream", "work/rulesets/route-upstream-direct-source.json", "Merged upstream direct matcher JSON")
 	proxyUpstreamPath := flag.String("proxy-upstream", "work/rulesets/route-upstream-proxy-source.json", "Merged upstream proxy matcher JSON")
-	deferredDirectPath := flag.String("geosite-direct-deferred", "work/rulesets/route-geosite-direct-deferred.json", "Direct GeoSite parents kept as a separate matcher source")
-	proxyExceptionsPath := flag.String("geosite-proxy-exceptions", "work/rulesets/route-geosite-proxy-exceptions.json", "Audit matchers for GeoSite direct-parent and proxy-child intersections")
 	flag.Parse()
 
-	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath, *deferredDirectPath, *proxyExceptionsPath)
+	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
@@ -83,7 +81,7 @@ type generationStats struct {
 	proxyValues         int
 }
 
-func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath, directUpstreamPath, proxyUpstreamPath, deferredDirectPath, proxyExceptionsPath string) (generationStats, error) {
+func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -129,15 +127,6 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	if err != nil {
 		return stats, fmt.Errorf("read upstream proxy rules: %w", err)
 	}
-	deferredDirect, err := readMatcherRuleSet(deferredDirectPath)
-	if err != nil {
-		return stats, fmt.Errorf("read deferred GeoSite direct rules: %w", err)
-	}
-	proxyExceptions, err := readMatcherRuleSet(proxyExceptionsPath)
-	if err != nil {
-		return stats, fmt.Errorf("read GeoSite proxy exceptions: %w", err)
-	}
-
 	directCN, err := readDirectCN([]string{cnIPNetDBPath, cnAPNICPath})
 	if err != nil {
 		return stats, err
@@ -148,22 +137,13 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	mergeMatcherSets(higherThanDirect, upstreamRemaining)
 	mergeMatcherSets(directUpstream, directCN)
 	directUpstream = withoutCovered(directUpstream, higherThanDirect)
-	higherThanDirectAll := newMatcherSets()
-	mergeMatcherSets(higherThanDirectAll, higherThanDirect)
-	mergeMatcherSets(higherThanDirectAll, policies["direct"])
-	mergeMatcherSets(higherThanDirectAll, directUpstream)
-	proxyExceptions = withoutCovered(proxyExceptions, higherThanDirectAll)
-	deferredDirect = withoutCovered(deferredDirect, higherThanDirectAll)
 	higherThanProxy := newMatcherSets()
-	mergeMatcherSets(higherThanProxy, higherThanDirectAll)
-	mergeMatcherSets(higherThanProxy, proxyExceptions)
-	mergeMatcherSets(higherThanProxy, deferredDirect)
+	mergeMatcherSets(higherThanProxy, higherThanDirect)
+	mergeMatcherSets(higherThanProxy, policies["direct"])
+	mergeMatcherSets(higherThanProxy, directUpstream)
 	proxyUpstream = withoutCovered(proxyUpstream, higherThanProxy)
-	stats.directValues = directUpstream.count() + deferredDirect.count()
+	stats.directValues = directUpstream.count()
 	stats.proxyValues = proxyUpstream.count()
-	// Direct wins action priority over proxy. GeoSite child intersections remain
-	// available as intermediate audit JSON and are excluded from final proxy sets.
-	dnsProxyExceptions := selectDomainMatchers(proxyExceptions)
 
 	routeReject := newMatcherSets()
 	mergeMatcherSets(routeReject, policies["reject"])
@@ -171,7 +151,6 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	routeDirect := newMatcherSets()
 	mergeMatcherSets(routeDirect, policies["direct"])
 	mergeMatcherSets(routeDirect, directUpstream)
-	mergeMatcherSets(routeDirect, deferredDirect)
 	routeDirect = withoutCovered(routeDirect, routeReject)
 	routeProxy := newMatcherSets()
 	mergeMatcherSets(routeProxy, policies["proxy"])
@@ -193,15 +172,6 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-upstream-proxy-source.json"), proxyUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream proxy source: %w", err)
 	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-geosite-direct-deferred.json"), deferredDirect); err != nil {
-		return stats, fmt.Errorf("write deferred GeoSite direct source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-geosite-proxy-exceptions.json"), proxyExceptions); err != nil {
-		return stats, fmt.Errorf("write GeoSite proxy exception source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-upstream-proxy-geosite-exceptions.json"), dnsProxyExceptions); err != nil {
-		return stats, fmt.Errorf("write GeoSite proxy DNS exceptions: %w", err)
-	}
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-final-direct-domains.json"), directDomains); err != nil {
 		return stats, fmt.Errorf("write direct DNS domain source: %w", err)
 	}
@@ -221,18 +191,15 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 		return stats, fmt.Errorf("write reject DNS domain source: %w", err)
 	}
 
-	upstreamRouteDirect := newMatcherSets()
-	mergeMatcherSets(upstreamRouteDirect, directUpstream)
-	mergeMatcherSets(upstreamRouteDirect, deferredDirect)
 	for _, output := range []struct {
 		name string
 		sets matcherSets
 	}{
 		{"route-upstream-reject", upstreamRemaining},
-		{"route-upstream-direct", upstreamRouteDirect},
+		{"route-upstream-direct", directUpstream},
 		{"route-upstream-proxy", proxyUpstream},
 		{"dns-upstream-reject", selectDomainMatchers(upstreamRemaining)},
-		{"dns-upstream-direct", selectDomainMatchers(directUpstream, deferredDirect)},
+		{"dns-upstream-direct", selectDomainMatchers(directUpstream)},
 		{"dns-upstream-proxy", selectDomainMatchers(proxyUpstream)},
 	} {
 		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, output.name+".json"), output.sets); err != nil {

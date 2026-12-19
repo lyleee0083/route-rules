@@ -75,19 +75,9 @@ func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, s
 			return fmt.Errorf("record %s: %w", input.source, err)
 		}
 	}
-	for _, input := range []struct{ source, output string }{
-		{filepath.Join(dataDir, "v2fly", "geosite-include-snapshot.json"), filepath.Join(recordsDir, "v2fly", "geosite-include-snapshot.json")},
-		{filepath.Join(dataDir, "loyalsoldier", "geodata-content-snapshot.json"), filepath.Join(recordsDir, "loyalsoldier", "geodata-content-snapshot.json")},
-	} {
-		if err := writeCanonicalJSON(input.source, input.output); err != nil {
-			return fmt.Errorf("record %s: %w", input.source, err)
-		}
-	}
 	for _, name := range []string{
 		"route-upstream-direct-source.json",
 		"route-upstream-proxy-source.json",
-		"route-geosite-direct-deferred.json",
-		"route-geosite-proxy-exceptions.json",
 	} {
 		source := filepath.Join(importDir, name)
 		if _, err := os.Stat(source); err != nil {
@@ -126,12 +116,7 @@ func sourceMapping() map[string][]string {
 		"upstream/data/clang/all_cn_apnic.txt":       {"upstream/records/clang/all_cn_apnic.txt"},
 		"upstream/data/loyalsoldier/geosite.dat":     {"upstream/records/loyalsoldier/geosite.jsonl"},
 		"upstream/data/loyalsoldier/geoip.dat":       {"upstream/records/loyalsoldier/geoip.jsonl"},
-		"upstream/data/loyalsoldier/geodata-content-snapshot.json": {
-			"upstream/records/loyalsoldier/geodata-content-snapshot.json",
-		},
-		"upstream/data/v2fly/geosite-include-snapshot.json": {
-			"upstream/records/v2fly/geosite-include-snapshot.json",
-		},
+		"upstream/data/loyalsoldier/release.json":    {"upstream/records/loyalsoldier/geodata-content-snapshot.json"},
 		"upstream/data/aethersailor/Custom_Clash_Full.ini": {
 			"upstream/records/aethersailor/index.json",
 		},
@@ -159,15 +144,28 @@ func validateSources(raw, records []fileDigest) error {
 			paths[entry.Path] = true
 		}
 	}
+	for _, name := range []string{"direct", "proxy"} {
+		path := "upstream/records/build/route-upstream-" + name + "-source.json"
+		if !paths[path] {
+			return fmt.Errorf("missing build record %s", path)
+		}
+		delete(paths, path)
+	}
+	delete(paths, "upstream/data/README.md")
 	for source, outputs := range sourceMapping() {
 		if !paths[source] {
 			return fmt.Errorf("missing snapshot %s", source)
 		}
+		delete(paths, source)
 		for _, output := range outputs {
 			if !paths[output] {
 				return fmt.Errorf("source %s has no record %s", source, output)
 			}
+			delete(paths, output)
 		}
+	}
+	for path := range paths {
+		return fmt.Errorf("unexpected upstream file %s", path)
 	}
 	return nil
 }

@@ -95,7 +95,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Go for GeoSite snapshot
+      - name: Set up Go for upstream import
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
@@ -130,50 +130,21 @@ jobs:
             https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest)"
           unset GH_TOKEN
           rules_data_release="$(jq -er '.tag_name' <<<"$release_json")"
-          test -n "$rules_data_release"
-          for name in geosite.dat geoip.dat geosite.dat.sha256sum geoip.dat.sha256sum; do
-            download \
-              "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${rules_data_release}/${name}" \
-              --output "work/${name}"
+          [[ "$rules_data_release" =~ ^[0-9]{12}$ ]]
+          jq -e '{
+            tag: .tag_name,
+            sha256: (.assets | map(select(.name == "geoip.dat" or .name == "geosite.dat")) |
+              sort_by(.name) | map({key: .name, value: (.digest | ltrimstr("sha256:"))}) | from_entries)
+          }' <<<"$release_json" > work/release.json
+          for name in geosite.dat geoip.dat; do
+            url="https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${rules_data_release}/${name}"
+            download "$url" --output "work/$name"
+            download "$url.sha256sum" --output "work/$name.sha256sum"
+            digest="$(jq -er --arg name "$name" '.sha256[$name]' work/release.json)"
+            [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+            test "$(awk 'NR==1 {print $1}' "work/$name.sha256sum")" = "$digest"
+            printf '%s  %s\n' "$digest" "work/$name" | sha256sum --check
           done
-          (cd work && sha256sum -c geosite.dat.sha256sum geoip.dat.sha256sum)
-
-          source_head() {
-            timeout 60s git ls-remote --exit-code "https://github.com/$1.git" "refs/heads/$2" | awk 'NR == 1 {print $1}'
-          }
-          geosite_source_sha="$(source_head v2fly/domain-list-community master)"
-          domain_list_custom_sha="$(source_head Loyalsoldier/domain-list-custom master)"
-          rules_dat_source_sha="$(source_head Loyalsoldier/v2ray-rules-dat master)"
-          geoip_source_sha="$(source_head Loyalsoldier/geoip master)"
-          for sha in "$geosite_source_sha" "$domain_list_custom_sha" "$rules_dat_source_sha" "$geoip_source_sha"; do
-            test -n "$sha"
-          done
-          jq -n \
-            --arg v2fly "$geosite_source_sha" \
-            --arg domain_list_custom "$domain_list_custom_sha" \
-            --arg rules_dat "$rules_dat_source_sha" \
-            --arg geoip "$geoip_source_sha" \
-            '{"v2fly/domain-list-community":$v2fly,"Loyalsoldier/domain-list-custom":$domain_list_custom,"Loyalsoldier/v2ray-rules-dat":$rules_dat,"Loyalsoldier/geoip":$geoip}' \
-            > work/geodata-provenance.json
-          download \
-            "https://codeload.github.com/v2fly/domain-list-community/zip/${geosite_source_sha}" \
-            --output work/domain-list-community.zip
-          mkdir -p work/domain-list-community
-          unzip -q work/domain-list-community.zip -d work/domain-list-community
-          geosite_source_dir="$(find work/domain-list-community -mindepth 1 -maxdepth 1 -type d -name 'domain-list-community-*' -print -quit)/data"
-          go run ./tools/geosite-include-check \
-            -source-dir "$geosite_source_dir" \
-            -policy upstream/aethersailor-policy-map.json \
-            -source-revision "$geosite_source_sha" \
-            -write-snapshot work/geosite-include-snapshot.json
-          go run ./cmd/upstream-import \
-            -snapshot-only \
-            -snapshot-output work/geodata-content-snapshot.json \
-            -release-tag "$rules_data_release" \
-            -provenance work/geodata-provenance.json \
-            -policy upstream/aethersailor-policy-map.json \
-            -geosite work/geosite.dat \
-            -geoip work/geoip.dat
           while IFS='|' read -r name url; do
             download "$url" --output "work/upstream/$name"
           done <<'EOF'
@@ -188,13 +159,13 @@ jobs:
       - name: Stage downloaded upstream snapshots
         run: |
           set -euo pipefail
-          mkdir -p upstream/data/217heidai upstream/data/clang upstream/data/loyalsoldier upstream/data/aethersailor/rule upstream/data/v2fly
+          mkdir -p upstream/data/217heidai upstream/data/clang upstream/data/loyalsoldier upstream/data/aethersailor/rule
           cp work/adblocksingbox.srs upstream/data/217heidai/adblocksingbox.srs
           cp work/all_cn.txt upstream/data/clang/all_cn.txt
           cp work/all_cn_apnic.txt upstream/data/clang/all_cn_apnic.txt
           cp work/geosite.dat upstream/data/loyalsoldier/geosite.dat
           cp work/geoip.dat upstream/data/loyalsoldier/geoip.dat
-          cp work/geodata-content-snapshot.json upstream/data/loyalsoldier/geodata-content-snapshot.json
+          cp work/release.json upstream/data/loyalsoldier/release.json
           cp work/aethersailor-index.ini upstream/data/aethersailor/Custom_Clash_Full.ini
           cp work/upstream/Custom_Direct_Domain.mrs upstream/data/aethersailor/rule/
           cp work/upstream/Custom_Direct_Classical_IP.yaml upstream/data/aethersailor/rule/
@@ -202,7 +173,6 @@ jobs:
           cp work/upstream/Custom_Proxy_Classical_IP.yaml upstream/data/aethersailor/rule/
           cp work/upstream/Steam_CDN_Classical.yaml upstream/data/aethersailor/rule/
           cp work/upstream/Custom_Port_Direct.yaml upstream/data/aethersailor/rule/
-          cp work/geosite-include-snapshot.json upstream/data/v2fly/geosite-include-snapshot.json
 
       - name: Download snapshot transformation tools
         env:
@@ -269,8 +239,7 @@ jobs:
           go run ./cmd/upstream-import \
             -data-dir work/upstream \
             -policy upstream/aethersailor-policy-map.json \
-            -geosite work/geosite.dat \
-            -geoip work/geoip.dat \
+            -geo-dir upstream/data/loyalsoldier \
             -output-dir work/rulesets \
             -records-dir upstream/records
           go run ./cmd/snapshot-records \
@@ -421,26 +390,22 @@ jobs:
           cp upstream/records/clang/all_cn_apnic.txt work/all_cn_apnic.txt
           cp upstream/records/build/*.json work/rulesets/
 
-      - name: Compare GeoSite include snapshot with accepted baseline
-        id: geosite-include-check
+      - name: Audit Loyalsoldier data, mapped categories and coverage
+        id: geodata-check
         continue-on-error: true
         run: |
           set +e
-          go run ./tools/geosite-include-check \
-            -snapshot upstream/records/v2fly/geosite-include-snapshot.json \
-            -baseline upstream/geosite-include-manifest.json \
-            -policy upstream/aethersailor-policy-map.json \
-            -report work/geosite-include-change-report.md
+          go run ./tools/geodata-check
           status=$?
           echo "status=$status" >> "$GITHUB_OUTPUT"
           exit "$status"
 
-      - name: Upload GeoSite include change report
+      - name: Upload Loyalsoldier GeoSite and GeoIP change report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-geosite-include-review-${{ github.run_id }}-${{ github.run_attempt }}
-          path: work/geosite-include-change-report.md
+          name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-geodata-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: work/geodata-review.md
           if-no-files-found: warn
           retention-days: 30
 
@@ -468,11 +433,11 @@ jobs:
           retention-days: 30
 
       - name: Hold build until upstream reviews pass
-        if: steps.geosite-include-check.outputs.status != '0' || steps.index-check.outputs.status != '0'
+        if: steps.geodata-check.outputs.status != '0' || steps.index-check.outputs.status != '0'
         run: |
-          echo "GeoSite include check status: ${{ steps.geosite-include-check.outputs.status }}"
+          echo "Loyalsoldier GeoSite and GeoIP check status: ${{ steps.geodata-check.outputs.status }}"
           echo "Aethersailor index check status: ${{ steps.index-check.outputs.status }}"
-          echo "Review the uploaded GeoSite and Aethersailor reports before compiling."
+          echo "Review the uploaded geodata and Aethersailor reports before compiling."
           exit 1
 
       - name: Download recorded sing-box compiler
@@ -506,9 +471,7 @@ jobs:
             -cn-ipnetdb work/all_cn.txt \
             -cn-apnic work/all_cn_apnic.txt \
             -direct-upstream work/rulesets/route-upstream-direct-source.json \
-            -proxy-upstream work/rulesets/route-upstream-proxy-source.json \
-            -geosite-direct-deferred work/rulesets/route-geosite-direct-deferred.json \
-            -geosite-proxy-exceptions work/rulesets/route-geosite-proxy-exceptions.json
+            -proxy-upstream work/rulesets/route-upstream-proxy-source.json
 
       - name: Compile and validate final JSON and SRS outputs
         run: |

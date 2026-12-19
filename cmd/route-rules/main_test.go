@@ -76,8 +76,6 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 	}
 	directPath := writeSource("direct.json", newSet(struct{ kind, value string }{"domain", "proxy-under-direct.example"}))
 	proxyPath := writeSource("proxy.json", newSet(struct{ kind, value string }{"domain", "direct-over-proxy.example"}))
-	deferredPath := writeSource("deferred.json", newMatcherSets())
-	exceptionsPath := writeSource("exceptions.json", newMatcherSets())
 	cnPath := filepath.Join(root, "cn.txt")
 	if err := os.WriteFile(cnPath, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -86,7 +84,7 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 
 	_, err := generate(customPath, upstreamRejectPath,
 		filepath.Join(rulesDir, "route-upstream-reject.json"), rulesDir,
-		cnPath, cnPath, directPath, proxyPath, deferredPath, exceptionsPath)
+		cnPath, cnPath, directPath, proxyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
