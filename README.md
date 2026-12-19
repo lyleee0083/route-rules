@@ -7,7 +7,7 @@
 ## 功能
 
 - 维护 TUN、DNS、路由规则集引用及脱敏出站示例。
-- 通过本机 Clash API 提供 Zashboard v3.22.0 面板，支持运行时手动切换 Selector 节点。
+- 通过 sing-box 原生 API 提供官方 Dashboard，支持运行时手动切换 Selector 节点。
 - 导入广告拦截、GeoSite/GeoIP、Aethersailor 分类和中国 IPv4 CIDR 数据。
 - 规范化、去重并按固定策略处理优先级；SRS 只存 matcher，动作由运行配置指定。
 - 检查上游语义变化、运行配置、规则集顺序和工件引用。
