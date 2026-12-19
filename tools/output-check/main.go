@@ -98,6 +98,7 @@ type dnsRule struct {
 	Server  string   `json:"server"`
 	Method  string   `json:"method"`
 	NoDrop  bool     `json:"no_drop"`
+	Race    bool     `json:"race"`
 }
 
 type outboundSecurity struct {
@@ -512,28 +513,10 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 			return fmt.Errorf("SRS output %q is not referenced by the runtime config", name)
 		}
 	}
-	expectedActions := map[string]struct{ action, outbound string }{
-		"route-custom-reject":   {"reject", ""},
-		"route-custom-direct":   {"route", "DIRECT"},
-		"route-custom-proxy":    {"route", "PROXY"},
-		"route-upstream-reject": {"reject", ""},
-		"route-upstream-direct": {"route", "DIRECT"},
-		"route-upstream-proxy":  {"route", "PROXY"},
-		"dns-custom-reject":     {"reject", ""},
-		"dns-custom-direct":     {"route", "DIRECT"},
-		"dns-custom-proxy":      {"route", "PROXY"},
-		"dns-upstream-reject":   {"reject", ""},
-		"dns-upstream-direct":   {"route", "DIRECT"},
-		"dns-upstream-proxy":    {"route", "PROXY"},
-	}
 	for _, rule := range config.Route.Rules {
 		for _, tag := range rule.RuleSet {
 			if _, ok := refs[tag]; !ok {
 				return fmt.Errorf("route rule references missing set %q", tag)
-			}
-			want, ok := expectedActions[tag]
-			if !ok || rule.Action != want.action || rule.Outbound != want.outbound {
-				return fmt.Errorf("route rule for %q has unexpected action/outbound %q/%q", tag, rule.Action, rule.Outbound)
 			}
 		}
 	}
@@ -544,94 +527,7 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 			}
 		}
 	}
-	dnsPriority := []string{"dns-upstream-reject", "dns-upstream-direct", "dns-upstream-proxy"}
-	dnsDeclarationOrder := []string{"dns-upstream-reject", "dns-upstream-direct", "dns-upstream-proxy"}
-	var declaredDNSOrder, actionDNSOrder []string
-	for _, ref := range config.Route.RuleSet {
-		declaredDNSOrder = append(declaredDNSOrder, ref.Tag)
-	}
-	for _, rule := range config.DNS.Rules {
-		actionDNSOrder = append(actionDNSOrder, rule.RuleSet...)
-	}
-	if err := checkPriorityOrder("DNS rule-set declarations", declaredDNSOrder, dnsDeclarationOrder); err != nil {
-		return err
-	}
-	if err := checkPriorityOrder("DNS rules", actionDNSOrder, dnsPriority); err != nil {
-		return err
-	}
-
-	var routeTags []string
-	for _, rule := range config.Route.Rules {
-		routeTags = append(routeTags, rule.RuleSet...)
-	}
-	order := []string{"route-upstream-reject", "route-upstream-direct", "route-upstream-proxy"}
-	filtered := filterExpectedRouteTags(routeTags, order)
-	wantOrder := filterExpectedRouteTags(order, routeTags)
-	if strings.Join(wantOrder, ",") != strings.Join(filtered, ",") {
-		return fmt.Errorf("route action groups are out of priority order: %v", routeTags)
-	}
-	if err := checkCustomOverridesBeforeUpstream("route", routeTags, []string{"route-custom-reject", "route-custom-direct", "route-custom-proxy"}, order); err != nil {
-		return err
-	}
-	if err := checkCustomOverridesBeforeUpstream("DNS", actionDNSOrder, []string{"dns-custom-reject", "dns-custom-direct", "dns-custom-proxy"}, dnsPriority); err != nil {
-		return err
-	}
-	for _, name := range []string{"dns-upstream-reject", "dns-upstream-direct", "dns-upstream-proxy"} {
-		set, ok := sets[name]
-		if ok && set.count() > 0 && !containsDNSRule(config.DNS.Rules, name) {
-			return fmt.Errorf("non-empty DNS rule set %q is not routed", name)
-		}
-	}
 	return nil
-}
-
-func checkCustomOverridesBeforeUpstream(name string, got, custom, upstream []string) error {
-	positions := make(map[string]int, len(got))
-	for index, tag := range got {
-		if _, exists := positions[tag]; !exists {
-			positions[tag] = index
-		}
-	}
-	firstUpstream := len(got)
-	for _, tag := range upstream {
-		if position, ok := positions[tag]; ok && position < firstUpstream {
-			firstUpstream = position
-		}
-	}
-	previousCustom := -1
-	for _, tag := range custom {
-		position, ok := positions[tag]
-		if !ok {
-			continue
-		}
-		if position >= firstUpstream {
-			return fmt.Errorf("%s custom priority rule %q must precede upstream action groups", name, tag)
-		}
-		if position <= previousCustom {
-			return fmt.Errorf("%s custom priority rules are out of order", name)
-		}
-		previousCustom = position
-	}
-	return nil
-}
-
-func checkPriorityOrder(name string, got, priority []string) error {
-	actual := filterExpectedRouteTags(got, priority)
-	want := filterExpectedRouteTags(priority, got)
-	if strings.Join(want, ",") != strings.Join(actual, ",") {
-		return fmt.Errorf("%s are out of priority order: %v", name, actual)
-	}
-	return nil
-}
-
-func filterExpectedRouteTags(got, order []string) []string {
-	var actual []string
-	for _, tag := range got {
-		if contains(order, tag) {
-			actual = append(actual, tag)
-		}
-	}
-	return actual
 }
 
 func checkPriority(sets map[string]matcherSets) error {
@@ -650,26 +546,20 @@ func checkPriority(sets map[string]matcherSets) error {
 	}{
 		{"custom direct", customDirect, []matcherSets{customReject}},
 		{"custom proxy", customProxy, []matcherSets{customReject, customDirect}},
-		{"upstream reject", rejectUpstream, []matcherSets{customReject, customDirect, customProxy}},
-		{"upstream direct", directUpstream, []matcherSets{customReject, customDirect, customProxy, rejectUpstream}},
-		{"deferred GeoSite direct", deferredDirect, []matcherSets{customReject, customDirect, customProxy, rejectUpstream, directUpstream}},
-		{"GeoSite proxy exception", proxyExceptions, []matcherSets{customReject, customDirect, customProxy, rejectUpstream, directUpstream}},
-		{"upstream proxy", proxyUpstream, []matcherSets{customReject, customDirect, customProxy, rejectUpstream, directUpstream, proxyExceptions, deferredDirect}},
+		{"upstream reject", rejectUpstream, []matcherSets{customReject}},
+		{"upstream direct", directUpstream, []matcherSets{customReject, rejectUpstream}},
+		{"deferred GeoSite direct", deferredDirect, []matcherSets{customReject, rejectUpstream, customDirect, directUpstream}},
+		{"upstream proxy", proxyUpstream, []matcherSets{customReject, rejectUpstream, customDirect, directUpstream, deferredDirect}},
 	}
 	for _, check := range checks {
 		for _, higher := range check.higher {
-			if check.name == "custom direct" || check.name == "custom proxy" {
-				if err := checkUnresolvedDomainIntersections(check.lower, higher); err != nil {
-					return fmt.Errorf("%s: %w", check.name, err)
-				}
-			}
 			if countCovered(check.lower, higher) > 0 {
 				return fmt.Errorf("%s output still contains matchers covered by a higher-priority action", check.name)
 			}
 		}
 	}
 	if proxyExceptions.count() > 0 && countCovered(proxyExceptions, deferredDirect) != proxyExceptions.count() {
-		return errors.New("GeoSite proxy exceptions must each be covered by an explicitly deferred direct parent")
+		return errors.New("GeoSite overlap audit entries must each be covered by a direct parent")
 	}
 	return nil
 }
@@ -824,25 +714,72 @@ func cidrRanges(values map[string]struct{}) []string {
 
 func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets) error {
 	wantAction := map[string]struct{ action, outbound string }{
-		"dns-custom-reject":   {"reject", ""},
-		"dns-custom-direct":   {"route", "DIRECT"},
-		"dns-custom-proxy":    {"route", "PROXY"},
-		"dns-upstream-reject": {"reject", ""},
-		"dns-upstream-direct": {"route", "DIRECT"},
-		"dns-upstream-proxy":  {"route", "PROXY"},
+		"dns-custom-reject":     {"reject", ""},
+		"dns-upstream-reject":   {"reject", ""},
+		"dns-custom-direct":     {"route", "DIRECT"},
+		"dns-upstream-direct":   {"route", "DIRECT"},
+		"dns-custom-proxy":      {"route", "PROXY"},
+		"dns-upstream-proxy":    {"route", "PROXY"},
+		"route-custom-reject":   {"reject", ""},
+		"route-upstream-reject": {"reject", ""},
+		"route-custom-direct":   {"route", "DIRECT"},
+		"route-upstream-direct": {"route", "DIRECT"},
+		"route-custom-proxy":    {"route", "PROXY"},
+		"route-upstream-proxy":  {"route", "PROXY"},
+	}
+	dnsPriority := []string{
+		"dns-custom-reject", "dns-upstream-reject",
+		"dns-custom-direct", "dns-upstream-direct",
+		"dns-custom-proxy", "dns-upstream-proxy",
 	}
 	var dnsOrder, routeDNSOrder []string
+	previousDNSPriority := -1
 	for _, rule := range config.DNS.Rules {
+		if rule.Race {
+			return errors.New("DNS race rules cannot be used with global action priority")
+		}
+		if len(rule.RuleSet) == 0 {
+			return errors.New("DNS policy rules must reference a policy rule-set")
+		}
+		var priority int
+		switch {
+		case rule.Action == "reject":
+			priority = 0
+		case rule.Action == "route" && rule.Server == "dns-alidns":
+			priority = 1
+		case rule.Action == "route" && rule.Server == "dns-cloudflare":
+			priority = 2
+		default:
+			return fmt.Errorf("unsupported DNS policy action/server %q/%q", rule.Action, rule.Server)
+		}
+		if priority < previousDNSPriority {
+			return errors.New("DNS rules violate global reject > direct > proxy priority")
+		}
+		previousDNSPriority = priority
 		for _, tag := range rule.RuleSet {
-			if _, ok := wantAction[tag]; !ok {
+			if _, ok := wantAction[tag]; !ok || !strings.HasPrefix(tag, "dns-") {
 				return fmt.Errorf("unexpected DNS policy rule-set %q", tag)
 			}
 			dnsOrder = append(dnsOrder, tag)
 		}
 	}
-	fallbackIndex, firstIPPolicyIndex := -1, -1
+	fallbackIndex, lastPolicyIndex, portDirectIndex := -1, -1, -1
 	lastDNSRouteIndex := -1
+	previousPriority := -1
 	for index, rule := range config.Route.Rules {
+		priority := actionPriority(rule.Action, rule.Outbound)
+		if priority < 0 {
+			switch rule.Action {
+			case "hijack-dns", "sniff":
+			default:
+				return fmt.Errorf("unsupported route action/outbound %q/%q", rule.Action, rule.Outbound)
+			}
+		} else {
+			if priority < previousPriority {
+				return errors.New("route rules violate global reject > direct > proxy priority")
+			}
+			previousPriority = priority
+		}
 		if len(rule.DomainRegex) > 0 {
 			if len(rule.DomainRegex) != 1 || rule.DomainRegex[0] != ".+" || rule.Action != "route" || rule.Outbound != "PROXY" {
 				return errors.New("domain fallback must route all remaining domains to PROXY using domain_regex .+")
@@ -853,26 +790,36 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 			fallbackIndex = index
 		}
 		for _, tag := range rule.RuleSet {
-			if _, isDNSPolicy := wantAction[tag]; isDNSPolicy {
-				want := wantAction[tag]
-				if outputs[tag].count() == 0 {
+			want, isPolicy := wantAction[tag]
+			if !isPolicy {
+				return fmt.Errorf("unexpected route policy rule-set %q", tag)
+			}
+			if outputs[tag].count() == 0 {
+				if strings.HasPrefix(tag, "dns-") {
 					return fmt.Errorf("empty DNS policy set %q is referenced by route rules", tag)
 				}
-				if rule.Action != want.action || rule.Outbound != want.outbound {
-					return fmt.Errorf("route policy for %q has unexpected action/outbound %q/%q", tag, rule.Action, rule.Outbound)
-				}
+			}
+			if rule.Action != want.action || rule.Outbound != want.outbound {
+				return fmt.Errorf("route policy for %q has unexpected action/outbound %q/%q", tag, rule.Action, rule.Outbound)
+			}
+			lastPolicyIndex = index
+			if tag == "route-custom-direct" {
+				portDirectIndex = index
+			}
+			if strings.HasPrefix(tag, "dns-") {
 				routeDNSOrder = append(routeDNSOrder, tag)
 				lastDNSRouteIndex = index
-			} else if strings.HasPrefix(tag, "route-") && firstIPPolicyIndex < 0 {
-				firstIPPolicyIndex = index
 			}
 		}
 	}
 	var expectedOrder []string
-	for _, tag := range dnsOrder {
+	for _, tag := range dnsPriority {
 		if outputs[tag].count() > 0 {
 			expectedOrder = append(expectedOrder, tag)
 		}
+	}
+	if strings.Join(dnsOrder, ",") != strings.Join(expectedOrder, ",") {
+		return fmt.Errorf("DNS rules must match non-empty DNS policy sets: got %v, want %v", dnsOrder, expectedOrder)
 	}
 	if strings.Join(routeDNSOrder, ",") != strings.Join(expectedOrder, ",") {
 		return fmt.Errorf("DNS-derived route rules must match DNS policy order: got %v, want %v", routeDNSOrder, expectedOrder)
@@ -883,10 +830,29 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	if fallbackIndex <= lastDNSRouteIndex {
 		return errors.New("domain fallback must follow all DNS-derived route rules")
 	}
-	if firstIPPolicyIndex < 0 || fallbackIndex >= firstIPPolicyIndex {
-		return errors.New("domain policy and proxy fallback must precede IP rule-set routing")
+	if fallbackIndex <= lastPolicyIndex {
+		return errors.New("domain fallback must follow all explicit route policy sets")
+	}
+	if portDirectIndex < 0 {
+		return errors.New("target port 123 direct policy is missing from route rules")
+	}
+	if _, ok := outputs["route-custom-direct"]["port"]["123"]; !ok {
+		return errors.New("route-custom-direct must include destination port 123")
 	}
 	return nil
+}
+
+func actionPriority(action, outbound string) int {
+	switch {
+	case action == "reject":
+		return 0
+	case action == "route" && outbound == "DIRECT":
+		return 1
+	case action == "route" && outbound == "PROXY":
+		return 2
+	default:
+		return -1
+	}
 }
 
 func checkDNSDomainSets(config runtimeConfig, sources, outputs map[string]matcherSets) error {
@@ -1377,88 +1343,6 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 		}
 	}
 	return false
-}
-
-func checkUnresolvedDomainIntersections(candidate, higher matcherSets) error {
-	var unresolved []string
-	for keyword := range candidate["domain_keyword"] {
-		if matcherCovered("domain_keyword", keyword, higher) {
-			continue
-		}
-		for domain := range higher["domain"] {
-			if strings.Contains(domain, keyword) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain %q", keyword, domain))
-			}
-		}
-		for suffix := range higher["domain_suffix"] {
-			unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain_suffix %q", keyword, suffix))
-		}
-		for pattern := range higher["domain_regex"] {
-			unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain_regex %q", keyword, pattern))
-		}
-	}
-	for suffix := range candidate["domain_suffix"] {
-		if matcherCovered("domain_suffix", suffix, higher) {
-			continue
-		}
-		suffixSet := map[string]struct{}{suffix: struct{}{}}
-		for domain := range higher["domain"] {
-			if hasCoveringDomainSuffix(domain, suffixSet) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain %q", suffix, domain))
-			}
-		}
-		for keyword := range higher["domain_keyword"] {
-			if !strings.Contains(suffix, keyword) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain_keyword %q", suffix, keyword))
-			}
-		}
-		for pattern := range higher["domain_regex"] {
-			if regexMayOverlapSuffix(pattern, suffix) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain_regex %q", suffix, pattern))
-			}
-		}
-	}
-	for pattern := range candidate["domain_regex"] {
-		if matcherCovered("domain_regex", pattern, higher) {
-			continue
-		}
-		for domain := range higher["domain"] {
-			if compiled, err := regexp.Compile(pattern); err == nil && compiled.MatchString(domain) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain %q", pattern, domain))
-			}
-		}
-		for suffix := range higher["domain_suffix"] {
-			if regexMayOverlapSuffix(pattern, suffix) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_suffix %q", pattern, suffix))
-			}
-		}
-		for keyword := range higher["domain_keyword"] {
-			unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_keyword %q", pattern, keyword))
-		}
-		for higherPattern := range higher["domain_regex"] {
-			if pattern != higherPattern {
-				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_regex %q", pattern, higherPattern))
-			}
-		}
-	}
-	if len(unresolved) == 0 {
-		return nil
-	}
-	sort.Strings(unresolved)
-	if len(unresolved) > 5 {
-		unresolved = unresolved[:5]
-	}
-	return fmt.Errorf("domain matcher intersections cannot be represented safely: %s", strings.Join(unresolved, "; "))
-}
-
-func regexMayOverlapSuffix(pattern, suffix string) bool {
-	tail := regexTailLiteral(pattern)
-	if tail == "" {
-		return true
-	}
-	tailSet := map[string]struct{}{tail: struct{}{}}
-	suffixSet := map[string]struct{}{suffix: struct{}{}}
-	return hasCoveringDomainSuffix(tail, suffixSet) || hasCoveringDomainSuffix(suffix, tailSet)
 }
 
 func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {

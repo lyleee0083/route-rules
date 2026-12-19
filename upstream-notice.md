@@ -6,14 +6,14 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
 - Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
-- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries covered by higher-priority custom rules, then merge the residual reject matchers into `route-upstream-reject.srs`.
+- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove entries duplicated by custom reject matchers, then merge the residual reject matchers into `route-upstream-reject.srs`. Reject rules from either source precede every direct and proxy rule.
 - License: upstream identifies GPL-3.0; its identical license text is retained once at [`licenses/gpl-3.0.txt`](licenses/gpl-3.0.txt), which also applies to Loyalsoldier's source below.
 
 ## China IPv4 direct sources
 
 - Clang IPNetDB list: [`https://ispip.clang.cn/all_cn.txt`](https://ispip.clang.cn/all_cn.txt)
 - Clang APNIC list: [`https://ispip.clang.cn/all_cn_apnic.txt`](https://ispip.clang.cn/all_cn_apnic.txt)
-- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by higher-priority reject/custom rules, then include them in `route-upstream-direct.srs`.
+- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by any reject rule, then include them in `route-upstream-direct.srs`.
 - Accuracy note: the publisher warns that the data may contain errors and is not suitable for use requiring absolute accuracy; see the [source homepage](https://ispip.clang.cn/).
 - License and provenance: Clang says these lists are generated from IPNetDB and APNIC data, but its page does not state separate licensing terms. IPNetDB's [published license](https://ipnetdb.com/#licencing) permits non-commercial use with attribution under CC BY-NC-ND 4.0 and requires a commercial license for commercial applications. On 2026-12-15, the repository maintainer confirmed that public redistribution of the Clang-derived lists and converted SRS outputs is authorized. Keep the applicable written permission or license reference with this notice when available.
 
@@ -21,7 +21,7 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 - Index: [`Custom_Clash_Full.ini`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini)
 - Purpose: identify upstream rule categories, source references, and original target groups for change review. The index does not determine this repository's actions.
-- Fixed action map: [`upstream/aethersailor-policy-map.json`](upstream/aethersailor-policy-map.json). It preserves the maintainer's explicit DIRECT/PROXY choices and the repository precedence.
+- Fixed action map: [`upstream/aethersailor-policy-map.json`](upstream/aethersailor-policy-map.json). It preserves the maintainer's explicit DIRECT/PROXY choices; runtime action priority is globally reject > direct > proxy across custom and upstream sources.
 - License and attribution: GitHub identifies this project as [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The Aethersailor rule data imported below is attributed to [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules); this repository converts and merges the selected data into sing-box matchers. Adapted Aethersailor rule data remains subject to CC BY-SA 4.0.
 - The index declares jsDelivr mirrors for Aethersailor payloads. `downloads` in the fixed map points those declarations to the same files on GitHub's `raw.githubusercontent.com` origin; the monitor still compares the index's original declarations.
 - Accepted semantic baseline: [`upstream/aethersailor-index-manifest.json`](upstream/aethersailor-index-manifest.json). Formatting, comments, ordering, and polling intervals are ignored. Changes to categories, URLs, or target groups produce a report and hold the build for review.

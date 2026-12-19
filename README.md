@@ -15,7 +15,7 @@
 
 ## 规则优先级
 
-全局 IPv6 `::/0` reject 规则排在首位。其后自定义规则整体优先于上游规则；两层内均按 reject、direct、proxy 处理。未命中时使用 `PROXY`。详细规则见[自定义路由规则](docs/custom-rules.md)和[运行配置说明](docs/runtime-configuration.md)。
+全局 IPv6 `::/0` reject 规则排在首位。其后所有来源统一按 reject、direct、proxy 处理，优先级跨自定义规则、上游规则和单条规则生效。目标端口 123 直连排在所有拒绝之后、所有代理之前；未命中时使用 `PROXY`。详细规则见[自定义路由规则](docs/custom-rules.md)和[运行配置说明](docs/runtime-configuration.md)。
 
 ## 上游来源
 

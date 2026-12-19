@@ -171,3 +171,130 @@ func TestCheckOutboundExamplesRejectsEmptyOutbounds(t *testing.T) {
 		t.Fatalf("checkOutboundExamples() error = %v, want empty outbound error", err)
 	}
 }
+
+func TestCheckDNSDomainRoutingEnforcesGlobalPriorityAndPort123(t *testing.T) {
+	config, _, _ := makeReferenceFixture(t)
+	outputs := makePolicyOutputFixture(config)
+
+	if err := checkDNSDomainRouting(config, outputs); err != nil {
+		t.Fatalf("checkDNSDomainRouting() rejected global reject > direct > proxy order: %v", err)
+	}
+}
+
+func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
+	config, _, _ := makeReferenceFixture(t)
+	outputs := makePolicyOutputFixture(config)
+	var directIndex, proxyIndex = -1, -1
+	for index, rule := range config.Route.Rules {
+		for _, tag := range rule.RuleSet {
+			switch tag {
+			case "route-custom-direct":
+				directIndex = index
+			case "dns-custom-proxy":
+				proxyIndex = index
+			}
+		}
+	}
+	if directIndex < 0 || proxyIndex < 0 {
+		t.Fatal("runtime template must include direct and proxy policy rules")
+	}
+	config.Route.Rules[directIndex], config.Route.Rules[proxyIndex] = config.Route.Rules[proxyIndex], config.Route.Rules[directIndex]
+
+	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "reject > direct > proxy") {
+		t.Fatalf("checkDNSDomainRouting() error = %v, want global action-priority error", err)
+	}
+}
+
+func TestCheckDNSDomainRoutingRejectsDirectBeforeReject(t *testing.T) {
+	config, _, _ := makeReferenceFixture(t)
+	outputs := makePolicyOutputFixture(config)
+	var rejectIndex, directIndex = -1, -1
+	for index, rule := range config.Route.Rules {
+		for _, tag := range rule.RuleSet {
+			switch tag {
+			case "route-custom-reject":
+				rejectIndex = index
+			case "route-custom-direct":
+				directIndex = index
+			}
+		}
+	}
+	if rejectIndex < 0 || directIndex < 0 {
+		t.Fatal("runtime template must include custom reject and direct policy rules")
+	}
+	config.Route.Rules[rejectIndex], config.Route.Rules[directIndex] = config.Route.Rules[directIndex], config.Route.Rules[rejectIndex]
+
+	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "reject > direct > proxy") {
+		t.Fatalf("checkDNSDomainRouting() error = %v, want global action-priority error", err)
+	}
+}
+
+func TestCheckDNSDomainRoutingRejectsUnclassifiedActions(t *testing.T) {
+	t.Run("DNS rule without a policy set", func(t *testing.T) {
+		config, _, _ := makeReferenceFixture(t)
+		outputs := makePolicyOutputFixture(config)
+		config.DNS.Rules = append(config.DNS.Rules, dnsRule{Action: "route", Server: "dns-alidns"})
+
+		if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "must reference a policy rule-set") {
+			t.Fatalf("checkDNSDomainRouting() error = %v, want untagged DNS rule error", err)
+		}
+	})
+
+	t.Run("DNS server", func(t *testing.T) {
+		config, _, _ := makeReferenceFixture(t)
+		outputs := makePolicyOutputFixture(config)
+		config.DNS.Rules = append(config.DNS.Rules, dnsRule{
+			RuleSet: []string{"dns-custom-direct"},
+			Action:  "route",
+			Server:  "dns-unknown",
+		})
+
+		if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "unsupported DNS policy action/server") {
+			t.Fatalf("checkDNSDomainRouting() error = %v, want unknown DNS action/server error", err)
+		}
+	})
+
+	t.Run("route outbound", func(t *testing.T) {
+		config, _, _ := makeReferenceFixture(t)
+		outputs := makePolicyOutputFixture(config)
+		config.Route.Rules = append(config.Route.Rules, routeRule{Action: "route", Outbound: "BYPASS"})
+
+		if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "unsupported route action/outbound") {
+			t.Fatalf("checkDNSDomainRouting() error = %v, want unknown route action/outbound error", err)
+		}
+	})
+}
+
+func TestCheckDNSDomainRoutingRejectsRaceRules(t *testing.T) {
+	config, _, _ := makeReferenceFixture(t)
+	outputs := makePolicyOutputFixture(config)
+	config.DNS.Rules[0].Race = true
+
+	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "race rules") {
+		t.Fatalf("checkDNSDomainRouting() error = %v, want DNS race rule error", err)
+	}
+}
+
+func TestCheckDNSDomainRoutingRequiresPort123Matcher(t *testing.T) {
+	config, _, _ := makeReferenceFixture(t)
+	outputs := makePolicyOutputFixture(config)
+	delete(outputs["route-custom-direct"]["port"], "123")
+
+	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "destination port 123") {
+		t.Fatalf("checkDNSDomainRouting() error = %v, want port 123 direct error", err)
+	}
+}
+
+func makePolicyOutputFixture(config runtimeConfig) map[string]matcherSets {
+	outputs := make(map[string]matcherSets, len(config.Route.RuleSet))
+	for _, ref := range config.Route.RuleSet {
+		set := newMatcherSets()
+		if ref.Tag == "route-custom-direct" {
+			set.add("port", "123")
+		} else {
+			set.add("domain", ref.Tag+".example")
+		}
+		outputs[ref.Tag] = set
+	}
+	return outputs
+}

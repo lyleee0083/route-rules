@@ -66,8 +66,8 @@ func main() {
 	cnAPNICPath := flag.String("cn-apnic", "work/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
 	directUpstreamPath := flag.String("direct-upstream", "work/rulesets/route-upstream-direct-source.json", "Merged upstream direct matcher JSON")
 	proxyUpstreamPath := flag.String("proxy-upstream", "work/rulesets/route-upstream-proxy-source.json", "Merged upstream proxy matcher JSON")
-	deferredDirectPath := flag.String("geosite-direct-deferred", "work/rulesets/route-geosite-direct-deferred.json", "Direct GeoSite parents deferred behind explicit proxy child exceptions")
-	proxyExceptionsPath := flag.String("geosite-proxy-exceptions", "work/rulesets/route-geosite-proxy-exceptions.json", "Proxy child matchers that override explicitly including direct parents")
+	deferredDirectPath := flag.String("geosite-direct-deferred", "work/rulesets/route-geosite-direct-deferred.json", "Direct GeoSite parents kept as a separate matcher source")
+	proxyExceptionsPath := flag.String("geosite-proxy-exceptions", "work/rulesets/route-geosite-proxy-exceptions.json", "Audit matchers for GeoSite direct-parent and proxy-child intersections")
 	flag.Parse()
 
 	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath, *deferredDirectPath, *proxyExceptionsPath)
@@ -144,17 +144,15 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	if err != nil {
 		return stats, err
 	}
-	customCoverage := newMatcherSets()
-	for _, action := range []string{"reject", "direct", "proxy"} {
-		mergeMatcherSets(customCoverage, policies[action])
-	}
+	// Rejects from any source outrank direct and proxy matchers from every source.
 	higherThanDirect := newMatcherSets()
-	mergeMatcherSets(higherThanDirect, customCoverage)
+	mergeMatcherSets(higherThanDirect, policies["reject"])
 	mergeMatcherSets(higherThanDirect, upstreamRemaining)
 	mergeMatcherSets(directUpstream, directCN)
 	directUpstream = withoutCovered(directUpstream, higherThanDirect)
 	higherThanDirectAll := newMatcherSets()
 	mergeMatcherSets(higherThanDirectAll, higherThanDirect)
+	mergeMatcherSets(higherThanDirectAll, policies["direct"])
 	mergeMatcherSets(higherThanDirectAll, directUpstream)
 	proxyExceptions = withoutCovered(proxyExceptions, higherThanDirectAll)
 	deferredDirect = withoutCovered(deferredDirect, higherThanDirectAll)
@@ -165,13 +163,9 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	proxyUpstream = withoutCovered(proxyUpstream, higherThanProxy)
 	stats.directValues = directUpstream.count() + deferredDirect.count()
 	stats.proxyValues = proxyUpstream.count()
-	directDomains := selectDomainMatchers(policies["direct"], directUpstream, deferredDirect)
-	// Direct wins action priority over proxy. GeoSite child exceptions remain
-	// available as intermediate audit JSON, but are not duplicated into the
-	// final proxy groups when a deferred direct parent already covers them.
-	proxyDomains := selectDomainMatchers(policies["proxy"], proxyUpstream)
+	// Direct wins action priority over proxy. GeoSite child intersections remain
+	// available as intermediate audit JSON and are excluded from final proxy sets.
 	dnsProxyExceptions := selectDomainMatchers(proxyExceptions)
-	rejectDomains := selectDomainMatchers(policies["reject"], upstreamRemaining)
 
 	routeReject := newMatcherSets()
 	mergeMatcherSets(routeReject, policies["reject"])
@@ -191,9 +185,9 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 
 	// Rebuild DNS domain groups from the finalized route groups so both
 	// purposes obey the same reject > direct > proxy matcher uniqueness.
-	rejectDomains = selectDomainMatchers(routeReject)
-	directDomains = selectDomainMatchers(routeDirect)
-	proxyDomains = selectDomainMatchers(routeProxy)
+	rejectDomains := selectDomainMatchers(routeReject)
+	directDomains := selectDomainMatchers(routeDirect)
+	proxyDomains := selectDomainMatchers(routeProxy)
 
 	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-upstream-direct-source.json"), directUpstream); err != nil {
 		return stats, fmt.Errorf("write upstream direct source: %w", err)
@@ -424,26 +418,15 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 	stats.upstreamInputValues = upstreamRejects.count()
 	stats.customValues = policies["reject"].count() + policies["direct"].count() + policies["proxy"].count()
 
-	// User custom policy outranks the upstream reject list. Within custom policy,
-	// resolve conflicts as reject > direct > proxy.
-	if err := checkUnresolvedDomainIntersections(policies["direct"], policies["reject"]); err != nil {
-		return nil, nil, stats, fmt.Errorf("custom direct precedence: %w", err)
-	}
+	// Resolve custom-rule conflicts using the same global action order as
+	// upstream data: reject > direct > proxy.
 	policies["direct"] = withoutCovered(policies["direct"], policies["reject"])
-	if err := checkUnresolvedDomainIntersections(policies["proxy"], policies["reject"]); err != nil {
-		return nil, nil, stats, fmt.Errorf("custom proxy precedence: %w", err)
-	}
 	policies["proxy"] = withoutCovered(policies["proxy"], policies["reject"])
-	if err := checkUnresolvedDomainIntersections(policies["proxy"], policies["direct"]); err != nil {
-		return nil, nil, stats, fmt.Errorf("custom proxy precedence: %w", err)
-	}
 	policies["proxy"] = withoutCovered(policies["proxy"], policies["direct"])
 
-	customCoverage := newMatcherSets()
-	for _, action := range []string{"reject", "direct", "proxy"} {
-		mergeMatcherSets(customCoverage, policies[action])
-	}
-	upstreamRemaining := withoutCovered(upstreamRejects, customCoverage)
+	// Keep upstream rejects unless a custom reject covers them. A custom direct
+	// or proxy rule cannot suppress a higher-priority reject.
+	upstreamRemaining := withoutCovered(upstreamRejects, policies["reject"])
 	stats.upstreamRemaining = upstreamRemaining.count()
 	return upstreamRemaining, policies, stats, nil
 }
@@ -710,92 +693,6 @@ func coveredByHigher(typeName, value string, higher matcherSets) bool {
 		}
 	}
 	return false
-}
-
-// Keyword matchers can overlap with exact domains, suffixes, and regexes in
-// ways that cannot generally be subtracted from matcher-only rule sets. Reject
-// ambiguous cross-action overlaps instead of silently letting action-group
-// order override source priority.
-func checkUnresolvedDomainIntersections(candidate, higher matcherSets) error {
-	var unresolved []string
-	for keyword := range candidate["domain_keyword"] {
-		if coveredByHigher("domain_keyword", keyword, higher) {
-			continue
-		}
-		for domain := range higher["domain"] {
-			if strings.Contains(domain, keyword) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain %q", keyword, domain))
-			}
-		}
-		for suffix := range higher["domain_suffix"] {
-			unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain_suffix %q", keyword, suffix))
-		}
-		for pattern := range higher["domain_regex"] {
-			unresolved = append(unresolved, fmt.Sprintf("domain_keyword %q vs domain_regex %q", keyword, pattern))
-		}
-	}
-	for suffix := range candidate["domain_suffix"] {
-		if coveredByHigher("domain_suffix", suffix, higher) {
-			continue
-		}
-		suffixSet := map[string]struct{}{suffix: struct{}{}}
-		for domain := range higher["domain"] {
-			if hasCoveringDomainSuffix(domain, suffixSet) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain %q", suffix, domain))
-			}
-		}
-		for keyword := range higher["domain_keyword"] {
-			if !strings.Contains(suffix, keyword) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain_keyword %q", suffix, keyword))
-			}
-		}
-		for pattern := range higher["domain_regex"] {
-			if regexMayOverlapSuffix(pattern, suffix) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_suffix %q vs domain_regex %q", suffix, pattern))
-			}
-		}
-	}
-	for pattern := range candidate["domain_regex"] {
-		if coveredByHigher("domain_regex", pattern, higher) {
-			continue
-		}
-		for domain := range higher["domain"] {
-			if compiled, err := regexp.Compile(pattern); err == nil && compiled.MatchString(domain) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain %q", pattern, domain))
-			}
-		}
-		for suffix := range higher["domain_suffix"] {
-			if regexMayOverlapSuffix(pattern, suffix) {
-				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_suffix %q", pattern, suffix))
-			}
-		}
-		for keyword := range higher["domain_keyword"] {
-			unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_keyword %q", pattern, keyword))
-		}
-		for higherPattern := range higher["domain_regex"] {
-			if pattern != higherPattern {
-				unresolved = append(unresolved, fmt.Sprintf("domain_regex %q vs domain_regex %q", pattern, higherPattern))
-			}
-		}
-	}
-	if len(unresolved) == 0 {
-		return nil
-	}
-	sort.Strings(unresolved)
-	if len(unresolved) > 5 {
-		unresolved = unresolved[:5]
-	}
-	return fmt.Errorf("domain matcher intersections cannot be represented safely: %s", strings.Join(unresolved, "; "))
-}
-
-func regexMayOverlapSuffix(pattern, suffix string) bool {
-	tail := regexTailLiteral(pattern)
-	if tail == "" {
-		return true
-	}
-	tailSet := map[string]struct{}{tail: struct{}{}}
-	suffixSet := map[string]struct{}{suffix: struct{}{}}
-	return hasCoveringDomainSuffix(tail, suffixSet) || hasCoveringDomainSuffix(suffix, tailSet)
 }
 
 func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {

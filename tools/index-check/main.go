@@ -24,11 +24,14 @@ type manifest struct {
 }
 
 type policyMap struct {
-	SchemaVersion int               `json:"schema_version"`
-	Direct        []string          `json:"direct"`
-	Proxy         []string          `json:"proxy"`
-	Fallback      []string          `json:"fallback"`
-	Downloads     map[string]string `json:"downloads"`
+	SchemaVersion         int               `json:"schema_version"`
+	Precedence            []string          `json:"precedence"`
+	ActionPriority        []string          `json:"action_priority"`
+	DestinationPortDirect []uint16          `json:"destination_port_direct"`
+	Direct                []string          `json:"direct"`
+	Proxy                 []string          `json:"proxy"`
+	Fallback              []string          `json:"fallback"`
+	Downloads             map[string]string `json:"downloads"`
 }
 
 func main() {
@@ -207,10 +210,26 @@ func loadPolicy(path string) (policyMap, error) {
 	if value.SchemaVersion != 1 {
 		return policyMap{}, fmt.Errorf("%s: unsupported policy map", path)
 	}
+	if err := validatePolicyPriority(value); err != nil {
+		return policyMap{}, fmt.Errorf("%s: %w", path, err)
+	}
 	if err := validateDownloadOrigins(value); err != nil {
 		return policyMap{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return value, nil
+}
+
+func validatePolicyPriority(policy policyMap) error {
+	if strings.Join(policy.Precedence, ",") != "global-ipv6-reject,all-source-reject,all-source-direct,all-source-proxy,default-proxy" {
+		return errors.New("policy precedence must be global IPv6 reject, all-source reject, direct, proxy, then default PROXY")
+	}
+	if strings.Join(policy.ActionPriority, ",") != "reject,direct,proxy" {
+		return errors.New("action_priority must be reject, direct, proxy")
+	}
+	if len(policy.DestinationPortDirect) != 1 || policy.DestinationPortDirect[0] != 123 {
+		return errors.New("destination_port_direct must contain only 123")
+	}
+	return nil
 }
 
 func validateDownloadOrigins(policy policyMap) error {
@@ -317,7 +336,7 @@ func renderReport(added, removed []entry, unmapped []string) string {
 		}
 		builder.WriteString("\n")
 	}
-	builder.WriteString("## Repository precedence\n\nGlobal IPv6 reject → custom rules (reject > direct > proxy) → upstream reject → direct → proxy → default PROXY. Do not infer or overwrite these actions from the upstream target group.\n")
+	builder.WriteString("## Repository precedence\n\nGlobal IPv6 reject → all-source reject > direct > proxy → default PROXY. Destination port 123 is direct, after every reject and before every proxy. Apply this priority across custom and upstream rules; do not infer or overwrite fixed actions from the upstream target group.\n")
 	return builder.String()
 }
 

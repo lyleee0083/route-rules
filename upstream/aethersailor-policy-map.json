@@ -2,18 +2,18 @@
   "schema_version": 1,
   "precedence": [
     "global-ipv6-reject",
-    "custom-reject",
-    "custom-direct",
-    "custom-proxy",
-    "upstream-reject",
-    "upstream-direct",
-    "upstream-proxy",
+    "all-source-reject",
+    "all-source-direct",
+    "all-source-proxy",
     "default-proxy"
   ],
-  "custom_precedence": [
+  "action_priority": [
     "reject",
     "direct",
     "proxy"
+  ],
+  "destination_port_direct": [
+    123
   ],
   "nonstandard_direct_port_ranges": [
     "1-52",
