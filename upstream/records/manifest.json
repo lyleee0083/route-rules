@@ -52,8 +52,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217heidai/adblocksingbox.srs",
-      "size_bytes": 2433075,
-      "sha256": "970da198f344f974ebb5a675ce88f1cc458ba483ede726353304691ce1b90306"
+      "size_bytes": 2433934,
+      "sha256": "62771606dd1d6b0a43b7563baaa50b2301cb43cc1b7d3f898cf709d4288c2827"
     },
     {
       "path": "upstream/data/README.md",
@@ -72,8 +72,8 @@
     },
     {
       "path": "upstream/data/aethersailor/rule/Custom_Direct_Domain.mrs",
-      "size_bytes": 11494,
-      "sha256": "f585f0bd4e2d99e242cb5e2e1b98771c9193e5a97d04e8e53f52a8844edee2a6"
+      "size_bytes": 11727,
+      "sha256": "08873ceeacc3974207f1b432629112ce5954a2cff822b1691028c3f80646199a"
     },
     {
       "path": "upstream/data/aethersailor/rule/Custom_Port_Direct.yaml",
@@ -97,8 +97,8 @@
     },
     {
       "path": "upstream/data/clang/all_cn.txt",
-      "size_bytes": 66761,
-      "sha256": "2b7dcf73d8d5321ec64e64e58d40526d9e08e504ae8f4db75fc1d5fe9c722ec3"
+      "size_bytes": 66821,
+      "sha256": "77af8a7f9fcfe91c5f2a951ac2820418a14d3b2b360c3615d4ea6fea7e1dc933"
     },
     {
       "path": "upstream/data/clang/all_cn_apnic.txt",
@@ -124,8 +124,8 @@
   "records": [
     {
       "path": "upstream/records/217heidai/adblocksingbox.json",
-      "size_bytes": 9062690,
-      "sha256": "c65d11d9ce0dc123c354d6007822517d6f86a27f4f6692b2b87caf4299d86b5b"
+      "size_bytes": 9064365,
+      "sha256": "e805cb78aed6de9ea09f380ad17dd7485a1ad23703ddee533251839978c41281"
     },
     {
       "path": "upstream/records/aethersailor/index.json",
@@ -139,8 +139,8 @@
     },
     {
       "path": "upstream/records/aethersailor/rules/custom-direct-domain.json",
-      "size_bytes": 37747,
-      "sha256": "cfb7a752ef729cb0966af195f2dc82eb44ea84820e5110dec069fad33150e8c5"
+      "size_bytes": 37857,
+      "sha256": "8004aa640a7eb0a91b8af6ebf5834b6765c9a456edb6da2305cf36fee32dfc59"
     },
     {
       "path": "upstream/records/aethersailor/rules/custom-port-direct.json",
@@ -164,8 +164,8 @@
     },
     {
       "path": "upstream/records/build/route-upstream-direct-source.json",
-      "size_bytes": 2784373,
-      "sha256": "ddb3a6e6fcce2388b9ea59b9a14d661c87c000a95460e2fe0c875e1f7103c603"
+      "size_bytes": 2784483,
+      "sha256": "f91896f5e8a47978dc6f8b8f219ec94353d659a5d5a411c4d14ce216a10f6278"
     },
     {
       "path": "upstream/records/build/route-upstream-proxy-source.json",
@@ -174,8 +174,8 @@
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
-      "size_bytes": 66762,
-      "sha256": "71134af2e7e4c064184ce8cc9c22fc9b271aa7a7a47f3612e240c9c396d0e707"
+      "size_bytes": 66822,
+      "sha256": "6b037b3279ba8eaa55ad9b7170e9980fa44be89b61537299eba436d7a23f360c"
     },
     {
       "path": "upstream/records/clang/all_cn_apnic.txt",
