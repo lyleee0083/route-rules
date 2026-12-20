@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-func TestValidatePolicyPriorityRequiresGlobalActionOrderAndPort123(t *testing.T) {
+func TestValidatePolicyPriorityRequiresSourceOrderAndPort123(t *testing.T) {
 	policy := policyMap{
-		Precedence:            []string{"global-ipv6-reject", "all-source-reject", "all-source-direct", "all-source-proxy", "default-proxy"},
+		Precedence:            []string{"global-ipv6-reject", "custom-reject", "custom-direct", "custom-proxy", "upstream-reject", "upstream-direct", "upstream-proxy", "default-proxy"},
 		ActionPriority:        []string{"reject", "direct", "proxy"},
 		DestinationPortDirect: []uint16{123},
 	}
@@ -26,9 +26,9 @@ func TestValidatePolicyPriorityRequiresGlobalActionOrderAndPort123(t *testing.T)
 		t.Fatal("accepted wrong destination port")
 	}
 	policy.DestinationPortDirect = []uint16{123}
-	policy.Precedence = []string{"global-ipv6-reject", "custom-direct", "upstream-reject", "default-proxy"}
+	policy.Precedence[3], policy.Precedence[4] = policy.Precedence[4], policy.Precedence[3]
 	if err := validatePolicyPriority(policy); err == nil {
-		t.Fatal("validatePolicyPriority() accepted source precedence that puts direct before all rejects")
+		t.Fatal("validatePolicyPriority() accepted upstream reject ahead of custom proxy")
 	}
 }
 

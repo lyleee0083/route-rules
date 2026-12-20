@@ -62,22 +62,7 @@
       },
       {
         "rule_set": [
-          "dns-upstream-reject"
-        ],
-        "action": "reject",
-        "method": "default",
-        "no_drop": true
-      },
-      {
-        "rule_set": [
           "dns-custom-direct"
-        ],
-        "action": "route",
-        "server": "dns-alidns"
-      },
-      {
-        "rule_set": [
-          "dns-upstream-direct"
         ],
         "action": "route",
         "server": "dns-alidns"
@@ -88,6 +73,21 @@
         ],
         "action": "route",
         "server": "dns-cloudflare"
+      },
+      {
+        "rule_set": [
+          "dns-upstream-reject"
+        ],
+        "action": "reject",
+        "method": "default",
+        "no_drop": true
+      },
+      {
+        "rule_set": [
+          "dns-upstream-direct"
+        ],
+        "action": "route",
+        "server": "dns-alidns"
       },
       {
         "rule_set": [
@@ -168,27 +168,27 @@
       },
       {
         "type": "local",
-        "tag": "dns-upstream-reject",
-        "format": "binary",
-        "path": "config/dns-upstream-reject.srs"
-      },
-      {
-        "type": "local",
         "tag": "dns-custom-direct",
         "format": "binary",
         "path": "config/dns-custom-direct.srs"
       },
       {
         "type": "local",
-        "tag": "dns-upstream-direct",
-        "format": "binary",
-        "path": "config/dns-upstream-direct.srs"
-      },
-      {
-        "type": "local",
         "tag": "dns-custom-proxy",
         "format": "binary",
         "path": "config/dns-custom-proxy.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-upstream-reject",
+        "format": "binary",
+        "path": "config/dns-upstream-reject.srs"
+      },
+      {
+        "type": "local",
+        "tag": "dns-upstream-direct",
+        "format": "binary",
+        "path": "config/dns-upstream-direct.srs"
       },
       {
         "type": "local",
@@ -204,27 +204,27 @@
       },
       {
         "type": "local",
-        "tag": "route-upstream-reject",
-        "format": "binary",
-        "path": "config/route-upstream-reject.srs"
-      },
-      {
-        "type": "local",
         "tag": "route-custom-direct",
         "format": "binary",
         "path": "config/route-custom-direct.srs"
       },
       {
         "type": "local",
-        "tag": "route-upstream-direct",
-        "format": "binary",
-        "path": "config/route-upstream-direct.srs"
-      },
-      {
-        "type": "local",
         "tag": "route-custom-proxy",
         "format": "binary",
         "path": "config/route-custom-proxy.srs"
+      },
+      {
+        "type": "local",
+        "tag": "route-upstream-reject",
+        "format": "binary",
+        "path": "config/route-upstream-reject.srs"
+      },
+      {
+        "type": "local",
+        "tag": "route-upstream-direct",
+        "format": "binary",
+        "path": "config/route-upstream-direct.srs"
       },
       {
         "type": "local",
@@ -260,20 +260,7 @@
       },
       {
         "rule_set": [
-          "route-upstream-reject"
-        ],
-        "action": "reject"
-      },
-      {
-        "rule_set": [
           "route-custom-direct"
-        ],
-        "action": "route",
-        "outbound": "DIRECT"
-      },
-      {
-        "rule_set": [
-          "route-upstream-direct"
         ],
         "action": "route",
         "outbound": "DIRECT"
@@ -284,6 +271,19 @@
         ],
         "action": "route",
         "outbound": "PROXY"
+      },
+      {
+        "rule_set": [
+          "route-upstream-reject"
+        ],
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "route-upstream-direct"
+        ],
+        "action": "route",
+        "outbound": "DIRECT"
       },
       {
         "rule_set": [

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/domainmatch"
+	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
 type inputFile struct {
@@ -97,15 +98,6 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 		return stats, fmt.Errorf("unsupported upstream source version %d", upstream.Version)
 	}
 
-	upstreamRemaining, policies, stats, err := mergeRules(input.Rules, upstream.Rules)
-	if err != nil {
-		return stats, err
-	}
-	if rejectOutputPath != "" && filepath.Clean(rejectOutputPath) != filepath.Join(rulesOutputDir, "route-upstream-reject.json") {
-		if err := writeSourceRuleSet(rejectOutputPath, upstreamRemaining); err != nil {
-			return stats, fmt.Errorf("write merged reject source: %w", err)
-		}
-	}
 	directUpstream, err := readMatcherRuleSet(directUpstreamPath)
 	if err != nil {
 		return stats, fmt.Errorf("read upstream direct rules: %w", err)
@@ -118,17 +110,17 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	if err != nil {
 		return stats, err
 	}
-	// Rejects from any source outrank direct and proxy matchers from every source.
-	higherThanDirect := newMatcherSets()
-	mergeMatcherSets(higherThanDirect, policies["reject"])
-	mergeMatcherSets(higherThanDirect, upstreamRemaining)
 	mergeMatcherSets(directUpstream, directCN)
-	directUpstream = withoutCovered(directUpstream, higherThanDirect)
-	higherThanProxy := newMatcherSets()
-	mergeMatcherSets(higherThanProxy, higherThanDirect)
-	mergeMatcherSets(higherThanProxy, policies["direct"])
-	mergeMatcherSets(higherThanProxy, directUpstream)
-	proxyUpstream = withoutCovered(proxyUpstream, higherThanProxy)
+	groups, stats, err := mergeRules(input.Rules, upstream.Rules, directUpstream, proxyUpstream)
+	if err != nil {
+		return stats, err
+	}
+	if rejectOutputPath != "" && filepath.Clean(rejectOutputPath) != filepath.Join(rulesOutputDir, "route-upstream-reject.json") {
+		if err := writeSourceRuleSet(rejectOutputPath, groups["upstream-reject"]); err != nil {
+			return stats, fmt.Errorf("write merged reject source: %w", err)
+		}
+	}
+	directUpstream, proxyUpstream = groups["upstream-direct"], groups["upstream-proxy"]
 	// Deduplicate only within the same upstream action and direction.
 	// The explicit custom destination-port 123 rule stays independent.
 	for _, set := range []matcherSets{directUpstream, proxyUpstream} {
@@ -145,22 +137,13 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 
 	// Keep the imported records intact. Each DNS source is the domain
 	// projection of the corresponding connection source.
-	for _, group := range []struct {
-		name string
-		set  matcherSets
-	}{
-		{"custom-reject", policies["reject"]},
-		{"custom-direct", policies["direct"]},
-		{"custom-proxy", policies["proxy"]},
-		{"upstream-reject", upstreamRemaining},
-		{"upstream-direct", directUpstream},
-		{"upstream-proxy", proxyUpstream},
-	} {
-		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-"+group.name+".json"), group.set); err != nil {
-			return stats, fmt.Errorf("write route-%s: %w", group.name, err)
+	for _, name := range policy.Groups() {
+		set := groups[name]
+		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-"+name+".json"), set); err != nil {
+			return stats, fmt.Errorf("write route-%s: %w", name, err)
 		}
-		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-"+group.name+".json"), selectDomainMatchers(group.set)); err != nil {
-			return stats, fmt.Errorf("write dns-%s: %w", group.name, err)
+		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-"+name+".json"), selectDomainMatchers(set)); err != nil {
+			return stats, fmt.Errorf("write dns-%s: %w", name, err)
 		}
 	}
 	return stats, nil
@@ -278,7 +261,7 @@ func decodeStrict(data []byte, destination any) error {
 	return jsonv2.Unmarshal(data, destination, jsonv2.RejectUnknownMembers(true))
 }
 
-func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[string]matcherSets, generationStats, error) {
+func mergeRules(custom []inputRule, upstream []headlessRule, direct, proxy matcherSets) (map[string]matcherSets, generationStats, error) {
 	stats := generationStats{}
 	upstreamRejects := newMatcherSets()
 	policies := map[string]matcherSets{
@@ -289,7 +272,7 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 
 	for ruleIndex, rule := range upstream {
 		if err := rule.validateShape(); err != nil {
-			return nil, nil, stats, fmt.Errorf("upstream rule %d: %w", ruleIndex+1, err)
+			return nil, stats, fmt.Errorf("upstream rule %d: %w", ruleIndex+1, err)
 		}
 		for _, field := range []struct {
 			name   string
@@ -303,7 +286,7 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 				}
 				value, err := normalize(field.name, raw)
 				if err != nil {
-					return nil, nil, stats, fmt.Errorf("upstream rule %d: %w", ruleIndex+1, err)
+					return nil, stats, fmt.Errorf("upstream rule %d: %w", ruleIndex+1, err)
 				}
 				upstreamRejects.add(field.name, value)
 			}
@@ -314,7 +297,7 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 		}{{"source_port", rule.SourcePort}, {"port", rule.Port}} {
 			for _, port := range field.values {
 				if port == 0 {
-					return nil, nil, stats, fmt.Errorf("upstream rule %d: invalid port 0", ruleIndex+1)
+					return nil, stats, fmt.Errorf("upstream rule %d: invalid port 0", ruleIndex+1)
 				}
 				upstreamRejects.add(field.name, strconv.Itoa(int(port)))
 			}
@@ -325,18 +308,18 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 		typeName := strings.ToLower(strings.TrimSpace(rule.Type))
 		action := strings.ToLower(strings.TrimSpace(rule.Action))
 		if _, ok := upstreamRejects[typeName]; !ok {
-			return nil, nil, stats, fmt.Errorf("custom rule %d: unsupported type %q", ruleIndex+1, rule.Type)
+			return nil, stats, fmt.Errorf("custom rule %d: unsupported type %q", ruleIndex+1, rule.Type)
 		}
 		if _, ok := policies[action]; !ok {
-			return nil, nil, stats, fmt.Errorf("custom rule %d: unsupported action %q", ruleIndex+1, rule.Action)
+			return nil, stats, fmt.Errorf("custom rule %d: unsupported action %q", ruleIndex+1, rule.Action)
 		}
 		if len(rule.Values) == 0 {
-			return nil, nil, stats, fmt.Errorf("custom rule %d: values must not be empty", ruleIndex+1)
+			return nil, stats, fmt.Errorf("custom rule %d: values must not be empty", ruleIndex+1)
 		}
 		for _, raw := range rule.Values {
 			value, err := normalize(typeName, raw)
 			if err != nil {
-				return nil, nil, stats, fmt.Errorf("custom rule %d: %w", ruleIndex+1, err)
+				return nil, stats, fmt.Errorf("custom rule %d: %w", ruleIndex+1, err)
 			}
 			policies[action].add(typeName, value)
 		}
@@ -344,17 +327,28 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 	stats.upstreamInputValues = upstreamRejects.count()
 	stats.customValues = policies["reject"].count() + policies["direct"].count() + policies["proxy"].count()
 
-	// Resolve custom-rule conflicts using the same global action order as
-	// upstream data: reject > direct > proxy.
-	policies["direct"] = withoutCovered(policies["direct"], policies["reject"])
-	policies["proxy"] = withoutCovered(policies["proxy"], policies["reject"])
-	policies["proxy"] = withoutCovered(policies["proxy"], policies["direct"])
-
-	// Keep upstream rejects unless a custom reject covers them. A custom direct
-	// or proxy rule cannot suppress a higher-priority reject.
-	upstreamRemaining := withoutCovered(upstreamRejects, policies["reject"])
-	stats.upstreamRemaining = upstreamRemaining.count()
-	return upstreamRemaining, policies, stats, nil
+	groups := map[string]matcherSets{
+		"custom-reject":   policies["reject"],
+		"custom-direct":   policies["direct"],
+		"custom-proxy":    policies["proxy"],
+		"upstream-reject": upstreamRejects,
+		"upstream-direct": direct,
+		"upstream-proxy":  proxy,
+	}
+	// Clip only when coverage can be established. Cross-kind intersections
+	// (such as a custom port and an upstream domain) use runtime order.
+	higher := newMatcherSets()
+	order := policy.Groups()
+	for i, name := range order {
+		if i > 0 {
+			groups[name] = withoutCovered(groups[name], higher)
+		}
+		if i+1 < len(order) {
+			mergeMatcherSets(higher, groups[name])
+		}
+	}
+	stats.upstreamRemaining = groups["upstream-reject"].count()
+	return groups, stats, nil
 }
 
 func mergeMatcherSets(destination, source matcherSets) {

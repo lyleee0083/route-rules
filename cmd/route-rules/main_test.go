@@ -7,38 +7,69 @@ import (
 	"testing"
 )
 
-func TestMergeRulesKeepsUpstreamRejectAboveCustomActions(t *testing.T) {
-	custom := []inputRule{
-		{Type: "domain", Values: []string{"direct-blocked.example"}, Action: "direct"},
-		{Type: "port", Values: []string{"123"}, Action: "direct"},
-		{Type: "domain", Values: []string{"proxy-blocked.example"}, Action: "proxy"},
-	}
-	upstream := []headlessRule{{Domain: []string{"direct-blocked.example", "proxy-blocked.example"}}, {Port: []uint16{123}}}
-
-	upstreamRejects, policies, _, err := mergeRules(custom, upstream)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, domain := range []string{"direct-blocked.example", "proxy-blocked.example"} {
-		if _, ok := upstreamRejects["domain"][domain]; !ok {
-			t.Errorf("upstream reject for %q was removed by a lower-priority custom action", domain)
+func TestEveryEarlierGroupWins(t *testing.T) {
+	order := []string{"custom-reject", "custom-direct", "custom-proxy", "upstream-reject", "upstream-direct", "upstream-proxy"}
+	for i, first := range order {
+		for j := i + 1; j < len(order); j++ {
+			t.Run(first+"-over-"+order[j], func(t *testing.T) {
+				const domain = "overlap.example"
+				var custom []inputRule
+				var rejects []headlessRule
+				direct, proxy := newMatcherSets(), newMatcherSets()
+				for _, index := range []int{j, i} {
+					switch index {
+					case 0, 1, 2:
+						custom = append(custom, inputRule{Type: "domain", Values: []string{domain}, Action: []string{"reject", "direct", "proxy"}[index]})
+					case 3:
+						rejects = append(rejects, headlessRule{Domain: []string{domain}})
+					case 4:
+						direct.add("domain", domain)
+					case 5:
+						proxy.add("domain", domain)
+					}
+				}
+				groups, _, err := mergeRules(custom, rejects, direct, proxy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, name := range order {
+					if _, ok := groups[name]["domain"][domain]; ok != (name == first) {
+						t.Fatalf("unexpected presence in %s: %v", name, ok)
+					}
+				}
+			})
 		}
-	}
-	if _, ok := upstreamRejects["port"]["123"]; !ok {
-		t.Error("upstream reject for destination port 123 was removed by the custom direct matcher")
-	}
-	if _, ok := policies["direct"]["domain"]["direct-blocked.example"]; !ok {
-		t.Fatal("custom direct matcher was not preserved for runtime priority evaluation")
-	}
-	if _, ok := policies["direct"]["port"]["123"]; !ok {
-		t.Fatal("destination port 123 direct matcher was not preserved for runtime priority evaluation")
-	}
-	if _, ok := policies["proxy"]["domain"]["proxy-blocked.example"]; !ok {
-		t.Fatal("custom proxy matcher was not preserved for runtime priority evaluation")
 	}
 }
 
-func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
+func TestCustomPortAndAddressOverrides(t *testing.T) {
+	custom := []inputRule{
+		{Type: "port", Values: []string{"123"}, Action: "direct"},
+		{Type: "ip_cidr", Values: []string{"192.0.2.0/25"}, Action: "proxy"},
+	}
+	rejects := []headlessRule{
+		{Port: []uint16{123}}, {PortRange: []string{"121:125"}},
+		{SourcePort: []uint16{123}}, {IPCIDR: []string{"192.0.2.0/24"}},
+		{Domain: []string{"blocked.example"}},
+	}
+	groups, _, err := mergeRules(custom, rejects, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := groups["upstream-reject"]
+	if r.count() != 5 || groups["custom-direct"].count() != 1 || groups["custom-proxy"].count() != 1 {
+		t.Fatalf("unexpected matcher counts: %v", groups)
+	}
+	for kind, values := range map[string][]string{"port_range": {"121:122", "124:125"}, "source_port": {"123"}, "ip_cidr": {"192.0.2.128/25"}, "domain": {"blocked.example"}} {
+		for _, value := range values {
+			if _, ok := r[kind][value]; !ok {
+				t.Errorf("missing %s %s", kind, value)
+			}
+		}
+	}
+}
+
+func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	root := t.TempDir()
 	writeJSON := func(name string, value any) string {
 		t.Helper()
@@ -64,7 +95,7 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 	customPath := writeJSON("custom.json", inputFile{Rules: []inputRule{
 		{Type: "port", Values: []string{"123"}, Action: "direct"},
 		{Type: "domain", Values: []string{"direct-over-proxy.example"}, Action: "direct"},
-		{Type: "domain", Values: []string{"proxy-under-direct.example"}, Action: "proxy"},
+		{Type: "domain", Values: []string{"proxy-over-direct.example"}, Action: "proxy"},
 	}})
 	upstreamRejectPath := writeJSON("upstream-reject.json", sourceFile{Version: 2})
 	newSet := func(entries ...struct{ kind, value string }) matcherSets {
@@ -75,7 +106,7 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 		return set
 	}
 	directPath := writeSource("direct.json", newSet(
-		struct{ kind, value string }{"domain", "proxy-under-direct.example"},
+		struct{ kind, value string }{"domain", "proxy-over-direct.example"},
 		struct{ kind, value string }{"port", "7844"},
 		struct{ kind, value string }{"port_range", "3479:19301"},
 		struct{ kind, value string }{"source_port", "7844"},
@@ -110,8 +141,8 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 	if len(upstreamDirect["port"]) != 0 || len(upstreamDirect["port_range"]) != 1 || len(upstreamDirect["source_port"]) != 1 {
 		t.Fatal("drop only single ports covered by a range in the same direction")
 	}
-	if _, ok := upstreamDirect["domain"]["proxy-under-direct.example"]; !ok {
-		t.Fatal("upstream direct matcher was suppressed by a lower-priority custom proxy matcher")
+	if _, ok := upstreamDirect["domain"]["proxy-over-direct.example"]; ok {
+		t.Fatal("upstream direct matcher remained covered by custom proxy")
 	}
 	upstreamProxy, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-proxy.json"))
 	if err != nil {
@@ -123,7 +154,7 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 }
 
 func TestRejectCompoundUpstreamMatchers(t *testing.T) {
-	_, _, _, err := mergeRules(nil, []headlessRule{{Domain: []string{"blocked.example"}, Port: []uint16{123}}})
+	_, _, err := mergeRules(nil, []headlessRule{{Domain: []string{"blocked.example"}, Port: []uint16{123}}}, nil, nil)
 	if err == nil {
 		t.Fatal("compound reject would block every connection on the port")
 	}

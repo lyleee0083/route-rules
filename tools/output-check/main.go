@@ -17,6 +17,7 @@ import (
 
 	"github.com/lyleee0083/route-rules/internal/domainmatch"
 	"github.com/lyleee0083/route-rules/internal/pathcheck"
+	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
 type matcherRule struct {
@@ -446,16 +447,14 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 
 func loadSourceSets(dir string) (map[string]matcherSets, error) {
 	sets := make(map[string]matcherSets)
-	for _, source := range []string{"custom", "upstream"} {
-		for _, action := range []string{"reject", "direct", "proxy"} {
-			for _, purpose := range []string{"route", "dns"} {
-				tag := purpose + "-" + source + "-" + action
-				set, err := readMatchers(filepath.Join(dir, tag+".json"))
-				if err != nil {
-					return nil, err
-				}
-				sets[tag] = set
+	for _, group := range policy.Groups() {
+		for _, purpose := range []string{"route", "dns"} {
+			tag := purpose + "-" + group
+			set, err := readMatchers(filepath.Join(dir, tag+".json"))
+			if err != nil {
+				return nil, err
 			}
+			sets[tag] = set
 		}
 	}
 	return sets, nil
@@ -510,31 +509,15 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 }
 
 func checkPriority(sets map[string]matcherSets) error {
-	customReject := sets["route-custom-reject"]
-	customDirect := sets["route-custom-direct"]
-	customProxy := sets["route-custom-proxy"]
-	rejectUpstream := sets["route-upstream-reject"]
-	directUpstream := sets["route-upstream-direct"]
-	proxyUpstream := sets["route-upstream-proxy"]
-	checks := []struct {
-		name   string
-		lower  matcherSets
-		higher []matcherSets
-	}{
-		{"custom direct", customDirect, []matcherSets{customReject}},
-		{"custom proxy", customProxy, []matcherSets{customReject, customDirect}},
-		{"upstream reject", rejectUpstream, []matcherSets{customReject}},
-		{"upstream direct", directUpstream, []matcherSets{customReject, rejectUpstream}},
-		{"upstream proxy", proxyUpstream, []matcherSets{customReject, rejectUpstream, customDirect, directUpstream}},
-	}
-	for _, check := range checks {
-		for _, higher := range check.higher {
-			if kind, value, found := firstCovered(check.lower, higher); found {
-				return fmt.Errorf("%s matcher %s=%q is covered by a higher-priority rule", check.name, kind, value)
+	order := policy.Groups()
+	for i, name := range order {
+		for _, earlier := range order[:i] {
+			if kind, value, found := firstCovered(sets["route-"+name], sets["route-"+earlier]); found {
+				return fmt.Errorf("%s matcher %s=%q is covered by %s", name, kind, value, earlier)
 			}
 		}
 	}
-	return checkExcludedPorts(directUpstream)
+	return checkExcludedPorts(sets["route-upstream-direct"])
 }
 
 // Compare each compiled set to the exact input used by the compiler.
@@ -633,8 +616,8 @@ func cidrRanges(values map[string]struct{}) []string {
 }
 
 func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets) error {
-	if _, ok := outputs["route-custom-direct"]["port"]["123"]; !ok {
-		return errors.New("route-custom-direct must include destination port 123")
+	if _, ok := outputs["route-custom-direct"]["port"]["123"]; !ok && !matcherCovered("port", "123", outputs["route-custom-reject"]) {
+		return errors.New("route-custom-direct must include destination port 123 unless custom reject covers the entire port")
 	}
 	var declarations []string
 	var dns []dnsRule
@@ -645,32 +628,31 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	}
 	// Both policies share declarations and priority. Each evaluates only its own sets.
 	for _, purpose := range []string{"dns", "route"} {
-		for _, action := range []string{"reject", "direct", "proxy"} {
-			for _, source := range []string{"custom", "upstream"} {
-				tag := purpose + "-" + source + "-" + action
-				if outputs[tag].count() == 0 {
-					continue
-				}
-				declarations = append(declarations, tag)
-				if purpose == "route" {
-					rule := routeRule{RuleSet: []string{tag}, Action: "reject"}
-					if action != "reject" {
-						rule.Action, rule.Outbound = "route", strings.ToUpper(action)
-					}
-					routes = append(routes, rule)
-					continue
-				}
-				rule := dnsRule{RuleSet: []string{tag}, Action: "route"}
-				switch action {
-				case "reject":
-					rule.Action, rule.Method, rule.NoDrop = "reject", "default", true
-				case "direct":
-					rule.Server = "dns-alidns"
-				case "proxy":
-					rule.Server = "dns-cloudflare"
-				}
-				dns = append(dns, rule)
+		for _, group := range policy.Groups() {
+			_, action, _ := strings.Cut(group, "-")
+			tag := purpose + "-" + group
+			if outputs[tag].count() == 0 {
+				continue
 			}
+			declarations = append(declarations, tag)
+			if purpose == "route" {
+				rule := routeRule{RuleSet: []string{tag}, Action: "reject"}
+				if action != "reject" {
+					rule.Action, rule.Outbound = "route", strings.ToUpper(action)
+				}
+				routes = append(routes, rule)
+				continue
+			}
+			rule := dnsRule{RuleSet: []string{tag}, Action: "route"}
+			switch action {
+			case "reject":
+				rule.Action, rule.Method, rule.NoDrop = "reject", "default", true
+			case "direct":
+				rule.Server = "dns-alidns"
+			case "proxy":
+				rule.Server = "dns-cloudflare"
+			}
+			dns = append(dns, rule)
 		}
 	}
 	var actual []string
@@ -682,14 +664,14 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	}
 	for _, rule := range config.DNS.Rules {
 		if rule.Race {
-			return errors.New("DNS race rules cannot be used with global action priority")
+			return errors.New("DNS race rules cannot be used with first-match source priority")
 		}
 		if len(rule.RuleSet) == 0 {
 			return errors.New("DNS policy rules must reference a policy rule-set")
 		}
 	}
 	if !slices.EqualFunc(config.DNS.Rules, dns, func(a, b dnsRule) bool { return reflect.DeepEqual(a, b) }) {
-		return fmt.Errorf("unsupported DNS policy action/server or incorrect reject > direct > proxy order: got %v, want %v", config.DNS.Rules, dns)
+		return fmt.Errorf("unsupported DNS policy action/server or incorrect custom-first reject > direct > proxy order: got %v, want %v", config.DNS.Rules, dns)
 	}
 	// Compare complete rules. A port or IP condition on a policy rule can
 	// silently narrow its match even when the action order is correct.
@@ -698,7 +680,7 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	}
 	for i, want := range routes {
 		if got := config.Route.Rules[i]; !reflect.DeepEqual(got, want) {
-			return fmt.Errorf("route rule %d violates reject > direct > proxy policy: got %+v, want %+v", i, got, want)
+			return fmt.Errorf("route rule %d violates custom-first reject > direct > proxy policy: got %+v, want %+v", i, got, want)
 		}
 	}
 	return nil

@@ -15,7 +15,11 @@
 
 ## 规则优先级
 
-全局 IPv6 `::/0` reject 规则排在首位。其后所有来源统一按 reject、direct、proxy 处理，优先级跨自定义规则、上游规则和单条规则生效。目标端口 123 直连排在所有拒绝之后、所有代理之前。代理域名的连接如果命中直连端口，仍然直连。所有显式规则都未命中时使用 `PROXY`。详细规则见[自定义路由规则](docs/custom-rules.md)和[运行配置说明](docs/runtime-configuration.md)。
+先拒绝 IPv6 目标 `::/0`，再接管指定的 DNS 流量并执行嗅探。DNS 查询和普通连接各自按以下顺序匹配，命中即停止。空规则集自动省略。
+
+**自定义拒绝 > 自定义直连 > 自定义代理 > 上游拒绝 > 上游直连 > 上游代理**
+
+目标端口 123 属于自定义直连。除全局 IPv6 拒绝和自定义拒绝外，连接即使命中上游拒绝也直连。自定义代理优先于上游拒绝和上游直连。DNS 查询没有后续连接的端口信息，仍按域名规则独立处理。未命中的连接使用 `PROXY`。详细规则见[自定义路由规则](docs/custom-rules.md)和[运行配置说明](docs/runtime-configuration.md)。
 
 ## 上游来源
 
@@ -28,7 +32,7 @@
 
 上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream-notice.md)。
 
-Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor-policy-map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再对各来源统一执行拒绝、直连、代理的优先级。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看 `geodata-review` 报告和[审查说明](upstream/README.md)。
+Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor-policy-map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按来源优先、来源内拒绝优先于直连和代理的顺序分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看 `geodata-review` 报告和[审查说明](upstream/README.md)。
 
 ## 构建与下载
 

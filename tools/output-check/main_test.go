@@ -183,12 +183,46 @@ func TestCheckOutboundExamplesRejectsEmptyOutbounds(t *testing.T) {
 	}
 }
 
-func TestCheckDNSDomainRoutingEnforcesGlobalPriorityAndPort123(t *testing.T) {
+func TestCheckDNSDomainRoutingEnforcesSourcePriorityAndPort123(t *testing.T) {
 	config, _, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
 
 	if err := checkDNSDomainRouting(config, outputs); err != nil {
-		t.Fatalf("checkDNSDomainRouting() rejected global reject > direct > proxy order: %v", err)
+		t.Fatalf("checkDNSDomainRouting() rejected custom-first reject > direct > proxy order: %v", err)
+	}
+}
+
+func TestRejectUpstreamBeforeCustomProxy(t *testing.T) {
+	for _, part := range []string{"dns", "route", "declarations"} {
+		t.Run(part, func(t *testing.T) {
+			c, _, _ := makeReferenceFixture(t)
+			outputs := makePolicyOutputFixture(c)
+			switch part {
+			case "dns":
+				r := c.DNS.Rules
+				r[2], r[3] = r[3], r[2]
+			case "route":
+				r := c.Route.Rules
+				r[5], r[6] = r[6], r[5]
+			case "declarations":
+				r := c.Route.RuleSet
+				r[2], r[3] = r[3], r[2]
+			}
+			if checkDNSDomainRouting(c, outputs) == nil {
+				t.Fatal("accepted upstream reject before custom proxy")
+			}
+		})
+	}
+}
+
+func TestRejectShadowedUpstreamMatcher(t *testing.T) {
+	for _, name := range []string{"route-upstream-reject", "route-upstream-direct", "route-upstream-proxy"} {
+		custom, upstream := newMatcherSets(), newMatcherSets()
+		custom["domain_suffix"]["example.org"] = struct{}{}
+		upstream["domain"]["sub.example.org"] = struct{}{}
+		if checkPriority(map[string]matcherSets{"route-custom-proxy": custom, name: upstream}) == nil {
+			t.Errorf("accepted %s matcher covered by custom proxy", name)
+		}
 	}
 }
 
@@ -243,7 +277,7 @@ func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
 	config.Route.Rules[directIndex], config.Route.Rules[proxyIndex] = config.Route.Rules[proxyIndex], config.Route.Rules[directIndex]
 
 	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "reject > direct > proxy") {
-		t.Fatalf("checkDNSDomainRouting() error = %v, want global action-priority error", err)
+		t.Fatalf("checkDNSDomainRouting() error = %v, want source and action priority error", err)
 	}
 }
 
@@ -267,7 +301,7 @@ func TestCheckDNSDomainRoutingRejectsDirectBeforeReject(t *testing.T) {
 	config.Route.Rules[rejectIndex], config.Route.Rules[directIndex] = config.Route.Rules[directIndex], config.Route.Rules[rejectIndex]
 
 	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "reject > direct > proxy") {
-		t.Fatalf("checkDNSDomainRouting() error = %v, want global action-priority error", err)
+		t.Fatalf("checkDNSDomainRouting() error = %v, want source and action priority error", err)
 	}
 }
 
@@ -324,6 +358,22 @@ func TestCheckDNSDomainRoutingRequiresPort123Matcher(t *testing.T) {
 
 	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "destination port 123") {
 		t.Fatalf("checkDNSDomainRouting() error = %v, want port 123 direct error", err)
+	}
+}
+
+func TestOnlyCustomRejectMaySupersedePort123(t *testing.T) {
+	c, _, _ := makeReferenceFixture(t)
+	outputs := makePolicyOutputFixture(c)
+	delete(outputs["route-custom-direct"]["port"], "123")
+	outputs["route-custom-direct"]["domain"]["direct.example"] = struct{}{}
+	outputs["route-upstream-reject"]["port"]["123"] = struct{}{}
+	if checkDNSDomainRouting(c, outputs) == nil {
+		t.Fatal("upstream reject displaced custom direct")
+	}
+	delete(outputs["route-upstream-reject"]["port"], "123")
+	outputs["route-custom-reject"]["port_range"]["122:124"] = struct{}{}
+	if err := checkDNSDomainRouting(c, outputs); err != nil {
+		t.Fatal(err)
 	}
 }
 

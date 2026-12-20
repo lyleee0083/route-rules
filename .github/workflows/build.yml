@@ -464,18 +464,18 @@ jobs:
             fi
             "$compiler" rule-set compile --output "dist/config/$tag.srs" "$source"
           done <<'EOF'
-          route-custom-reject
-          route-custom-direct
-          route-custom-proxy
           dns-custom-reject
           dns-custom-direct
           dns-custom-proxy
-          route-upstream-reject
-          route-upstream-proxy
-          route-upstream-direct
           dns-upstream-reject
-          dns-upstream-proxy
           dns-upstream-direct
+          dns-upstream-proxy
+          route-custom-reject
+          route-custom-direct
+          route-custom-proxy
+          route-upstream-reject
+          route-upstream-direct
+          route-upstream-proxy
           EOF
           "$compiler" check -c config/sing-box-outbound-examples.json
           cp work/sing-box.runtime.json dist/config/sing-box.runtime.template.json

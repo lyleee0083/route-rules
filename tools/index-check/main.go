@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
 type entry struct {
@@ -224,14 +226,16 @@ func loadPolicy(path string) (policyMap, error) {
 	return value, nil
 }
 
-func validatePolicyPriority(policy policyMap) error {
-	if !slices.Equal(policy.Precedence, []string{"global-ipv6-reject", "all-source-reject", "all-source-direct", "all-source-proxy", "default-proxy"}) {
-		return errors.New("policy precedence must be global IPv6 reject, all-source reject, direct, proxy, then default PROXY")
+func validatePolicyPriority(mapping policyMap) error {
+	precedence := append([]string{"global-ipv6-reject"}, policy.Groups()...)
+	precedence = append(precedence, "default-proxy")
+	if !slices.Equal(mapping.Precedence, precedence) {
+		return fmt.Errorf("policy precedence must be %v", precedence)
 	}
-	if !slices.Equal(policy.ActionPriority, []string{"reject", "direct", "proxy"}) {
+	if !slices.Equal(mapping.ActionPriority, []string{"reject", "direct", "proxy"}) {
 		return errors.New("action_priority must be reject, direct, proxy")
 	}
-	if len(policy.DestinationPortDirect) != 1 || policy.DestinationPortDirect[0] != 123 {
+	if len(mapping.DestinationPortDirect) != 1 || mapping.DestinationPortDirect[0] != 123 {
 		return errors.New("destination_port_direct must contain only 123")
 	}
 	return nil
@@ -350,7 +354,7 @@ func renderReport(added, removed []entry, unmapped []string) string {
 		}
 		builder.WriteString("\n")
 	}
-	builder.WriteString("## Repository precedence\n\nGlobal IPv6 reject → all-source reject > direct > proxy → default PROXY. Destination port 123 is direct, after every reject and before every proxy. Apply this priority across custom and upstream rules; do not infer or overwrite fixed actions from the upstream target group.\n")
+	builder.WriteString("## Repository precedence\n\nGlobal IPv6 reject → " + strings.Join(policy.Groups(), " > ") + " → default PROXY. Destination port 123 is custom direct, after custom reject and before every upstream rule. Do not infer or overwrite fixed actions from the upstream target group.\n")
 	return builder.String()
 }
 

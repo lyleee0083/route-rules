@@ -18,7 +18,7 @@ The TUN uses `dns_mode: native` and sets the system-interface DNS address to `17
 
 When sing-box stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not change the physical adapter's original DNS setting.
 
-The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudflare DoH (`dns-cloudflare`) through `PROXY`. DNS policy uses global `reject > direct > proxy` priority: custom and upstream reject rules run first, followed by all direct rules, then all proxy rules. Reject rules return `REFUSED` without forwarding the query. Direct domains use AliDNS. Proxy and unmatched domains use Cloudflare, which is also the DNS final server.
+The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudflare DoH (`dns-cloudflare`) through `PROXY`. DNS evaluates custom reject, custom direct and custom proxy before upstream reject, upstream direct and upstream proxy. It stops at the first matching domain rule. Reject rules return `REFUSED` without forwarding the query. Direct domains use AliDNS. Proxy and unmatched domains use Cloudflare, which is also the DNS final server.
 
 ## Route order and domain association
 
@@ -29,14 +29,13 @@ The runtime applies the following stages in order.
 1. Reject destination IPv6 `::/0`.
 2. Hijack port 53 traffic addressed to `172.19.0.2` into the DNS module.
 3. Sniff traffic.
-4. Apply every custom and upstream reject rule, including domain, IP, and port matchers.
-5. Apply direct rules, including the destination-port 123 direct matcher and all custom and upstream direct matchers.
-6. Apply custom and upstream proxy rules.
-7. Use `route.final` to send all unmatched connections to `PROXY`, whether the destination is a domain or an IP address.
+4. Apply custom reject, custom direct (including destination port 123), then custom proxy.
+5. Only if no custom rule matches, apply upstream reject, upstream direct, then upstream proxy.
+6. Use `route.final` to send all unmatched connections to `PROXY`, whether the destination is a domain or an IP address.
 
-DNS reverse mapping lets sing-box associate resolved IP addresses with domain names. A domain classified for proxy can still match a higher-priority reject or direct rule. For example, the current upstream direct range `3479:19301` includes port 8080. A connection to a proxy domain on that port goes direct unless rejected.
+DNS reverse mapping lets sing-box associate resolved IP addresses with domain names. All matcher types follow the same six groups. For example, a custom proxy domain uses `PROXY` even when upstream direct includes the destination port. A domain classified only by upstream proxy still goes direct on an upstream direct port unless a higher group matches.
 
-A destination-port rule cannot select a DNS resolver because the destination port is not known when the DNS query is made. Port 123 connections still use the configured domain DNS rule and fallback; their connection routing then applies reject priority first and direct priority before proxy.
+A destination-port rule cannot select a DNS resolver because the destination port is not known when the DNS query is made. For an IPv4 connection, a custom reject beats the custom direct rule for destination port 123. That direct rule overrides every upstream rule, including upstream reject. An upstream DNS reject can still return `REFUSED` and prevent the application from initiating the connection.
 
 ## Outbound server name resolution
 
