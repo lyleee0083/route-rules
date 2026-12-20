@@ -14,24 +14,8 @@ import (
 
 	"github.com/lyleee0083/route-rules/internal/geodata"
 	"github.com/lyleee0083/route-rules/internal/recordpath"
+	"github.com/lyleee0083/route-rules/internal/ruleset"
 )
-
-type ruleSet struct {
-	Version int       `json:"version"`
-	Rules   []matcher `json:"rules"`
-}
-
-type matcher struct {
-	Domain          []string `json:"domain,omitempty"`
-	DomainSuffix    []string `json:"domain_suffix,omitempty"`
-	DomainKeyword   []string `json:"domain_keyword,omitempty"`
-	DomainRegex     []string `json:"domain_regex,omitempty"`
-	IPCIDR          []string `json:"ip_cidr,omitempty"`
-	SourcePort      []uint16 `json:"source_port,omitempty"`
-	SourcePortRange []string `json:"source_port_range,omitempty"`
-	Port            []uint16 `json:"port,omitempty"`
-	PortRange       []string `json:"port_range,omitempty"`
-}
 
 type sets map[string]map[string]struct{}
 
@@ -171,18 +155,7 @@ func addMihomoDomainText(path string, destination sets) error {
 			continue
 		}
 		typeName := "domain"
-		if parts := strings.SplitN(value, ",", 2); len(parts) == 2 {
-			switch strings.ToUpper(strings.TrimSpace(parts[0])) {
-			case "DOMAIN":
-				typeName, value = "domain", strings.TrimSpace(parts[1])
-			case "DOMAIN-SUFFIX":
-				typeName, value = "domain_suffix", strings.TrimSpace(parts[1])
-			case "DOMAIN-KEYWORD":
-				typeName, value = "domain_keyword", strings.TrimSpace(parts[1])
-			case "DOMAIN-REGEX":
-				typeName, value = "domain_regex", strings.TrimSpace(parts[1])
-			}
-		}
+		prefix, rest, typed := strings.Cut(value, ",")
 		switch {
 		case strings.HasPrefix(value, "+."):
 			typeName, value = "domain_suffix", value[2:]
@@ -194,6 +167,19 @@ func addMihomoDomainText(path string, destination sets) error {
 			typeName, value = "domain_keyword", value[len("keyword:"):]
 		case strings.HasPrefix(value, "regexp:"):
 			typeName, value = "domain_regex", value[len("regexp:"):]
+		case typed:
+			switch strings.ToUpper(strings.TrimSpace(prefix)) {
+			case "DOMAIN":
+				value = rest
+			case "DOMAIN-SUFFIX":
+				typeName, value = "domain_suffix", strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(rest), "+."), ".")
+			case "DOMAIN-KEYWORD":
+				typeName, value = "domain_keyword", rest
+			case "DOMAIN-REGEX":
+				typeName, value = "domain_regex", rest
+			default:
+				return fmt.Errorf("line %d: unknown matcher %q", lineNumber+1, prefix)
+			}
 		}
 		value = strings.TrimSpace(value)
 		if value != "" {
@@ -366,7 +352,7 @@ func mergeSets(destination, source sets) {
 }
 
 func writeRuleSet(path string, values sets) error {
-	result := ruleSet{Version: 2}
+	result := ruleset.Document{Version: 2, Rules: []ruleset.Rule{}}
 	for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr", "source_port", "source_port_range", "port", "port_range"} {
 		list := make([]string, 0, len(values[kind]))
 		for value := range values[kind] {
@@ -376,7 +362,7 @@ func writeRuleSet(path string, values sets) error {
 		if len(list) == 0 {
 			continue
 		}
-		entry := matcher{}
+		entry := ruleset.Rule{}
 		switch kind {
 		case "domain":
 			entry.Domain = list

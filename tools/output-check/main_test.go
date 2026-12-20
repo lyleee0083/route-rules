@@ -393,7 +393,10 @@ func makePolicyOutputFixture(config runtimeConfig) map[string]matcherSets {
 
 func TestRejectRuntimeDrift(t *testing.T) {
 	for name, change := range map[string]func(*runtimeConfig){
-		"exposed Dashboard": func(c *runtimeConfig) { c.Services[0].Listen = "0.0.0.0" },
+		"no IPv6 address":    func(c *runtimeConfig) { c.Inbounds[0].Address = c.Inbounds[0].Address[:1] },
+		"wrong IPv4 network": func(c *runtimeConfig) { c.Inbounds[0].Address[0] = "192.0.2.1/30" },
+		"extra inbound":      func(c *runtimeConfig) { c.Inbounds = append(c.Inbounds, c.Inbounds[0]) },
+		"exposed Dashboard":  func(c *runtimeConfig) { c.Services[0].Listen = "0.0.0.0" },
 		"proxy bypass": func(c *runtimeConfig) {
 			for i, ob := range c.Outbounds {
 				if ob.Tag == "PROXY" {

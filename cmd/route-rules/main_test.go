@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/lyleee0083/route-rules/internal/ruleset"
 )
 
 func TestEveryEarlierGroupWins(t *testing.T) {
@@ -14,14 +16,14 @@ func TestEveryEarlierGroupWins(t *testing.T) {
 			t.Run(first+"-over-"+order[j], func(t *testing.T) {
 				const domain = "overlap.example"
 				var custom []inputRule
-				var rejects []headlessRule
+				var rejects []ruleset.Rule
 				direct, proxy := newMatcherSets(), newMatcherSets()
 				for _, index := range []int{j, i} {
 					switch index {
 					case 0, 1, 2:
 						custom = append(custom, inputRule{Type: "domain", Values: []string{domain}, Action: []string{"reject", "direct", "proxy"}[index]})
 					case 3:
-						rejects = append(rejects, headlessRule{Domain: []string{domain}})
+						rejects = append(rejects, ruleset.Rule{Domain: []string{domain}})
 					case 4:
 						direct.add("domain", domain)
 					case 5:
@@ -47,7 +49,7 @@ func TestCustomPortAndAddressOverrides(t *testing.T) {
 		{Type: "port", Values: []string{"123"}, Action: "direct"},
 		{Type: "ip_cidr", Values: []string{"192.0.2.0/25"}, Action: "proxy"},
 	}
-	rejects := []headlessRule{
+	rejects := []ruleset.Rule{
 		{Port: []uint16{123}}, {PortRange: []string{"121:125"}},
 		{SourcePort: []uint16{123}}, {IPCIDR: []string{"192.0.2.0/24"}},
 		{Domain: []string{"blocked.example"}},
@@ -97,7 +99,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 		{Type: "domain", Values: []string{"direct-over-proxy.example"}, Action: "direct"},
 		{Type: "domain", Values: []string{"proxy-over-direct.example"}, Action: "proxy"},
 	}})
-	upstreamRejectPath := writeJSON("upstream-reject.json", sourceFile{Version: 2})
+	upstreamRejectPath := writeJSON("upstream-reject.json", ruleset.Document{Version: 2, Rules: []ruleset.Rule{}})
 	newSet := func(entries ...struct{ kind, value string }) matcherSets {
 		set := newMatcherSets()
 		for _, entry := range entries {
@@ -154,7 +156,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 }
 
 func TestRejectCompoundUpstreamMatchers(t *testing.T) {
-	_, _, err := mergeRules(nil, []headlessRule{{Domain: []string{"blocked.example"}, Port: []uint16{123}}}, nil, nil)
+	_, _, err := mergeRules(nil, []ruleset.Rule{{Domain: []string{"blocked.example"}, Port: []uint16{123}}}, nil, nil)
 	if err == nil {
 		t.Fatal("compound reject would block every connection on the port")
 	}
@@ -180,6 +182,25 @@ func TestRejectAmbiguousInputs(t *testing.T) {
 	} {
 		if err := decodeStrict([]byte(raw), &inputFile{}); err == nil {
 			t.Errorf("accepted ambiguous input %s", raw)
+		}
+	}
+}
+
+func TestDecompiledMatchers(t *testing.T) {
+	d, err := ruleset.Decode([]byte(`{"version":2,"rules":[{"domain_keyword":"Track."},{"domain_keyword":".ad."},{"domain":"Example.Org."},{"ip_cidr":"192.0.2.1"},{"ip_cidr":"2001:db8::1"},{"source_port":995},{"port":123}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := upstreamMatchers(d.Rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.count() != 6 {
+		t.Fatalf("unexpected matchers: %v", set)
+	}
+	for _, m := range [][2]string{{"domain_keyword", "track."}, {"domain_keyword", ".ad."}, {"domain", "example.org"}, {"ip_cidr", "192.0.2.1/32"}, {"source_port", "995"}, {"port", "123"}} {
+		if _, ok := set[m[0]][m[1]]; !ok {
+			t.Errorf("missing matcher %v", m)
 		}
 	}
 }

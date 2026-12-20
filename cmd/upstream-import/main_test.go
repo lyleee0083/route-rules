@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -42,5 +44,25 @@ func TestOtherRuleFilesKeepExplicitDestinationPorts(t *testing.T) {
 	}
 	if len(destination["port"]) != 3 {
 		t.Fatalf("unrelated direct ports = %#v, want 53, 80, and 443", destination["port"])
+	}
+}
+
+func TestExplicitDomainKindsPreservePunctuation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "domains.txt")
+	data := "DOMAIN-KEYWORD,.track.\nDOMAIN-REGEX,.*[0-9]{1,3}$\n+.example.org\nregexp:foo{1,2}$\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := newSets()
+	if err := addMihomoDomainText(path, got); err != nil {
+		t.Fatal(err)
+	}
+	want := newSets()
+	want.add("domain_keyword", ".track.")
+	want.add("domain_regex", ".*[0-9]{1,3}$")
+	want.add("domain_regex", "foo{1,2}$")
+	want.add("domain_suffix", "example.org")
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unexpected matcher conversion: %v", got)
 	}
 }

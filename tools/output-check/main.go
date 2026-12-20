@@ -18,56 +18,8 @@ import (
 	"github.com/lyleee0083/route-rules/internal/domainmatch"
 	"github.com/lyleee0083/route-rules/internal/pathcheck"
 	"github.com/lyleee0083/route-rules/internal/policy"
+	"github.com/lyleee0083/route-rules/internal/ruleset"
 )
-
-type matcherRule struct {
-	Domain          stringList `json:"domain"`
-	DomainSuffix    stringList `json:"domain_suffix"`
-	DomainKeyword   stringList `json:"domain_keyword"`
-	DomainRegex     stringList `json:"domain_regex"`
-	IPCIDR          stringList `json:"ip_cidr"`
-	Port            uint16List `json:"port"`
-	PortRange       stringList `json:"port_range"`
-	SourcePort      uint16List `json:"source_port"`
-	SourcePortRange stringList `json:"source_port_range"`
-}
-
-type stringList []string
-
-func (values *stringList) UnmarshalJSON(data []byte) error {
-	var list []string
-	if err := json.Unmarshal(data, &list); err == nil {
-		*values = list
-		return nil
-	}
-	var value string
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	*values = []string{value}
-	return nil
-}
-
-type uint16List []uint16
-
-func (values *uint16List) UnmarshalJSON(data []byte) error {
-	var list []uint16
-	if err := json.Unmarshal(data, &list); err == nil {
-		*values = list
-		return nil
-	}
-	var value uint16
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	*values = []uint16{value}
-	return nil
-}
-
-type ruleSetDocument struct {
-	Version int           `json:"version"`
-	Rules   []matcherRule `json:"rules"`
-}
 
 type setReference struct {
 	Tag    string `json:"tag"`
@@ -148,6 +100,7 @@ type runtimeConfig struct {
 	} `json:"services"`
 	Outbounds []outboundSecurity `json:"outbounds"`
 	Inbounds  []struct {
+		Address     []string `json:"address"`
 		Type        string   `json:"type"`
 		AutoRoute   bool     `json:"auto_route"`
 		StrictRoute bool     `json:"strict_route"`
@@ -296,20 +249,15 @@ func checkRuntime(config runtimeConfig) error {
 	if config.Route.Final != "PROXY" {
 		return fmt.Errorf("route.final = %q, want PROXY", config.Route.Final)
 	}
-	tunFound := false
-	for _, inbound := range config.Inbounds {
-		if inbound.Type == "dns" {
-			return errors.New("runtime config must not add a standalone DNS inbound")
-		}
-		if inbound.Type == "tun" {
-			tunFound = true
-			if !inbound.AutoRoute || !inbound.StrictRoute || inbound.DNSMode != "native" || len(inbound.DNSAddress) != 1 || inbound.DNSAddress[0] != "172.19.0.2" {
-				return errors.New("TUN must enable auto_route/strict_route and native DNS at 172.19.0.2")
-			}
-		}
+	if len(config.Inbounds) != 1 || config.Inbounds[0].Type != "tun" {
+		return errors.New("runtime template must have exactly one TUN inbound")
 	}
-	if !tunFound {
-		return errors.New("runtime config has no TUN inbound")
+	tun := config.Inbounds[0]
+	if !slices.Equal(tun.Address, []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}) {
+		return errors.New("TUN must retain the template IPv4 and IPv6 addresses")
+	}
+	if !tun.AutoRoute || !tun.StrictRoute || tun.DNSMode != "native" || !slices.Equal(tun.DNSAddress, []string{"172.19.0.2"}) {
+		return errors.New("TUN must enable auto_route/strict_route and native DNS at 172.19.0.2")
 	}
 	if config.DNS.Final != "dns-cloudflare" {
 		return fmt.Errorf("dns.final = %q, want dns-cloudflare", config.DNS.Final)
@@ -387,8 +335,8 @@ func readMatchers(file string) (matcherSets, error) {
 	if err != nil {
 		return nil, err
 	}
-	var source ruleSetDocument
-	if err := decodeFields(data, &source); err != nil {
+	source, err := ruleset.Decode(data)
+	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", file, err)
 	}
 	if source.Version != 2 {
@@ -396,30 +344,14 @@ func readMatchers(file string) (matcherSets, error) {
 	}
 	set := newMatcherSets()
 	for i, rule := range source.Rules {
-		fields := map[string]stringList{
-			"domain": rule.Domain, "domain_suffix": rule.DomainSuffix, "domain_keyword": rule.DomainKeyword, "domain_regex": rule.DomainRegex,
-			"ip_cidr": rule.IPCIDR, "port_range": rule.PortRange, "source_port_range": rule.SourcePortRange,
+		kind, values, err := rule.Matcher()
+		if err != nil {
+			return nil, fmt.Errorf("%s rule %d: %w", file, i, err)
 		}
-		for _, port := range rule.Port {
-			fields["port"] = append(fields["port"], strconv.Itoa(int(port)))
-		}
-		for _, port := range rule.SourcePort {
-			fields["source_port"] = append(fields["source_port"], strconv.Itoa(int(port)))
-		}
-		kinds := 0
-		for kind, values := range fields {
-			if len(values) == 0 {
-				continue
+		for _, value := range values {
+			if err := addUnique(set, kind, value, file); err != nil {
+				return nil, err
 			}
-			kinds++
-			for _, value := range values {
-				if err := addUnique(set, kind, value, file); err != nil {
-					return nil, err
-				}
-			}
-		}
-		if kinds != 1 {
-			return nil, fmt.Errorf("%s rule %d must contain exactly one matcher kind", file, i)
 		}
 	}
 	return set, nil
