@@ -72,8 +72,8 @@
     },
     {
       "path": "upstream/data/aethersailor/rule/Custom_Direct_Domain.mrs",
-      "size_bytes": 11706,
-      "sha256": "464bf4e873a7f5e3a9e62624e3012b06b3a075bbca2c93fbe6a4c68da139b7dc"
+      "size_bytes": 11494,
+      "sha256": "f585f0bd4e2d99e242cb5e2e1b98771c9193e5a97d04e8e53f52a8844edee2a6"
     },
     {
       "path": "upstream/data/aethersailor/rule/Custom_Port_Direct.yaml",
@@ -139,8 +139,8 @@
     },
     {
       "path": "upstream/records/aethersailor/rules/custom-direct-domain.json",
-      "size_bytes": 37722,
-      "sha256": "37933ce4fe6e5a5431e1ddf04c0cec4601ed1c34755248815f595039a1caf175"
+      "size_bytes": 37747,
+      "sha256": "cfb7a752ef729cb0966af195f2dc82eb44ea84820e5110dec069fad33150e8c5"
     },
     {
       "path": "upstream/records/aethersailor/rules/custom-port-direct.json",
@@ -164,8 +164,8 @@
     },
     {
       "path": "upstream/records/build/route-upstream-direct-source.json",
-      "size_bytes": 2784348,
-      "sha256": "25afce8e546a32e082ea32c0b30f74f5e37b8ad81ee37256e17f9652f7a087cf"
+      "size_bytes": 2784373,
+      "sha256": "ddb3a6e6fcce2388b9ea59b9a14d661c87c000a95460e2fe0c875e1f7103c603"
     },
     {
       "path": "upstream/records/build/route-upstream-proxy-source.json",
