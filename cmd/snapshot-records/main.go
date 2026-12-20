@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -187,7 +188,7 @@ func checkManifest(dataDir, recordsDir string) error {
 		return fmt.Errorf("read manifest: %w", err)
 	}
 	var expected recordManifest
-	if err := json.Unmarshal(data, &expected); err != nil {
+	if err := jsonv2.Unmarshal(data, &expected, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("parse manifest: %w", err)
 	}
 	if expected.SchemaVersion != 2 || len(expected.SourceRecords) == 0 {
@@ -264,7 +265,7 @@ func writeCanonicalJSON(input, output string) error {
 		return err
 	}
 	var value any
-	if err := json.Unmarshal(data, &value); err != nil {
+	if err := jsonv2.Unmarshal(data, &value); err != nil {
 		return err
 	}
 	return writeJSON(output, value)

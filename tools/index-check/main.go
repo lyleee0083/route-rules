@@ -37,7 +37,7 @@ type policyMap struct {
 }
 
 func main() {
-	currentPath := flag.String("current", "work/aethersailor-index.ini", "Current upstream index")
+	currentPath := flag.String("current", "upstream/records/aethersailor/index.json", "Current upstream index")
 	baselinePath := flag.String("baseline", "upstream/aethersailor-index-manifest.json", "Last accepted semantic index")
 	policyPath := flag.String("policy", "upstream/aethersailor-policy-map.json", "Maintainer-controlled action mapping")
 	reportPath := flag.String("report", "work/index-change-report.md", "Review report output")

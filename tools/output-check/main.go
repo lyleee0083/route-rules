@@ -113,6 +113,7 @@ type outboundSecurity struct {
 	Type    string   `json:"type"`
 	Tag     string   `json:"tag"`
 	TLS     struct {
+		Enabled  bool `json:"enabled"`
 		Insecure bool `json:"insecure"`
 	} `json:"tls"`
 }
@@ -134,6 +135,10 @@ func decodeFields(data []byte, dst any) error {
 }
 
 type runtimeConfig struct {
+	Log struct {
+		Level    string `json:"level"`
+		Disabled bool   `json:"disabled"`
+	} `json:"log"`
 	Services []struct {
 		Type      string `json:"type"`
 		Listen    string `json:"listen"`
@@ -241,6 +246,9 @@ func check(configPath, rulesDir, decompiledDir, sourceDir, examplesPath string) 
 }
 
 func checkRuntime(config runtimeConfig) error {
+	if config.Log.Disabled || config.Log.Level != "warn" {
+		return errors.New("runtime template must enable logging at warn level")
+	}
 	if err := checkOutboundTLS(config.Outbounds); err != nil {
 		return err
 	}
@@ -265,6 +273,11 @@ func checkRuntime(config runtimeConfig) error {
 			return fmt.Errorf("unexpected or repeated PROXY member %q", tag)
 		}
 		members[tag] = true
+	}
+	for tag := range outbounds {
+		if tag != "DIRECT" && tag != "PROXY" && !members[tag] {
+			return fmt.Errorf("unused template outbound %q", tag)
+		}
 	}
 	if len(config.Services) != 1 {
 		return errors.New("expected one native API service")
@@ -341,6 +354,9 @@ func checkOutboundExamples(path string) error {
 
 func checkOutboundTLS(outbounds []outboundSecurity) error {
 	for _, outbound := range outbounds {
+		if (outbound.Type == "anytls" || outbound.Type == "vless") && !outbound.TLS.Enabled {
+			return fmt.Errorf("%s example %q must enable TLS", outbound.Type, outbound.Tag)
+		}
 		if outbound.TLS.Insecure {
 			name := outbound.Tag
 			if name == "" {

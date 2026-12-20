@@ -46,21 +46,15 @@ type headlessRule struct {
 
 type matcherSets map[string]map[string]struct{}
 
-var actionOrder = map[string]int{"reject": 0, "direct": 1, "proxy": 2}
-var typeOrder = map[string]int{
-	"ip_cidr": 0, "domain": 1, "domain_suffix": 2, "domain_keyword": 3, "domain_regex": 4,
-	"source_port": 5, "source_port_range": 6, "port": 7, "port_range": 8,
-}
-
 func main() {
 	inputPath := flag.String("input", "custom/rules.json", "Path to custom rules JSON")
-	upstreamPath := flag.String("upstream", "work/adblocksingbox.json", "Path to upstream sing-box source rules JSON")
-	rejectOutputPath := flag.String("reject-output", "work/rulesets/route-upstream-reject.json", "Path for upstream reject source JSON")
+	upstreamPath := flag.String("upstream", "upstream/records/217heidai/adblocksingbox.json", "Path to upstream sing-box source rules JSON")
+	rejectOutputPath := flag.String("reject-output", "", "Optional extra copy of the upstream reject JSON")
 	rulesOutputDir := flag.String("rules-output-dir", "work/rulesets", "Directory for temporary rule-set source JSON files")
-	cnIPNetDBPath := flag.String("cn-ipnetdb", "work/all_cn.txt", "IPNetDB China IPv4 CIDR source")
-	cnAPNICPath := flag.String("cn-apnic", "work/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
-	directUpstreamPath := flag.String("direct-upstream", "work/rulesets/route-upstream-direct-source.json", "Merged upstream direct matcher JSON")
-	proxyUpstreamPath := flag.String("proxy-upstream", "work/rulesets/route-upstream-proxy-source.json", "Merged upstream proxy matcher JSON")
+	cnIPNetDBPath := flag.String("cn-ipnetdb", "upstream/records/clang/all_cn.txt", "IPNetDB China IPv4 CIDR source")
+	cnAPNICPath := flag.String("cn-apnic", "upstream/records/clang/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
+	directUpstreamPath := flag.String("direct-upstream", "upstream/records/build/route-upstream-direct-source.json", "Merged upstream direct matcher JSON")
+	proxyUpstreamPath := flag.String("proxy-upstream", "upstream/records/build/route-upstream-proxy-source.json", "Merged upstream proxy matcher JSON")
 	flag.Parse()
 
 	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath)
@@ -107,7 +101,7 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	if err != nil {
 		return stats, err
 	}
-	if filepath.Clean(rejectOutputPath) != filepath.Join(rulesOutputDir, "route-upstream-reject.json") {
+	if rejectOutputPath != "" && filepath.Clean(rejectOutputPath) != filepath.Join(rulesOutputDir, "route-upstream-reject.json") {
 		if err := writeSourceRuleSet(rejectOutputPath, upstreamRemaining); err != nil {
 			return stats, fmt.Errorf("write merged reject source: %w", err)
 		}
@@ -330,10 +324,10 @@ func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[s
 	for ruleIndex, rule := range custom {
 		typeName := strings.ToLower(strings.TrimSpace(rule.Type))
 		action := strings.ToLower(strings.TrimSpace(rule.Action))
-		if _, ok := typeOrder[typeName]; !ok {
+		if _, ok := upstreamRejects[typeName]; !ok {
 			return nil, nil, stats, fmt.Errorf("custom rule %d: unsupported type %q", ruleIndex+1, rule.Type)
 		}
-		if _, ok := actionOrder[action]; !ok {
+		if _, ok := policies[action]; !ok {
 			return nil, nil, stats, fmt.Errorf("custom rule %d: unsupported action %q", ruleIndex+1, rule.Action)
 		}
 		if len(rule.Values) == 0 {

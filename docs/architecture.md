@@ -47,6 +47,10 @@ The sync job downloads the canonical source snapshots and required converter too
 
 The build merges custom input with upstream records using the fixed mappings under `upstream/`. Changes to monitored indexes, Geo category boundaries or proven coverage stop the build for review. A rule-data refresh with unchanged accepted mappings can proceed automatically. The sync/build workflow and detailed source policy are documented in the [upstream notice](../upstream-notice.md).
 
+## Local checks against the committed snapshot
+
+From the repository root, run `go run ./cmd/snapshot-records -check`, `go run ./tools/index-check`, and `go run ./tools/geodata-check` before running `go run ./cmd/route-rules`. These commands use the committed snapshot and normalized records. The generator writes temporary JSON sources to `work/rulesets/` by default. The build workflow compiles the nonempty sources and validates the rendered runtime package.
+
 ## Outputs and boundaries
 
 SRS files contain matchers only; route actions remain in the runtime configuration. The runtime applies `reject > direct > proxy` across custom and upstream matchers, with destination port 123 direct after every reject and before every proxy. The two China IPv4 lists are merged into the upstream route direct set. The build compiles each non-empty matcher set with `sing-box rule-set compile`, renders the template without references to empty sets, validates the result, and uploads the `config/` tree as a GitHub Actions artifact. DNS rule sets contain domain matchers. The runtime route order and local configuration behavior are described in [Runtime configuration](runtime-configuration.md); the custom input schema and its priority rules are described in [Custom routing rules](custom-rules.md).

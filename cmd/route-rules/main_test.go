@@ -87,13 +87,15 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 	}
 	rulesDir := filepath.Join(root, "rules")
 
-	_, err := generate(customPath, upstreamRejectPath,
-		filepath.Join(rulesDir, "route-upstream-reject.json"), rulesDir,
+	_, err := generate(customPath, upstreamRejectPath, "", rulesDir,
 		cnPath, cnPath, directPath, proxyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	if _, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-reject.json")); err != nil {
+		t.Fatal(err)
+	}
 	customDirect, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-custom-direct.json"))
 	if err != nil {
 		t.Fatal(err)

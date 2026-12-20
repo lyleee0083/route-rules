@@ -3,8 +3,32 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestRejectDuplicateKeysBeforeNormalization(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "input.json")
+	if err := os.WriteFile(input, []byte(`{"rules":[{"port":123,"port":443}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if writeCanonicalJSON(input, filepath.Join(dir, "output.json")) == nil {
+		t.Fatal("accepted ambiguous upstream JSON")
+	}
+}
+
+func TestRejectAmbiguousManifest(t *testing.T) {
+	dir := t.TempDir()
+	for _, doc := range []string{`{"schema_version":1,"schema_version":2}`, `{"obsolete":true}`} {
+		if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkManifest(dir, dir); err == nil || !strings.Contains(err.Error(), "parse manifest") {
+			t.Fatalf("expected a manifest parse error, got %v", err)
+		}
+	}
+}
 
 func TestSourceMappingRequiresEveryRecord(t *testing.T) {
 	var raw, records []fileDigest

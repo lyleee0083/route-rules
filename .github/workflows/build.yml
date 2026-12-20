@@ -386,12 +386,7 @@ jobs:
       - name: Audit Loyalsoldier data, category coverage and provider ports
         id: geodata-check
         continue-on-error: true
-        run: |
-          set +e
-          go run ./tools/geodata-check
-          status=$?
-          echo "status=$status" >> "$GITHUB_OUTPUT"
-          exit "$status"
+        run: go run ./tools/geodata-check
 
       - name: Upload Loyalsoldier GeoSite and GeoIP change report
         if: always()
@@ -405,16 +400,7 @@ jobs:
       - name: Compare upstream index with fixed manual mapping
         id: index-check
         continue-on-error: true
-        run: |
-          set +e
-          go run ./tools/index-check \
-            -current upstream/records/aethersailor/index.json \
-            -baseline upstream/aethersailor-index-manifest.json \
-            -policy upstream/aethersailor-policy-map.json \
-            -report work/index-change-report.md
-          status=$?
-          echo "status=$status" >> "$GITHUB_OUTPUT"
-          exit "$status"
+        run: go run ./tools/index-check
 
       - name: Upload upstream index change report
         if: always()
@@ -426,10 +412,10 @@ jobs:
           retention-days: 30
 
       - name: Hold build until upstream reviews pass
-        if: steps.geodata-check.outputs.status != '0' || steps.index-check.outputs.status != '0'
+        if: steps.geodata-check.outcome != 'success' || steps.index-check.outcome != 'success'
         run: |
-          echo "Loyalsoldier GeoSite and GeoIP check status: ${{ steps.geodata-check.outputs.status }}"
-          echo "Aethersailor index check status: ${{ steps.index-check.outputs.status }}"
+          echo "Loyalsoldier GeoSite and GeoIP check status: ${{ steps.geodata-check.outcome }}"
+          echo "Aethersailor index check status: ${{ steps.index-check.outcome }}"
           echo "Review the uploaded geodata and Aethersailor reports before compiling."
           exit 1
 
@@ -455,16 +441,7 @@ jobs:
           work/sing-box/sing-box version
 
       - name: Merge rule sources
-        run: |
-          go run ./cmd/route-rules \
-            -input custom/rules.json \
-            -upstream upstream/records/217heidai/adblocksingbox.json \
-            -reject-output work/rulesets/route-upstream-reject.json \
-            -rules-output-dir work/rulesets \
-            -cn-ipnetdb upstream/records/clang/all_cn.txt \
-            -cn-apnic upstream/records/clang/all_cn_apnic.txt \
-            -direct-upstream upstream/records/build/route-upstream-direct-source.json \
-            -proxy-upstream upstream/records/build/route-upstream-proxy-source.json
+        run: go run ./cmd/route-rules
 
       - name: Compile and validate final JSON and SRS outputs
         run: |

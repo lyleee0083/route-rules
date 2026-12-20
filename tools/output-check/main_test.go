@@ -14,15 +14,21 @@ func TestCheckOutboundTLSRequiresCertificateVerification(t *testing.T) {
 	var insecure outboundSecurity
 	insecure.Type = "anytls"
 	insecure.Tag = "example-anytls"
+	insecure.TLS.Enabled = true
 	insecure.TLS.Insecure = true
 	if err := checkOutboundTLS([]outboundSecurity{insecure}); err == nil {
 		t.Fatal("checkOutboundTLS() accepted an outbound with certificate verification disabled")
 	}
 
-	var secure outboundSecurity
-	secure.Type = "anytls"
-	if err := checkOutboundTLS([]outboundSecurity{secure}); err != nil {
-		t.Fatalf("checkOutboundTLS() rejected the secure default: %v", err)
+	for _, kind := range []string{"anytls", "vless"} {
+		example := outboundSecurity{Type: kind}
+		if checkOutboundTLS([]outboundSecurity{example}) == nil {
+			t.Fatalf("accepted %s example without TLS", kind)
+		}
+		example.TLS.Enabled = true
+		if err := checkOutboundTLS([]outboundSecurity{example}); err != nil {
+			t.Fatalf("rejected secure %s example: %v", kind, err)
+		}
 	}
 }
 
@@ -158,7 +164,7 @@ func makeReferenceFixture(t *testing.T) (runtimeConfig, string, map[string]match
 
 func TestCheckOutboundExamplesRejectsDisabledVerification(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "examples.json")
-	data := []byte(`{"outbounds":[{"type":"anytls","tag":"unsafe","tls":{"insecure":true}}]}`)
+	data := []byte(`{"outbounds":[{"type":"anytls","tag":"unsafe","tls":{"enabled":true,"insecure":true}}]}`)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +351,13 @@ func TestRejectRuntimeDrift(t *testing.T) {
 				}
 			}
 		},
-		"insecure DNS":        func(c *runtimeConfig) { c.DNS.Servers[0].TLS.Insecure = true },
+		"insecure DNS":      func(c *runtimeConfig) { c.DNS.Servers[0].TLS.Insecure = true },
+		"wrong log level":   func(c *runtimeConfig) { c.Log.Level = "info" },
+		"missing log level": func(c *runtimeConfig) { c.Log.Level = "" },
+		"disabled logging":  func(c *runtimeConfig) { c.Log.Disabled = true },
+		"unused outbound": func(c *runtimeConfig) {
+			c.Outbounds = append(c.Outbounds, outboundSecurity{Tag: "stale", Type: "shadowsocks"})
+		},
 		"wrong resolver":      func(c *runtimeConfig) { c.Route.Resolver = "dns-cloudflare" },
 		"missing route final": func(c *runtimeConfig) { c.Route.Final = "" },
 		"direct route final":  func(c *runtimeConfig) { c.Route.Final = "DIRECT" },

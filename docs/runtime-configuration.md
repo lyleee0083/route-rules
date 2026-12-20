@@ -6,7 +6,7 @@
 
 The Actions artifact contains the rendered runtime JSON and non-empty SRS files under `config/`. Preserve that directory structure when extracting it. The build removes references to rule sets that are empty and therefore have no SRS file. For local use, copy the template and replace its placeholder nodes locally. Keep subscriptions, node addresses, credentials, and certificate data out of the repository and build artifacts.
 
-The template sets `log.level` to `warn` by default. Use `debug` temporarily in a local copy to trace routing decisions.
+The build checks that the rendered template enables logging at `warn` and that every example proxy appears in the `PROXY` selector. Use `debug` temporarily in a local copy to trace routing decisions.
 
 ## sing-box Dashboard
 
@@ -44,4 +44,4 @@ A destination-port rule cannot select a DNS resolver because the destination por
 
 ## Outbound examples
 
-The build runs `sing-box check` on the [outbound examples](../config/sing-box-outbound-examples.json) as well as the rendered template. AnyTLS and VLESS use TLS with certificate verification enabled. The VLESS example uses XUDP packet encoding. Replace placeholder endpoints and credentials in a local copy before use.
+The build runs `sing-box check` on the [outbound examples](../config/sing-box-outbound-examples.json) as well as the rendered template. The build requires TLS with certificate verification for the public AnyTLS and VLESS examples. The VLESS example uses XUDP packet encoding. Replace placeholder endpoints and credentials in a local copy before use.
