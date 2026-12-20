@@ -17,7 +17,9 @@ import (
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/geodata"
+	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/recordpath"
+	"github.com/lyleee0083/route-rules/internal/ruleset"
 )
 
 func main() {
@@ -45,7 +47,7 @@ func main() {
 }
 
 func run(path string, init bool, report *strings.Builder) error {
-	p, err := geodata.ReadPolicy("upstream/aethersailor-policy-map.json")
+	p, err := policy.Read("upstream/aethersailor-policy-map.json")
 	if err != nil {
 		return err
 	}
@@ -76,7 +78,7 @@ func run(path string, init bool, report *strings.Builder) error {
 	}
 	if !bytes.Equal(old, encoded) {
 		var previous baseline
-		if err := json.Unmarshal(old, &previous); err != nil {
+		if err := jsonv2.Unmarshal(old, &previous, jsonv2.RejectUnknownMembers(true)); err != nil {
 			return err
 		}
 		report.WriteString("\n## Changes since acceptance\n\n")
@@ -107,32 +109,23 @@ type portCoverage struct {
 	source, destination [65536]bool
 }
 
-func (p *portCoverage) add(kind string, raw json.RawMessage) error {
+func (p *portCoverage) add(kind string, values []string) error {
 	ports := &p.destination
 	if strings.HasPrefix(kind, "source_") {
 		ports = &p.source
 	}
-	if strings.HasSuffix(kind, "_range") {
-		var ranges []string
-		if err := json.Unmarshal(raw, &ranges); err != nil || len(ranges) == 0 {
-			return errors.New("expected nonempty port ranges")
-		}
-		for _, pair := range ranges {
-			if err := addRange(ports, pair, ":"); err != nil {
+	for _, value := range values {
+		if strings.HasSuffix(kind, "_range") {
+			if err := addRange(ports, value, ":"); err != nil {
 				return err
 			}
+			continue
 		}
-		return nil
-	}
-	var values []uint16
-	if err := json.Unmarshal(raw, &values); err != nil || len(values) == 0 {
-		return errors.New("expected nonempty port numbers")
-	}
-	for _, v := range values {
-		if v == 0 {
-			return errors.New("invalid port 0")
+		n, err := strconv.ParseUint(value, 10, 16)
+		if err != nil || n == 0 {
+			return fmt.Errorf("invalid port %q", value)
 		}
-		ports[v] = true
+		ports[n] = true
 	}
 	return nil
 }
@@ -150,7 +143,7 @@ func addRange(ports *[65536]bool, pair, sep string) error {
 	return nil
 }
 
-func checkBuild(dir string, p geodata.Policy, selected []*geodata.Selection) error {
+func checkBuild(dir string, p policy.Map, selected []*geodata.Selection) error {
 	for _, group := range []struct {
 		action string
 		refs   []string
@@ -224,52 +217,44 @@ func readRules(path string, dest map[geodata.Item]struct{}, ports *portCoverage,
 	if err != nil {
 		return err
 	}
-	var source struct {
-		Version int                          `json:"version"`
-		Rules   []map[string]json.RawMessage `json:"rules"`
-	}
-	if err := jsonv2.Unmarshal(b, &source, jsonv2.RejectUnknownMembers(true)); err != nil {
-		return err
+	source, err := ruleset.Decode(b)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
 	if source.Version != 2 {
 		return fmt.Errorf("%s: invalid version", path)
 	}
-	for _, rule := range source.Rules {
-		if len(rule) != 1 {
-			return fmt.Errorf("%s: expected one matcher kind per rule", path)
+	for i, rule := range source.Rules {
+		kind, values, err := rule.Matcher()
+		if err != nil {
+			return fmt.Errorf("%s: rule %d: %w", path, i, err)
 		}
-		for kind, raw := range rule {
-			switch kind {
-			case "port", "port_range", "source_port", "source_port_range":
-				if err := ports.add(kind, raw); err != nil {
-					return fmt.Errorf("%s: %s: %w", path, kind, err)
-				}
-				continue
-			case "ip_cidr", "domain", "domain_suffix", "domain_keyword", "domain_regex":
-			default:
-				return fmt.Errorf("%s: unknown matcher kind %q", path, kind)
+		switch kind {
+		case "port", "port_range", "source_port", "source_port_range":
+			if err := ports.add(kind, values); err != nil {
+				return fmt.Errorf("%s: %s: %w", path, kind, err)
 			}
-			var values []string
-			if err := json.Unmarshal(raw, &values); err != nil {
-				return err
-			}
-			for _, v := range values {
-				if kind == "ip_cidr" {
-					prefix, err := netip.ParsePrefix(v)
-					if err != nil {
-						return err
-					}
-					if provider && prefix.Addr().Is6() {
-						continue
-					}
+			continue
+		case "ip_cidr", "domain", "domain_suffix", "domain_keyword", "domain_regex":
+		default:
+			return fmt.Errorf("%s: unknown matcher kind %q", path, kind)
+		}
+		for _, v := range values {
+			if kind == "ip_cidr" {
+				prefix, err := netip.ParsePrefix(v)
+				if err != nil {
+					return err
 				}
-				if kind == "domain_regex" {
-					if _, err := regexp.Compile(v); err != nil {
-						return err
-					}
+				if provider && prefix.Addr().Is6() {
+					continue
 				}
-				dest[geodata.Item{Kind: kind, Value: v}] = struct{}{}
 			}
+			if kind == "domain_regex" {
+				if _, err := regexp.Compile(v); err != nil {
+					return err
+				}
+			}
+			dest[geodata.Item{Kind: kind, Value: v}] = struct{}{}
 		}
 	}
 	return nil

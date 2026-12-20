@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/lyleee0083/route-rules/internal/geodata"
+	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
 func TestBuildUnion(t *testing.T) {
@@ -27,18 +28,18 @@ func TestBuildUnion(t *testing.T) {
 	valid := `{"version":2,"rules":[{"domain_suffix":["example.org"]}]}`
 	write("direct", empty)
 	write("proxy", valid)
-	if err := checkBuild(root, geodata.Policy{}, selected); err != nil {
+	if err := checkBuild(root, policy.Map{}, selected); err != nil {
 		t.Fatal(err)
 	}
 	for _, wrong := range []string{empty, strings.Replace(valid, "example.org", "another.org", 1), strings.Replace(valid, "domain_suffix", "domain", 1)} {
 		write("proxy", wrong)
-		if checkBuild(root, geodata.Policy{}, selected) == nil {
+		if checkBuild(root, policy.Map{}, selected) == nil {
 			t.Fatal("accepted stale aggregate")
 		}
 	}
 	write("proxy", valid)
 	write("direct", valid)
-	if checkBuild(root, geodata.Policy{}, selected) == nil {
+	if checkBuild(root, policy.Map{}, selected) == nil {
 		t.Fatal("unexpected direct contribution accepted")
 	}
 }
@@ -85,7 +86,7 @@ func TestProviderPortCoverage(t *testing.T) {
 		}
 	}
 	const ref = "URL:ports"
-	p := geodata.Policy{Direct: []string{ref}, Downloads: map[string]string{ref: "Custom_Port_Direct.yaml"}, DirectPortRanges: []string{"1-52", "54-65535"}}
+	p := policy.Map{Direct: []string{ref}, Downloads: map[string]string{ref: "Custom_Port_Direct.yaml"}, DirectPortRanges: []string{"1-52", "54-65535"}}
 	write("aethersailor/rules/custom-port-direct", `{"port_range":["1:65535"]},{"source_port":[53]}`)
 	write("build/route-upstream-proxy-source", "")
 	const target = "build/route-upstream-direct-source"
@@ -105,6 +106,35 @@ func TestProviderPortCoverage(t *testing.T) {
 		write(target, wrong)
 		if checkBuild(root, p, nil) == nil {
 			t.Errorf("accepted %s", wrong)
+		}
+	}
+}
+
+func TestReadRules(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rules.json")
+	dest := map[geodata.Item]struct{}{}
+	var ports portCoverage
+	read := func(body string) error {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return readRules(path, dest, &ports, false)
+	}
+	if err := read(`{"version":2,"rules":[{"source_port":41641},{"port_range":"1:52"},{"domain_suffix":"example.org"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := dest[geodata.Item{Kind: "domain_suffix", Value: "example.org"}]; !ok || !ports.source[41641] || ports.destination[41641] || !ports.destination[52] || ports.source[52] || ports.destination[53] {
+		t.Fatal("incorrect scalar matcher coverage")
+	}
+	for _, bad := range []string{
+		`{"version":2}`, `{"version":2,"rules":null}`,
+		`{"version":2,"rules":[{"domain":null}]}`, `{"version":2,"rules":[{"domain":[]}]}`,
+		`{"version":2,"rules":[{"domain":["example.org",null]}]}`,
+		`{"version":2,"rules":[{"domain":"example.org","port":123}]}`,
+	} {
+		if read(bad) == nil {
+			t.Errorf("accepted %s", bad)
 		}
 	}
 }

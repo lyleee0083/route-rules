@@ -12,25 +12,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/policy"
 )
-
-type Policy struct {
-	DirectPortRanges []string            `json:"nonstandard_direct_port_ranges"`
-	Exclusions       map[string][]string `json:"geosite_exclusions"`
-	Direct           []string            `json:"direct"`
-	Proxy            []string            `json:"proxy"`
-	Downloads        map[string]string   `json:"downloads"`
-}
-
-func ReadPolicy(path string) (Policy, error) {
-	var p Policy
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return p, err
-	}
-	err = jsonv2.Unmarshal(b, &p)
-	return p, err
-}
 
 type Selection struct {
 	BoundaryItems []string          `json:"-"`
@@ -57,7 +41,7 @@ type Data struct {
 
 var validSource = regexp.MustCompile(`^(GEOSITE:[a-z0-9!_.-]+(@[a-z0-9!_.-]+)?|GEOIP:[a-z0-9!_.-]+)$`)
 
-func selections(p Policy) ([]*Selection, error) {
+func selections(p policy.Map) ([]*Selection, error) {
 	seen := map[string]bool{}
 	var result []*Selection
 	for _, group := range []struct {
@@ -79,7 +63,7 @@ func selections(p Policy) ([]*Selection, error) {
 	return result, nil
 }
 
-func Load(dir string, p Policy) (*Data, error) {
+func Load(dir string, p policy.Map) (*Data, error) {
 	selected, err := selections(p)
 	if err != nil {
 		return nil, err
@@ -89,7 +73,7 @@ func Load(dir string, p Policy) (*Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(metadata, &d.Release); err != nil {
+	if err := jsonv2.Unmarshal(metadata, &d.Release, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return nil, err
 	}
 	if !regexp.MustCompile(`^[0-9]{12}$`).MatchString(d.Release.Tag) || len(d.Release.SHA256) != 2 {

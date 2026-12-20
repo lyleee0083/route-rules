@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/geodata"
+	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/recordpath"
 	"github.com/lyleee0083/route-rules/internal/ruleset"
 )
@@ -34,11 +35,11 @@ func main() {
 }
 
 func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) error {
-	policy, err := geodata.ReadPolicy(policyPath)
+	mapping, err := policy.Read(policyPath)
 	if err != nil {
 		return err
 	}
-	geo, err := geodata.Load(geoDir, policy)
+	geo, err := geodata.Load(geoDir, mapping)
 	if err != nil {
 		return err
 	}
@@ -66,18 +67,12 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 		name string
 		refs []string
 		set  sets
-	}{{"direct", policy.Direct, direct}, {"proxy", policy.Proxy, proxy}} {
+	}{{"direct", mapping.Direct, direct}, {"proxy", mapping.Proxy, proxy}} {
 		for _, ref := range action.refs {
 			if !strings.HasPrefix(ref, "URL:") {
 				continue
 			}
-			downloadURL := policy.Downloads[ref]
-			if downloadURL == "" {
-				if strings.Contains(ref, "cdn.jsdelivr.net/gh/") {
-					return fmt.Errorf("source %q has no GitHub-origin download mapping", ref)
-				}
-				downloadURL = strings.TrimPrefix(ref, "URL:")
-			}
+			downloadURL := mapping.Downloads[ref]
 			name := filepath.Base(strings.SplitN(downloadURL, "?", 2)[0])
 			path := filepath.Join(dataDir, name)
 			sourceMatchers := newSets()

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
 func field(tag byte, v string) string {
@@ -41,6 +43,27 @@ func fixture(t *testing.T, site, ip string) string {
 	return dir
 }
 
+func TestReleaseMetadata(t *testing.T) {
+	dir := fixture(t, entry("GFW", "\x08\x02"+field(18, "example.com")), entry("CN", field(10, "\xc0\x00\x02\x01")+"\x10\x20"))
+	p := policy.Map{Direct: []string{"GEOIP:cn"}, Proxy: []string{"GEOSITE:gfw"}}
+	if _, err := Load(dir, p); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "release.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{`{"tag":"202612182203",`, `{"unknown":true,`} {
+		if err := os.WriteFile(path, append([]byte(prefix), data[1:]...), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(dir, p); err == nil {
+			t.Fatalf("accepted release with prefix %s", prefix)
+		}
+	}
+}
+
 func TestReleaseToRecords(t *testing.T) {
 	match := "\x08\x02" + field(18, "Example.COM.")
 	site := entry("GFW", match+field(26, field(10, "CN")+"\x10\x01"), "\x08\x03"+field(18, "other.org")+field(26, field(10, "cn")+"\x10\x00"))
@@ -48,7 +71,7 @@ func TestReleaseToRecords(t *testing.T) {
 	v6 := field(10, strings.Repeat("\x00", 16)) + "\x10\x40"
 	ip := entry("CN", v4, v6)
 	dir := fixture(t, site, ip)
-	p := Policy{Direct: []string{"GEOIP:cn"}, Proxy: []string{"GEOSITE:gfw@cn"}}
+	p := policy.Map{Direct: []string{"GEOIP:cn"}, Proxy: []string{"GEOSITE:gfw@cn"}}
 	d, err := Load(dir, p)
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +124,7 @@ func TestReleaseToRecords(t *testing.T) {
 
 func TestBoundaries(t *testing.T) {
 	for _, ref := range []string{"GEOSITE:gfw", "GEOSITE:gfw@", "GEOIP:cn@cn", "GEOSITE:"} {
-		if _, err := selections(Policy{Direct: []string{"GEOSITE:gfw"}, Proxy: []string{ref}}); err == nil {
+		if _, err := selections(policy.Map{Direct: []string{"GEOSITE:gfw"}, Proxy: []string{ref}}); err == nil {
 			t.Fatal("accepted " + ref)
 		}
 	}
