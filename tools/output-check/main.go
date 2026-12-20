@@ -77,12 +77,11 @@ type setReference struct {
 }
 
 type routeRule struct {
-	IPCIDR      []string   `json:"ip_cidr"`
-	DomainRegex stringList `json:"domain_regex"`
-	Port        []uint16   `json:"port"`
-	RuleSet     []string   `json:"rule_set"`
-	Action      string     `json:"action"`
-	Outbound    string     `json:"outbound"`
+	IPCIDR   []string `json:"ip_cidr"`
+	Port     []uint16 `json:"port"`
+	RuleSet  []string `json:"rule_set"`
+	Action   string   `json:"action"`
+	Outbound string   `json:"outbound"`
 }
 
 type dnsServer struct {
@@ -775,7 +774,6 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 		}
 		routes = append(routes, rule)
 	}
-	routes = append(routes, routeRule{Action: "route", Outbound: "PROXY", DomainRegex: stringList{".+"}})
 	if len(routes) != len(config.Route.Rules) {
 		return fmt.Errorf("unsupported route action/outbound or missing policy: got %d rules, want %d", len(config.Route.Rules), len(routes))
 	}

@@ -27,10 +27,10 @@ The runtime applies the following stages in order.
 3. Sniff traffic.
 4. Apply every custom and upstream reject rule, including domain, IP, and port matchers.
 5. Apply direct rules, including the destination-port 123 direct matcher and all custom and upstream direct matchers.
-6. Apply custom and upstream proxy rules, then route any remaining domain traffic to `PROXY`.
-7. Send traffic with no earlier match to `PROXY`.
+6. Apply custom and upstream proxy rules.
+7. Use `route.final` to send all unmatched connections to `PROXY`, whether the destination is a domain or an IP address.
 
-DNS reverse mapping lets sing-box associate resolved IP addresses with domain names. A domain classified for proxy can still match a higher-priority reject or direct rule. For example, the current upstream direct range `3479:19301` includes port 8080. A connection to a proxy domain on that port goes direct unless rejected. Only connections remaining after all explicit rules use the domain fallback or `route.final`.
+DNS reverse mapping lets sing-box associate resolved IP addresses with domain names. A domain classified for proxy can still match a higher-priority reject or direct rule. For example, the current upstream direct range `3479:19301` includes port 8080. A connection to a proxy domain on that port goes direct unless rejected.
 
 A destination-port rule cannot select a DNS resolver because the destination port is not known when the DNS query is made. Port 123 connections still use the configured domain DNS rule and fallback; their connection routing then applies reject priority first and direct priority before proxy.
 

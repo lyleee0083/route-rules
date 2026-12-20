@@ -309,8 +309,10 @@ func TestRejectRuntimeDrift(t *testing.T) {
 				}
 			}
 		},
-		"insecure DNS":   func(c *runtimeConfig) { c.DNS.Servers[0].TLS.Insecure = true },
-		"wrong resolver": func(c *runtimeConfig) { c.Route.Resolver = "dns-cloudflare" },
+		"insecure DNS":        func(c *runtimeConfig) { c.DNS.Servers[0].TLS.Insecure = true },
+		"wrong resolver":      func(c *runtimeConfig) { c.Route.Resolver = "dns-cloudflare" },
+		"missing route final": func(c *runtimeConfig) { c.Route.Final = "" },
+		"direct route final":  func(c *runtimeConfig) { c.Route.Final = "DIRECT" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, _, _ := makeReferenceFixture(t)
@@ -338,8 +340,11 @@ func TestRejectPolicyDrift(t *testing.T) {
 				}
 			}
 		},
-		"wrong DNS response":     func(c *runtimeConfig) { c.DNS.Rules[0].NoDrop = false },
-		"scoped fallback":        func(c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
+		"wrong DNS response": func(c *runtimeConfig) { c.DNS.Rules[0].NoDrop = false },
+		"scoped proxy":       func(c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
+		"redundant proxy route": func(c *runtimeConfig) {
+			c.Route.Rules = append(c.Route.Rules, routeRule{Action: "route", Outbound: "PROXY"})
+		},
 		"reordered declarations": func(c *runtimeConfig) { refs := c.Route.RuleSet; refs[0], refs[1] = refs[1], refs[0] },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -354,6 +359,9 @@ func TestRejectPolicyDrift(t *testing.T) {
 }
 
 func TestRejectUnmodeledConditions(t *testing.T) {
+	if json.Unmarshal([]byte(`{"domain_regex":[".*"],"action":"route","outbound":"PROXY"}`), &routeRule{}) == nil {
+		t.Fatal("accepted an inline domain fallback in addition to route.final")
+	}
 	for _, dst := range []any{&dnsRule{}, &routeRule{}} {
 		if json.Unmarshal([]byte(`{"rule_set":["dns-custom-direct"],"invert":true}`), dst) == nil {
 			t.Fatal("ignored inverted policy")

@@ -331,13 +331,6 @@
         ],
         "action": "route",
         "outbound": "PROXY"
-      },
-      {
-        "domain_regex": [
-          ".+"
-        ],
-        "action": "route",
-        "outbound": "PROXY"
       }
     ],
     "final": "PROXY",
