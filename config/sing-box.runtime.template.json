@@ -254,18 +254,6 @@
       },
       {
         "rule_set": [
-          "dns-custom-reject"
-        ],
-        "action": "reject"
-      },
-      {
-        "rule_set": [
-          "dns-upstream-reject"
-        ],
-        "action": "reject"
-      },
-      {
-        "rule_set": [
           "route-custom-reject"
         ],
         "action": "reject"
@@ -285,38 +273,10 @@
       },
       {
         "rule_set": [
-          "dns-custom-direct"
-        ],
-        "action": "route",
-        "outbound": "DIRECT"
-      },
-      {
-        "rule_set": [
-          "dns-upstream-direct"
-        ],
-        "action": "route",
-        "outbound": "DIRECT"
-      },
-      {
-        "rule_set": [
           "route-upstream-direct"
         ],
         "action": "route",
         "outbound": "DIRECT"
-      },
-      {
-        "rule_set": [
-          "dns-custom-proxy"
-        ],
-        "action": "route",
-        "outbound": "PROXY"
-      },
-      {
-        "rule_set": [
-          "dns-upstream-proxy"
-        ],
-        "action": "route",
-        "outbound": "PROXY"
       },
       {
         "rule_set": [

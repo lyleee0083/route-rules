@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -181,6 +182,37 @@ func TestCheckDNSDomainRoutingEnforcesGlobalPriorityAndPort123(t *testing.T) {
 	}
 }
 
+func TestPolicySetsStayInTheirOwnRules(t *testing.T) {
+	config, _, _ := makeReferenceFixture(t)
+	outputs := makePolicyOutputFixture(config)
+	// A port-only direct set has no DNS counterpart.
+	delete(outputs, "dns-custom-direct")
+	config.DNS.Rules = slices.DeleteFunc(config.DNS.Rules, func(rule dnsRule) bool {
+		return slices.Contains(rule.RuleSet, "dns-custom-direct")
+	})
+	config.Route.RuleSet = slices.DeleteFunc(config.Route.RuleSet, func(ref setReference) bool {
+		return ref.Tag == "dns-custom-direct"
+	})
+	if err := checkDNSDomainRouting(config, outputs); err != nil {
+		t.Fatalf("port-only direct rule rejected: %v", err)
+	}
+
+	for _, rule := range config.DNS.Rules {
+		extra := routeRule{RuleSet: rule.RuleSet, Action: rule.Action}
+		switch rule.Server {
+		case "dns-alidns":
+			extra.Outbound = "DIRECT"
+		case "dns-cloudflare":
+			extra.Outbound = "PROXY"
+		}
+		modified := config
+		modified.Route.Rules = append(config.Route.Rules, extra)
+		if checkDNSDomainRouting(modified, outputs) == nil {
+			t.Fatalf("accepted duplicate DNS set in route.rules: %v", rule.RuleSet)
+		}
+	}
+}
+
 func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
 	config, _, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
@@ -190,7 +222,7 @@ func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
 			switch tag {
 			case "route-custom-direct":
 				directIndex = index
-			case "dns-custom-proxy":
+			case "route-custom-proxy":
 				proxyIndex = index
 			}
 		}
@@ -340,8 +372,12 @@ func TestRejectPolicyDrift(t *testing.T) {
 				}
 			}
 		},
-		"wrong DNS response": func(c *runtimeConfig) { c.DNS.Rules[0].NoDrop = false },
-		"scoped proxy":       func(c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
+		"route set in DNS":        func(c *runtimeConfig) { c.DNS.Rules[0].RuleSet = []string{"route-custom-reject"} },
+		"DNS set in route":        func(c *runtimeConfig) { c.Route.Rules[3].RuleSet = []string{"dns-custom-reject"} },
+		"missing DNS rule":        func(c *runtimeConfig) { c.DNS.Rules = c.DNS.Rules[1:] },
+		"missing DNS declaration": func(c *runtimeConfig) { c.Route.RuleSet = c.Route.RuleSet[1:] },
+		"wrong DNS response":      func(c *runtimeConfig) { c.DNS.Rules[0].NoDrop = false },
+		"scoped proxy":            func(c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
 		"redundant proxy route": func(c *runtimeConfig) {
 			c.Route.Rules = append(c.Route.Rules, routeRule{Action: "route", Outbound: "PROXY"})
 		},

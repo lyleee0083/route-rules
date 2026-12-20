@@ -706,6 +706,12 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	}
 	var declarations []string
 	var dns []dnsRule
+	routes := []routeRule{
+		{Action: "reject", IPCIDR: []string{"::/0"}},
+		{Action: "hijack-dns", IPCIDR: []string{"172.19.0.2/32"}, Port: []uint16{53}},
+		{Action: "sniff"},
+	}
+	// Both policies share declarations and priority. Each evaluates only its own sets.
 	for _, purpose := range []string{"dns", "route"} {
 		for _, action := range []string{"reject", "direct", "proxy"} {
 			for _, source := range []string{"custom", "upstream"} {
@@ -714,7 +720,12 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 					continue
 				}
 				declarations = append(declarations, tag)
-				if purpose != "dns" {
+				if purpose == "route" {
+					rule := routeRule{RuleSet: []string{tag}, Action: "reject"}
+					if action != "reject" {
+						rule.Action, rule.Outbound = "route", strings.ToUpper(action)
+					}
+					routes = append(routes, rule)
 					continue
 				}
 				rule := dnsRule{RuleSet: []string{tag}, Action: "route"}
@@ -750,30 +761,6 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	}
 	// Compare complete rules. A port or IP condition on a policy rule can
 	// silently narrow its match even when the action order is correct.
-	routes := []routeRule{
-		{Action: "reject", IPCIDR: []string{"::/0"}},
-		{Action: "hijack-dns", IPCIDR: []string{"172.19.0.2/32"}, Port: []uint16{53}},
-		{Action: "sniff"},
-	}
-	for _, tag := range []string{
-		"dns-custom-reject", "dns-upstream-reject", "route-custom-reject", "route-upstream-reject",
-		"route-custom-direct", "dns-custom-direct", "dns-upstream-direct", "route-upstream-direct",
-		"dns-custom-proxy", "dns-upstream-proxy", "route-custom-proxy", "route-upstream-proxy",
-	} {
-		if outputs[tag].count() == 0 {
-			continue
-		}
-		rule := routeRule{RuleSet: []string{tag}, Action: "route"}
-		switch {
-		case strings.HasSuffix(tag, "-reject"):
-			rule.Action = "reject"
-		case strings.HasSuffix(tag, "-direct"):
-			rule.Outbound = "DIRECT"
-		default:
-			rule.Outbound = "PROXY"
-		}
-		routes = append(routes, rule)
-	}
 	if len(routes) != len(config.Route.Rules) {
 		return fmt.Errorf("unsupported route action/outbound or missing policy: got %d rules, want %d", len(config.Route.Rules), len(routes))
 	}

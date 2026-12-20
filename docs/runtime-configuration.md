@@ -20,6 +20,8 @@ The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudfl
 
 ## Route order and domain association
 
+The shared `route.rule_set` array declares both families of SRS files. Only `dns.rules` evaluates `dns-*` sets. Connection rules in `route.rules` evaluate `route-*` sets, which already contain the same domain matchers alongside any IP and port matchers. Both policies evaluate custom before upstream within each action.
+
 The runtime applies the following stages in order.
 
 1. Reject destination IPv6 `::/0`.
