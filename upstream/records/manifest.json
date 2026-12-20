@@ -52,8 +52,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217heidai/adblocksingbox.srs",
-      "size_bytes": 2431296,
-      "sha256": "781b67a6712486b55a6dc6086e93d173d4642edc7444cf9a8a76843cce210539"
+      "size_bytes": 2433075,
+      "sha256": "970da198f344f974ebb5a675ce88f1cc458ba483ede726353304691ce1b90306"
     },
     {
       "path": "upstream/data/README.md",
@@ -124,8 +124,8 @@
   "records": [
     {
       "path": "upstream/records/217heidai/adblocksingbox.json",
-      "size_bytes": 9054381,
-      "sha256": "1a0e0a9fb696f806184eaa56ef15b99c90b647927c4dcd4c94c06a9bcf474540"
+      "size_bytes": 9062690,
+      "sha256": "c65d11d9ce0dc123c354d6007822517d6f86a27f4f6692b2b87caf4299d86b5b"
     },
     {
       "path": "upstream/records/aethersailor/index.json",
