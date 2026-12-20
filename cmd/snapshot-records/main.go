@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -13,11 +14,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/pathcheck"
 	"github.com/lyleee0083/route-rules/internal/recordpath"
+	"github.com/lyleee0083/route-rules/internal/ruleset"
 )
 
 type fileDigest struct {
@@ -73,7 +76,7 @@ func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, s
 		{cnAPNIC, filepath.Join(recordsDir, "clang", "all_cn_apnic.txt")},
 	} {
 		if err := normalizeCIDRs(input.source, input.output); err != nil {
-			return fmt.Errorf("record %s: %w", input.source, err)
+			return fmt.Errorf("record IPv4 prefixes: %w", err)
 		}
 	}
 	for _, name := range []string{
@@ -88,15 +91,8 @@ func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, s
 			return err
 		}
 	}
-	raw, err := digestTree(dataDir, "upstream/data", nil)
+	raw, records, err := inspectRecords(dataDir, recordsDir)
 	if err != nil {
-		return err
-	}
-	records, err := digestTree(recordsDir, "upstream/records", map[string]bool{"manifest.json": true, "README.md": true})
-	if err != nil {
-		return err
-	}
-	if err := validateSources(raw, records); err != nil {
 		return err
 	}
 	manifest := recordManifest{
@@ -171,6 +167,72 @@ func validateSources(raw, records []fileDigest) error {
 	return nil
 }
 
+// Run the same content checks before writing and before accepting a manifest.
+func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, error) {
+	raw, err := digestTree(dataDir, "upstream/data", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	records, err := digestTree(recordsDir, "upstream/records", map[string]bool{"manifest.json": true, "README.md": true})
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := validateSources(raw, records); err != nil {
+		return nil, nil, err
+	}
+
+	for _, entry := range records {
+		name := strings.TrimPrefix(entry.Path, "upstream/records/")
+		switch {
+		case strings.HasPrefix(name, "clang/"):
+			if err := checkCIDRRecord(filepath.Join(dataDir, name), filepath.Join(recordsDir, name)); err != nil {
+				return nil, nil, err
+			}
+		case strings.HasPrefix(name, "217heidai/"), strings.HasPrefix(name, "aethersailor/rules/"):
+			if err := checkProviderRecord(filepath.Join(recordsDir, name)); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return raw, records, nil
+}
+
+func checkCIDRRecord(input, record string) error {
+	want, err := normalizedCIDRs(input)
+	if err != nil {
+		return err
+	}
+	got, err := os.ReadFile(record)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(got, want) {
+		return fmt.Errorf("%s differs from normalized snapshot %s", record, input)
+	}
+	return nil
+}
+
+// Required provider inputs must contain matchers. Derived policy groups may be empty.
+func checkProviderRecord(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	source, err := ruleset.Decode(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if source.Version < 1 || source.Version > 3 || len(source.Rules) == 0 {
+		return fmt.Errorf("%s: unsupported or empty provider rule set", path)
+	}
+	for i, rule := range source.Rules {
+		if _, _, err := rule.Matcher(); err != nil {
+			return fmt.Errorf("%s: rule %d: %w", path, i+1, err)
+		}
+	}
+	return nil
+}
+
 func checkManifest(dataDir, recordsDir string) error {
 	if err := pathcheck.CheckDirectory(recordsDir); err != nil {
 		return err
@@ -194,8 +256,11 @@ func checkManifest(dataDir, recordsDir string) error {
 	if expected.SchemaVersion != 2 || len(expected.SourceRecords) == 0 {
 		return fmt.Errorf("unsupported or incomplete manifest schema %d", expected.SchemaVersion)
 	}
+	if len(expected.Tools) != 2 || len(expected.ToolSHA256) != 2 {
+		return errors.New("manifest must list exactly sing-box and mihomo with their digests")
+	}
 	for _, name := range []string{"sing-box", "mihomo"} {
-		if expected.Tools[name] == "" {
+		if strings.TrimSpace(expected.Tools[name]) == "" {
 			return fmt.Errorf("manifest is missing the %s version", name)
 		}
 		if !validSHA256(expected.ToolSHA256[name]) {
@@ -205,30 +270,23 @@ func checkManifest(dataDir, recordsDir string) error {
 	if !reflect.DeepEqual(expected.SourceRecords, sourceMapping()) {
 		return errors.New("manifest source mapping differs from canonical input and record paths")
 	}
-	raw, err := digestTree(dataDir, "upstream/data", nil)
+	raw, records, err := inspectRecords(dataDir, recordsDir)
 	if err != nil {
 		return err
 	}
-	records, err := digestTree(recordsDir, "upstream/records", map[string]bool{"manifest.json": true, "README.md": true})
-	if err != nil {
-		return err
-	}
-	if err := validateSources(raw, records); err != nil {
-		return err
-	}
-	if !equalDigests(raw, expected.RawSnapshots) {
+	if !slices.Equal(raw, expected.RawSnapshots) {
 		return errors.New("raw upstream snapshots do not match records manifest; regenerate data records")
 	}
-	if !equalDigests(records, expected.Records) {
+	if !slices.Equal(records, expected.Records) {
 		return errors.New("upstream data records do not match records manifest")
 	}
 	return nil
 }
 
-func normalizeCIDRs(input, output string) error {
+func normalizedCIDRs(input string) ([]byte, error) {
 	file, err := os.Open(input)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer file.Close()
 	values := make(map[string]struct{})
@@ -241,22 +299,33 @@ func normalizeCIDRs(input, output string) error {
 		}
 		prefix, err := netip.ParsePrefix(value)
 		if err != nil || !prefix.Addr().Is4() {
-			return fmt.Errorf("%s:%d: expected IPv4 CIDR, got %q", input, line, value)
+			return nil, fmt.Errorf("%s:%d: expected IPv4 CIDR, got %q", input, line, value)
 		}
 		values[prefix.Masked().String()] = struct{}{}
 	}
 	if err := scanner.Err(); err != nil {
-		return err
+		return nil, err
+	}
+	if len(values) == 0 {
+		return nil, fmt.Errorf("%s: no IPv4 prefixes", input)
 	}
 	normalized := make([]string, 0, len(values))
 	for value := range values {
 		normalized = append(normalized, value)
 	}
 	sort.Strings(normalized)
+	return []byte(strings.Join(normalized, "\n") + "\n"), nil
+}
+
+func normalizeCIDRs(input, output string) error {
+	data, err := normalizedCIDRs(input)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(output, []byte(strings.Join(normalized, "\n")+"\n"), 0o644)
+	return os.WriteFile(output, data, 0o644)
 }
 
 func writeCanonicalJSON(input, output string) error {
@@ -320,6 +389,9 @@ func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, err
 		if err != nil {
 			return err
 		}
+		if len(data) == 0 && rel != "README.md" {
+			return fmt.Errorf("empty upstream file %s", path)
+		}
 		sum := sha256.Sum256(data)
 		result = append(result, fileDigest{
 			Path:      filepath.ToSlash(filepath.Join(prefix, rel)),
@@ -333,18 +405,6 @@ func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, err
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Path < result[j].Path })
 	return result, nil
-}
-
-func equalDigests(left, right []fileDigest) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for i := range left {
-		if left[i] != right[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func validSHA256(value string) bool {

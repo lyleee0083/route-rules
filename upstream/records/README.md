@@ -19,7 +19,9 @@ JSONL rows are sorted and deduplicated. Each row is a complete source data recor
 
 `manifest.json` records the SHA-256 and size of every retained raw snapshot and normalized data record, maps each upstream snapshot to its record paths, and records the sing-box and Mihomo versions and release-asset SHA-256 digests. The workflow verifies each tool archive against the digest returned by the matching GitHub release before extracting or executing it. The manifest has no generation timestamp, so identical inputs and tool versions produce no noise.
 
-The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot-records -check` before compiling; a changed raw snapshot with stale records, a modified record, a missing record, or an unlisted record stops the build.
+The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot-records -check` before compiling. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
+
+Both generation and verification replay the two Clang lists from raw snapshots and compare their normalized IPv4 records byte for byte. Each list must contain IPv4 prefixes. The adblock and mapped Aethersailor rule records must contain matchers, with exactly one matcher kind per rule. These checks apply to required inputs. A derived policy group can still be empty after filtering.
 
 The exact sing-box version and release-asset digest used to decompile the adblock source are also used to compile final SRS outputs. The Mihomo version and release-asset digest used to convert MRS are retained in the manifest for review.
 

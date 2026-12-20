@@ -30,6 +30,21 @@ func TestRejectAmbiguousManifest(t *testing.T) {
 	}
 }
 
+func TestManifestRejectsStaleToolMetadata(t *testing.T) {
+	dir := t.TempDir()
+	m := recordManifest{SchemaVersion: 2, SourceRecords: sourceMapping(), Tools: map[string]string{"sing-box": "1.14.10", "mihomo": "v1.19.35"}, ToolSHA256: map[string]string{"sing-box": strings.Repeat("1", 64), "mihomo": strings.Repeat("2", 64)}}
+	for _, fields := range []map[string]string{m.Tools, m.ToolSHA256} {
+		fields["obsolete"] = "old"
+		if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkManifest(dir, dir); err == nil || !strings.Contains(err.Error(), "exactly sing-box and mihomo") {
+			t.Fatalf("expected tool metadata error, got %v", err)
+		}
+		delete(fields, "obsolete")
+	}
+}
+
 func TestSourceMappingRequiresEveryRecord(t *testing.T) {
 	var raw, records []fileDigest
 	for k, v := range sourceMapping() {
@@ -61,5 +76,55 @@ func TestDigestTreeRejectsLinks(t *testing.T) {
 	}
 	if _, err := digestTree(root, "records", nil); err == nil {
 		t.Fatal("accepted symlink")
+	}
+}
+
+func TestCIDRRecordReplay(t *testing.T) {
+	dir := t.TempDir()
+	raw, record := filepath.Join(dir, "raw"), filepath.Join(dir, "record")
+	write := func(path, value string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(raw, "# test\n198.51.100.1/24\n192.0.2.0/24\n198.51.100.0/24\n")
+	if err := normalizeCIDRs(raw, record); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkCIDRRecord(raw, record); err != nil {
+		t.Fatal(err)
+	}
+	write(record, "192.0.2.0/24\n")
+	if checkCIDRRecord(raw, record) == nil {
+		t.Fatal("accepted partial record")
+	}
+	for _, empty := range []string{"", "# no IPv4 data\n", "2001:db8::/32\n"} {
+		write(raw, empty)
+		if normalizeCIDRs(raw, record) == nil || checkCIDRRecord(raw, record) == nil {
+			t.Fatal("accepted missing IPv4 data")
+		}
+	}
+}
+
+func TestRequiredProviderRecords(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "provider.json")
+	for _, tc := range []struct {
+		input string
+		valid bool
+	}{
+		{`{"version":3,"rules":[{"domain":"example.org"}]}`, true},
+		{`{"version":2,"rules":[{"source_port":[41641]}]}`, true},
+		{`{"version":2,"rules":[]}`, false},
+		{`{"version":2,"rules":[{}]}`, false},
+		{`{"version":2,"rules":[{"domain":null}]}`, false},
+		{`{"version":2,"rules":[{"domain":"example.org","port":443}]}`, false},
+	} {
+		if err := os.WriteFile(file, []byte(tc.input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkProviderRecord(file); (err == nil) != tc.valid {
+			t.Errorf("%s: %v", tc.input, err)
+		}
 	}
 }

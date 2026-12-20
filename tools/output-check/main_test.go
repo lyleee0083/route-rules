@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
 	"slices"
@@ -138,11 +136,8 @@ func makeReferenceFixture(t *testing.T) (runtimeConfig, string, map[string]match
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !jsontext.Value(data).IsValid() {
-		t.Fatal("invalid template or duplicate JSON key")
-	}
 	var config runtimeConfig
-	if err := json.Unmarshal(data, &config); err != nil {
+	if err := decodeFields(data, &config); err != nil {
 		t.Fatal(err)
 	}
 
@@ -391,8 +386,51 @@ func makePolicyOutputFixture(config runtimeConfig) map[string]matcherSets {
 	return outputs
 }
 
+func TestRejectBypassBeforePolicyMatching(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "config", "sing-box.runtime.template.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ from, to string }{
+		{`"auto_route": true`, `"auto_route": true, "route_exclude_address":["192.0.2.0/24"]`},
+		{`"disable_cache": false`, `"disable_cache": false, "strategy":"ipv6_only"`},
+		{`"level": "warn"`, `"level":"debug","level":"warn"`},
+		{`"services":`, `"experimental":{"clash_api":{}}, "services":`},
+	} {
+		changed := strings.Replace(string(data), tc.from, tc.to, 1)
+		if changed == string(data) || decodeFields([]byte(changed), &runtimeConfig{}) == nil {
+			t.Errorf("unchecked mutation %s", tc.to)
+		}
+	}
+}
+
+func TestPublicExamples(t *testing.T) {
+	path := filepath.Join("..", "..", "config", "sing-box-outbound-examples.json")
+	if err := checkOutboundExamples(path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"anytls.example.invalid", "REDACTED_SHADOWSOCKS_PASSWORD", "00000000-0000-4000-8000-000000000000", "xudp"} {
+		changed := strings.Replace(string(data), field, "changed-value", 1)
+		file := filepath.Join(t.TempDir(), "examples.json")
+		if err := os.WriteFile(file, []byte(changed), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkOutboundExamples(file); err == nil || strings.Contains(err.Error(), "changed-value") {
+			t.Errorf("expected redacted error for %s", field)
+		}
+	}
+}
+
 func TestRejectRuntimeDrift(t *testing.T) {
 	for name, change := range map[string]func(*runtimeConfig){
+		"TUN tag":            func(c *runtimeConfig) { c.Inbounds[0].Tag = "other" },
+		"changed endpoint":   func(c *runtimeConfig) { c.Outbounds[0].Server = "other.example.invalid" },
+		"changed TLS name":   func(c *runtimeConfig) { c.Outbounds[0].TLS.ServerName = "other.example.invalid" },
+		"unexpected detour":  func(c *runtimeConfig) { c.Outbounds[0].Detour = "DIRECT" },
 		"no IPv6 address":    func(c *runtimeConfig) { c.Inbounds[0].Address = c.Inbounds[0].Address[:1] },
 		"wrong IPv4 network": func(c *runtimeConfig) { c.Inbounds[0].Address[0] = "192.0.2.1/30" },
 		"extra inbound":      func(c *runtimeConfig) { c.Inbounds = append(c.Inbounds, c.Inbounds[0]) },
@@ -464,11 +502,11 @@ func TestRejectPolicyDrift(t *testing.T) {
 }
 
 func TestRejectUnmodeledConditions(t *testing.T) {
-	if json.Unmarshal([]byte(`{"domain_regex":[".*"],"action":"route","outbound":"PROXY"}`), &routeRule{}) == nil {
+	if decodeFields([]byte(`{"domain_regex":[".*"],"action":"route","outbound":"PROXY"}`), &routeRule{}) == nil {
 		t.Fatal("accepted an inline domain fallback in addition to route.final")
 	}
 	for _, dst := range []any{&dnsRule{}, &routeRule{}} {
-		if json.Unmarshal([]byte(`{"rule_set":["dns-custom-direct"],"invert":true}`), dst) == nil {
+		if decodeFields([]byte(`{"rule_set":["dns-custom-direct"],"invert":true}`), dst) == nil {
 			t.Fatal("ignored inverted policy")
 		}
 	}

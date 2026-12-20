@@ -59,30 +59,39 @@ type dnsRule struct {
 	Race    bool     `json:"race"`
 }
 
+type exampleEndpoint struct {
+	Server         string `json:"server"`
+	Port           uint16 `json:"server_port"`
+	Password       string `json:"password"`
+	UUID           string `json:"uuid"`
+	Method         string `json:"method"`
+	PacketEncoding string `json:"packet_encoding"`
+}
+
 type outboundSecurity struct {
-	Members []string `json:"outbounds"`
-	Default string   `json:"default"`
-	Detour  string   `json:"detour"`
-	Type    string   `json:"type"`
-	Tag     string   `json:"tag"`
-	TLS     struct {
+	exampleEndpoint
+	IdleInterval string   `json:"idle_session_check_interval"`
+	IdleTimeout  string   `json:"idle_session_timeout"`
+	MinIdle      int      `json:"min_idle_session"`
+	Members      []string `json:"outbounds"`
+	Default      string   `json:"default"`
+	Detour       string   `json:"detour"`
+	Type         string   `json:"type"`
+	Tag          string   `json:"tag"`
+	TLS          struct {
+		ServerName string   `json:"server_name"`
+		ALPN       []string `json:"alpn"`
+		UTLS       struct {
+			Enabled     bool   `json:"enabled"`
+			Fingerprint string `json:"fingerprint"`
+		} `json:"utls"`
 		Enabled  bool `json:"enabled"`
 		Insecure bool `json:"insecure"`
 	} `json:"tls"`
 }
 
-// Policy predicates affect which connections can match. Reject additional
-// fields instead of silently ignoring them when checking the template.
-func (r *routeRule) UnmarshalJSON(data []byte) error {
-	type plain routeRule
-	return decodeFields(data, (*plain)(r))
-}
-
-func (r *dnsRule) UnmarshalJSON(data []byte) error {
-	type plain dnsRule
-	return decodeFields(data, (*plain)(r))
-}
-
+// Validate the entire public configuration. TUN exclusions and DNS options
+// can change traffic handling before any policy rule is evaluated.
 func decodeFields(data []byte, dst any) error {
 	return json.Unmarshal(data, dst, json.RejectUnknownMembers(true))
 }
@@ -100,6 +109,7 @@ type runtimeConfig struct {
 	} `json:"services"`
 	Outbounds []outboundSecurity `json:"outbounds"`
 	Inbounds  []struct {
+		Tag         string   `json:"tag"`
 		Address     []string `json:"address"`
 		Type        string   `json:"type"`
 		AutoRoute   bool     `json:"auto_route"`
@@ -156,7 +166,7 @@ func check(configPath, rulesDir, decompiledDir, sourceDir, examplesPath string) 
 		return fmt.Errorf("read runtime JSON: %w", err)
 	}
 	var config runtimeConfig
-	if err := json.Unmarshal(configData, &config); err != nil {
+	if err := decodeFields(configData, &config); err != nil {
 		return fmt.Errorf("parse runtime JSON: %w", err)
 	}
 	if err := checkRuntime(config); err != nil {
@@ -203,7 +213,7 @@ func checkRuntime(config runtimeConfig) error {
 	if config.Log.Disabled || config.Log.Level != "warn" {
 		return errors.New("runtime template must enable logging at warn level")
 	}
-	if err := checkOutboundTLS(config.Outbounds); err != nil {
+	if err := checkPublicOutbounds(config.Outbounds, true); err != nil {
 		return err
 	}
 	outbounds := make(map[string]outboundSecurity)
@@ -256,8 +266,8 @@ func checkRuntime(config runtimeConfig) error {
 	if !slices.Equal(tun.Address, []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}) {
 		return errors.New("TUN must retain the template IPv4 and IPv6 addresses")
 	}
-	if !tun.AutoRoute || !tun.StrictRoute || tun.DNSMode != "native" || !slices.Equal(tun.DNSAddress, []string{"172.19.0.2"}) {
-		return errors.New("TUN must enable auto_route/strict_route and native DNS at 172.19.0.2")
+	if tun.Tag != "tun-in" || !tun.AutoRoute || !tun.StrictRoute || tun.DNSMode != "native" || !slices.Equal(tun.DNSAddress, []string{"172.19.0.2"}) {
+		return errors.New("tun-in must enable auto_route/strict_route and native DNS at 172.19.0.2")
 	}
 	if config.DNS.Final != "dns-cloudflare" {
 		return fmt.Errorf("dns.final = %q, want dns-cloudflare", config.DNS.Final)
@@ -292,26 +302,56 @@ func checkOutboundExamples(path string) error {
 	var config struct {
 		Outbounds []outboundSecurity `json:"outbounds"`
 	}
-	if err := json.Unmarshal(data, &config); err != nil {
+	if err := decodeFields(data, &config); err != nil {
 		return fmt.Errorf("parse outbound examples: %w", err)
 	}
 	if len(config.Outbounds) == 0 {
 		return errors.New("outbound examples contain no outbounds")
 	}
-	return checkOutboundTLS(config.Outbounds)
+	return checkPublicOutbounds(config.Outbounds, false)
+}
+
+// Never print endpoint or credential values when a public placeholder changes.
+func checkPublicOutbounds(outbounds []outboundSecurity, runtime bool) error {
+	if err := checkOutboundTLS(outbounds); err != nil {
+		return err
+	}
+	expected := map[string]exampleEndpoint{
+		"anytls":      {Server: "anytls.example.invalid", Port: 443, Password: "REDACTED_ANYTLS_PASSWORD"},
+		"shadowsocks": {Server: "ss.example.invalid", Port: 8388, Password: "REDACTED_SHADOWSOCKS_PASSWORD", Method: "chacha20-ietf-poly1305"},
+		"vless":       {Server: "vless.example.invalid", Port: 443, UUID: "00000000-0000-4000-8000-000000000000", PacketEncoding: "xudp"},
+	}
+	for i, ob := range outbounds {
+		if runtime && (ob.Tag == "PROXY" || ob.Tag == "DIRECT") {
+			if ob.exampleEndpoint != (exampleEndpoint{}) || ob.TLS.ServerName != "" || ob.Detour != "" {
+				return fmt.Errorf("unexpected endpoint or detour on %s", ob.Tag)
+			}
+			continue
+		}
+		want, ok := expected[ob.Type]
+		serverName := ""
+		if ob.TLS.Enabled {
+			serverName = want.Server
+		}
+		if !ok || ob.Tag != "example-"+ob.Type || ob.Detour != "" ||
+			ob.exampleEndpoint != want || ob.TLS.ServerName != serverName {
+			return fmt.Errorf("outbound %d differs from the public placeholder", i+1)
+		}
+		delete(expected, ob.Type)
+	}
+	if len(expected) != 0 {
+		return errors.New("missing public outbound example")
+	}
+	return nil
 }
 
 func checkOutboundTLS(outbounds []outboundSecurity) error {
-	for _, outbound := range outbounds {
+	for i, outbound := range outbounds {
 		if (outbound.Type == "anytls" || outbound.Type == "vless") && !outbound.TLS.Enabled {
-			return fmt.Errorf("%s example %q must enable TLS", outbound.Type, outbound.Tag)
+			return fmt.Errorf("outbound %d must enable TLS", i+1)
 		}
 		if outbound.TLS.Insecure {
-			name := outbound.Tag
-			if name == "" {
-				name = outbound.Type
-			}
-			return fmt.Errorf("outbound %q disables TLS certificate verification", name)
+			return fmt.Errorf("outbound %d disables TLS certificate verification", i+1)
 		}
 	}
 	return nil

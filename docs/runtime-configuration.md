@@ -6,7 +6,7 @@
 
 The Actions artifact contains the rendered runtime JSON and non-empty SRS files under `config/`. Preserve that directory structure when extracting it. The build removes references to rule sets that are empty and therefore have no SRS file. For local use, copy the template and replace its placeholder nodes locally. Keep subscriptions, node addresses, credentials, and certificate data out of the repository and build artifacts.
 
-The build checks that the rendered template enables logging at `warn` and that every example proxy appears in the `PROXY` selector. Use `debug` temporarily in a local copy to trace routing decisions.
+The build checks that the rendered template enables logging at `warn` and that every example proxy appears in the `PROXY` selector. The public configuration checks reject unrecognized fields, including TUN route exclusions or DNS strategies that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
 
 ## sing-box Dashboard
 
@@ -22,7 +22,7 @@ The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudfl
 
 ## Route order and domain association
 
-The shared `route.rule_set` array declares both families of SRS files. Only `dns.rules` evaluates `dns-*` sets. Connection rules in `route.rules` evaluate `route-*` sets, which already contain the same domain matchers alongside any IP and port matchers. Both policies evaluate custom before upstream within each action.
+The shared `route.rule_set` array declares both families of SRS files. Only `dns.rules` evaluates `dns-*` sets. Connection rules in `route.rules` evaluate `route-*` sets, which already contain the same domain matchers alongside any IP and port matchers. Both policies evaluate all custom actions before any upstream action. Within each source, reject precedes direct, followed by proxy.
 
 The runtime applies the following stages in order.
 
@@ -43,4 +43,4 @@ A destination-port rule cannot select a DNS resolver because the destination por
 
 ## Outbound examples
 
-The build runs `sing-box check` on the [outbound examples](../config/sing-box-outbound-examples.json) as well as the rendered template. The build requires TLS with certificate verification for the public AnyTLS and VLESS examples. The VLESS example uses XUDP packet encoding. Replace placeholder endpoints and credentials in a local copy before use.
+The build runs `sing-box check` on the [outbound examples](../config/sing-box-outbound-examples.json) as well as the rendered template. The build requires TLS with certificate verification for the public AnyTLS and VLESS examples. The VLESS example uses XUDP packet encoding. The public template and standalone examples must retain the approved example endpoints, placeholder credentials and TLS names. Replace them in a local copy before use.
