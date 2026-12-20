@@ -112,13 +112,13 @@
     },
     {
       "path": "upstream/data/loyalsoldier/geosite.dat",
-      "size_bytes": 11838858,
-      "sha256": "c2ca0b42b2589dc224db3c9d7edc98c724b27e728b54207866a0689383b3a174"
+      "size_bytes": 11860592,
+      "sha256": "5432e15b638ea2a1166afe87ffe14deacec2ad221871a1a1aab2594da56bf28b"
     },
     {
       "path": "upstream/data/loyalsoldier/release.json",
       "size_bytes": 218,
-      "sha256": "806d35f8d942da1ae4383fa146cc4316cb1c838cca5256b5f0b851fa2829571d"
+      "sha256": "d221aa302034a0651b757f3233ee92ac2be9e82fe878a58c4748497f9ef7c049"
     }
   ],
   "records": [
@@ -164,13 +164,13 @@
     },
     {
       "path": "upstream/records/build/route-upstream-direct-source.json",
-      "size_bytes": 2784323,
-      "sha256": "fc6c23f01315e6cee3054d354fe2b181dc232d241d8473168d20c3c2704fac38"
+      "size_bytes": 2784348,
+      "sha256": "25afce8e546a32e082ea32c0b30f74f5e37b8ad81ee37256e17f9652f7a087cf"
     },
     {
       "path": "upstream/records/build/route-upstream-proxy-source.json",
-      "size_bytes": 776934,
-      "sha256": "4fc502b450155060543b88077d86b9fa4a701a5f3e75a5dabd65a1559631a7a2"
+      "size_bytes": 777238,
+      "sha256": "d8561547319f001a37bd59d7524441dbce375f8e92e9d115b3f92165993e69c8"
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
@@ -185,7 +185,7 @@
     {
       "path": "upstream/records/loyalsoldier/geodata-content-snapshot.json",
       "size_bytes": 12990,
-      "sha256": "dc87005d4f8a9a61fa2794b4f1611d0c7014b25e08c3a0a6cac230d3a7bf6627"
+      "sha256": "cdd4bf5e8ec58e394fe8518aba3efda9abf9b9c2cdf22e3d9b8688266fba3524"
     },
     {
       "path": "upstream/records/loyalsoldier/geoip.jsonl",
@@ -194,8 +194,8 @@
     },
     {
       "path": "upstream/records/loyalsoldier/geosite.jsonl",
-      "size_bytes": 42172820,
-      "sha256": "de6fac6d6bcee9b51a93fd768408dcbfb403422fd41b5626430b1efbe7089cd3"
+      "size_bytes": 42253469,
+      "sha256": "b5f38c95a29d8c71ff2df14488669939d49399640bdd87770f9421068641a2dd"
     }
   ]
 }

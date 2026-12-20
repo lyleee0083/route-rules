@@ -1,14 +1,14 @@
 {
   "release": {
-    "tag": "202612182203",
+    "tag": "202612192203",
     "sha256": {
       "geoip.dat": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef",
-      "geosite.dat": "c2ca0b42b2589dc224db3c9d7edc98c724b27e728b54207866a0689383b3a174"
+      "geosite.dat": "5432e15b638ea2a1166afe87ffe14deacec2ad221871a1a1aab2594da56bf28b"
     }
   },
   "category_counts": {
     "geoip": 261,
-    "geosite": 1568
+    "geosite": 1569
   },
   "mapped_categories": [
     {
@@ -97,8 +97,8 @@
       },
       "source": "GEOSITE:category-ai-!cn",
       "action": "proxy",
-      "matcher_count": 186,
-      "sha256": "caf59727894000a2b84896fa2793fc24641d4837579a197521773fd35f29c796"
+      "matcher_count": 194,
+      "sha256": "0154671674ef39be3fc407a21267f0e5fcd170d53cc57c139c76057124a90015"
     },
     {
       "source": "GEOSITE:category-ai-cn",
@@ -136,14 +136,14 @@
       },
       "source": "GEOSITE:category-dev",
       "action": "proxy",
-      "matcher_count": 625,
-      "sha256": "65c710ff6056e6ebea894a40e4ef091feba04e0b030af0ff2aa40f9ed9048902"
+      "matcher_count": 658,
+      "sha256": "976c28c550681ceac9db9f99a18178615594b0928625b8f2fad7aae609744237"
     },
     {
       "source": "GEOSITE:category-ecommerce",
       "action": "proxy",
-      "matcher_count": 1329,
-      "sha256": "dd47e3c823e84281a0f780b6a8b574879becd5932b77f2ce0fcf4b96818689c7"
+      "matcher_count": 1331,
+      "sha256": "1107fae0420c5b882aa1d2c8644bc9be952298ab165808caeafb7c114c8ddaf2"
     },
     {
       "source": "GEOSITE:category-emby",
@@ -236,8 +236,8 @@
       },
       "source": "GEOSITE:cn",
       "action": "direct",
-      "matcher_count": 108177,
-      "sha256": "6a3bc92ad83476294aa73563178a2c5aedbc325f8d4907220faa0c7da4935b9f"
+      "matcher_count": 108178,
+      "sha256": "2d8fe608bc65fd3f9dc4284355fccea6cbe4d9cda328247aa091478d4c35422f"
     },
     {
       "source": "GEOSITE:discord",
@@ -264,12 +264,12 @@
         "apple-tvplus": 0,
         "bahamut": 2,
         "bing": 30,
-        "category-ai-!cn": 159,
+        "category-ai-!cn": 167,
         "category-communication": 156,
         "category-container": 6,
         "category-cryptocurrency": 240,
-        "category-dev": 584,
-        "category-ecommerce": 1211,
+        "category-dev": 617,
+        "category-ecommerce": 1213,
         "category-entertainment": 1825,
         "category-media": 1573,
         "category-scholar-!cn": 386,
@@ -297,8 +297,8 @@
       },
       "source": "GEOSITE:geolocation-!cn",
       "action": "proxy",
-      "matcher_count": 17652,
-      "sha256": "c9309096111375fe45848a344e62cdada46c1431dee34ddef448c475542a770b"
+      "matcher_count": 17623,
+      "sha256": "6a09ada94099402402112c1f62e0aaa76b71c72c853226eafd5036b1422c6a02"
     },
     {
       "source": "GEOSITE:gfw",
