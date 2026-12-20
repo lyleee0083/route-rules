@@ -1,12 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -113,12 +112,6 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 			return stats, fmt.Errorf("write merged reject source: %w", err)
 		}
 	}
-	for _, action := range []string{"reject", "direct", "proxy"} {
-		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-custom-"+action+".json"), policies[action]); err != nil {
-			return stats, fmt.Errorf("write custom %s source: %w", action, err)
-		}
-	}
-
 	directUpstream, err := readMatcherRuleSet(directUpstreamPath)
 	if err != nil {
 		return stats, fmt.Errorf("read upstream direct rules: %w", err)
@@ -142,82 +135,47 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	mergeMatcherSets(higherThanProxy, policies["direct"])
 	mergeMatcherSets(higherThanProxy, directUpstream)
 	proxyUpstream = withoutCovered(proxyUpstream, higherThanProxy)
+	// Deduplicate only within the same upstream action and direction.
+	// The explicit custom destination-port 123 rule stays independent.
+	for _, set := range []matcherSets{directUpstream, proxyUpstream} {
+		for _, kind := range []string{"port", "source_port"} {
+			for value := range set[kind] {
+				if portCovered(kind, value, set) {
+					delete(set[kind], value)
+				}
+			}
+		}
+	}
 	stats.directValues = directUpstream.count()
 	stats.proxyValues = proxyUpstream.count()
 
-	routeReject := newMatcherSets()
-	mergeMatcherSets(routeReject, policies["reject"])
-	mergeMatcherSets(routeReject, upstreamRemaining)
-	routeDirect := newMatcherSets()
-	mergeMatcherSets(routeDirect, policies["direct"])
-	mergeMatcherSets(routeDirect, directUpstream)
-	routeDirect = withoutCovered(routeDirect, routeReject)
-	routeProxy := newMatcherSets()
-	mergeMatcherSets(routeProxy, policies["proxy"])
-	mergeMatcherSets(routeProxy, proxyUpstream)
-	higherThanRouteProxy := newMatcherSets()
-	mergeMatcherSets(higherThanRouteProxy, routeReject)
-	mergeMatcherSets(higherThanRouteProxy, routeDirect)
-	routeProxy = withoutCovered(routeProxy, higherThanRouteProxy)
-
-	// Rebuild DNS domain groups from the finalized route groups so both
-	// purposes obey the same reject > direct > proxy matcher uniqueness.
-	rejectDomains := selectDomainMatchers(routeReject)
-	directDomains := selectDomainMatchers(routeDirect)
-	proxyDomains := selectDomainMatchers(routeProxy)
-
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-upstream-direct-source.json"), directUpstream); err != nil {
-		return stats, fmt.Errorf("write upstream direct source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-upstream-proxy-source.json"), proxyUpstream); err != nil {
-		return stats, fmt.Errorf("write upstream proxy source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-final-direct-domains.json"), directDomains); err != nil {
-		return stats, fmt.Errorf("write direct DNS domain source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-final-proxy-domains.json"), proxyDomains); err != nil {
-		return stats, fmt.Errorf("write proxy DNS domain source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-custom-reject.json"), selectDomainMatchers(policies["reject"])); err != nil {
-		return stats, fmt.Errorf("write custom reject DNS source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-custom-direct.json"), selectDomainMatchers(policies["direct"])); err != nil {
-		return stats, fmt.Errorf("write custom direct DNS source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-custom-proxy.json"), selectDomainMatchers(policies["proxy"])); err != nil {
-		return stats, fmt.Errorf("write custom proxy DNS source: %w", err)
-	}
-	if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-final-reject-domains.json"), rejectDomains); err != nil {
-		return stats, fmt.Errorf("write reject DNS domain source: %w", err)
-	}
-
-	for _, output := range []struct {
+	// Keep the imported records intact. Each DNS source is the domain
+	// projection of the corresponding connection source.
+	for _, group := range []struct {
 		name string
-		sets matcherSets
+		set  matcherSets
 	}{
-		{"route-upstream-reject", upstreamRemaining},
-		{"route-upstream-direct", directUpstream},
-		{"route-upstream-proxy", proxyUpstream},
-		{"dns-upstream-reject", selectDomainMatchers(upstreamRemaining)},
-		{"dns-upstream-direct", selectDomainMatchers(directUpstream)},
-		{"dns-upstream-proxy", selectDomainMatchers(proxyUpstream)},
+		{"custom-reject", policies["reject"]},
+		{"custom-direct", policies["direct"]},
+		{"custom-proxy", policies["proxy"]},
+		{"upstream-reject", upstreamRemaining},
+		{"upstream-direct", directUpstream},
+		{"upstream-proxy", proxyUpstream},
 	} {
-		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, output.name+".json"), output.sets); err != nil {
-			return stats, fmt.Errorf("write %s source: %w", output.name, err)
+		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-"+group.name+".json"), group.set); err != nil {
+			return stats, fmt.Errorf("write route-%s: %w", group.name, err)
+		}
+		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-"+group.name+".json"), selectDomainMatchers(group.set)); err != nil {
+			return stats, fmt.Errorf("write dns-%s: %w", group.name, err)
 		}
 	}
-
 	return stats, nil
 }
 
-func selectDomainMatchers(sets ...matcherSets) matcherSets {
+func selectDomainMatchers(source matcherSets) matcherSets {
 	result := newMatcherSets()
-	for _, source := range sets {
-		for _, typeName := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
-			for value := range source[typeName] {
-				result.add(typeName, value)
-			}
-		}
+	for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
+		result[kind] = source[kind]
 	}
 	return result
 }
@@ -323,19 +281,7 @@ func readMatcherRuleSet(path string) (matcherSets, error) {
 }
 
 func decodeStrict(data []byte, destination any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(destination); err != nil {
-		return err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return errors.New("multiple JSON values")
-		}
-		return err
-	}
-	return nil
+	return jsonv2.Unmarshal(data, destination, jsonv2.RejectUnknownMembers(true))
 }
 
 func mergeRules(custom []inputRule, upstream []headlessRule) (matcherSets, map[string]matcherSets, generationStats, error) {

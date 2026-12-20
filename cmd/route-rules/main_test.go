@@ -74,7 +74,12 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 		}
 		return set
 	}
-	directPath := writeSource("direct.json", newSet(struct{ kind, value string }{"domain", "proxy-under-direct.example"}))
+	directPath := writeSource("direct.json", newSet(
+		struct{ kind, value string }{"domain", "proxy-under-direct.example"},
+		struct{ kind, value string }{"port", "7844"},
+		struct{ kind, value string }{"port_range", "3479:19301"},
+		struct{ kind, value string }{"source_port", "7844"},
+	))
 	proxyPath := writeSource("proxy.json", newSet(struct{ kind, value string }{"domain", "direct-over-proxy.example"}))
 	cnPath := filepath.Join(root, "cn.txt")
 	if err := os.WriteFile(cnPath, nil, 0o600); err != nil {
@@ -96,14 +101,17 @@ func TestGenerateKeepsGlobalActionPriorityAndPort123(t *testing.T) {
 	if _, ok := customDirect["port"]["123"]; !ok {
 		t.Fatal("destination port 123 was not emitted in the direct policy set")
 	}
-	upstreamDirect, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-direct-source.json"))
+	upstreamDirect, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-direct.json"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(upstreamDirect["port"]) != 0 || len(upstreamDirect["port_range"]) != 1 || len(upstreamDirect["source_port"]) != 1 {
+		t.Fatal("drop only single ports covered by a range in the same direction")
 	}
 	if _, ok := upstreamDirect["domain"]["proxy-under-direct.example"]; !ok {
 		t.Fatal("upstream direct matcher was suppressed by a lower-priority custom proxy matcher")
 	}
-	upstreamProxy, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-proxy-source.json"))
+	upstreamProxy, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-proxy.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,5 +135,18 @@ func TestPartialDomainLabelMustSurviveClipping(t *testing.T) {
 	}
 	if !coveredByHigher("domain_regex", `^example\.org$`, higher) {
 		t.Fatal("exact domain should be covered")
+	}
+}
+
+func TestRejectAmbiguousInputs(t *testing.T) {
+	for _, raw := range []string{
+		`{"rules":[{"action":"reject","action":"direct"}]}`,
+		`{"rules":[{"action":"reject","Action":"direct"}]}`,
+		`{"rules":[], "rules":[]}`,
+		`{"rules":[]} {}`,
+	} {
+		if err := decodeStrict([]byte(raw), &inputFile{}); err == nil {
+			t.Errorf("accepted ambiguous input %s", raw)
+		}
 	}
 }

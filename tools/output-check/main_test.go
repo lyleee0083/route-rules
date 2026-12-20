@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
 	"slices"
@@ -130,6 +131,9 @@ func makeReferenceFixture(t *testing.T) (runtimeConfig, string, map[string]match
 	data, err := os.ReadFile(filepath.Join("..", "..", "config", "sing-box.runtime.template.json"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !jsontext.Value(data).IsValid() {
+		t.Fatal("invalid template or duplicate JSON key")
 	}
 	var config runtimeConfig
 	if err := json.Unmarshal(data, &config); err != nil {
@@ -409,5 +413,57 @@ func TestRejectUnmodeledConditions(t *testing.T) {
 	}
 	if _, err := readMatchers(file); err == nil {
 		t.Fatal("accepted conditional port rule")
+	}
+}
+
+func TestMatchingPolicySourcesAndOutputs(t *testing.T) {
+	for _, group := range []string{"custom", "upstream"} {
+		for _, action := range []string{"reject", "direct", "proxy"} {
+			route, dns := "route-"+group+"-"+action, "dns-"+group+"-"+action
+			t.Run(route, func(t *testing.T) {
+				r, d := newMatcherSets(), newMatcherSets()
+				source := map[string]matcherSets{route: r, dns: d}
+				output := map[string]matcherSets{}
+				if err := checkPolicySets(source, output); err != nil {
+					t.Fatal(err)
+				}
+				output[dns] = d
+				if checkPolicySets(source, output) == nil {
+					t.Fatal("accepted empty SRS")
+				}
+				delete(output, dns)
+				r["domain"]["test.example"] = struct{}{}
+				output[route] = r
+				if checkPolicySets(source, output) == nil {
+					t.Fatal("accepted missing DNS matcher")
+				}
+				d["domain"]["test.example"] = struct{}{}
+				if checkPolicySets(source, output) == nil {
+					t.Fatal("accepted missing DNS SRS")
+				}
+				output[dns] = d
+				if err := checkPolicySets(source, output); err != nil {
+					t.Fatal(err)
+				}
+				output[route] = newMatcherSets()
+				if checkPolicySets(source, output) == nil {
+					t.Fatal("accepted stale route SRS")
+				}
+			})
+		}
+	}
+}
+
+func TestExcludedPortsOnlyApplyToDestinations(t *testing.T) {
+	for _, port := range []string{"53", "80", "443", "3478", "19302"} {
+		set := newMatcherSets()
+		set["source_port"][port] = struct{}{}
+		if err := checkExcludedPorts(set); err != nil {
+			t.Fatal(err)
+		}
+		set["port_range"][port+":"+port] = struct{}{}
+		if checkExcludedPorts(set) == nil {
+			t.Fatal("missed excluded destination " + port)
+		}
 	}
 }

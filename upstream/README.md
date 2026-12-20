@@ -2,7 +2,7 @@
 
 `aethersailor-index-manifest.json` records the accepted semantic baseline of the upstream index. `aethersailor-policy-map.json` is the maintainer-owned fixed action mapping and records the global `reject > direct > proxy` action order plus the destination-port 123 direct rule. The mapping is not inferred from upstream target groups; `tools/index-check` validates this priority metadata. The latest downloaded raw source snapshots are retained under [`data/`](data/).
 
-Every build checks the newly downloaded index snapshot against the accepted baseline. Formatting, comments, ordering, and polling-interval changes are ignored. Added, removed, or retargeted categories and source URLs are written to a review report; the build is held until the baseline or mapping is deliberately updated. Mapped Aethersailor rule payloads are imported into the SRS outputs after this check passes.
+Every build checks the committed index record against the accepted baseline. Formatting, comments, ordering, and polling-interval changes are ignored. Added, removed, or retargeted categories and source URLs are written to a review report; the build is held until the baseline or mapping is deliberately updated. Mapped Aethersailor rule payloads are imported into the SRS outputs after this check passes.
 
 ## Loyalsoldier release and policy
 
@@ -12,7 +12,7 @@ The fixed [policy](aethersailor-policy-map.json) defines category boundaries bef
 
 ## Review
 
-Run `go run ./cmd/snapshot-records -check` and `go run ./tools/geodata-check`. The second command replays both DAT files, verifies the complete JSONL files and [effective fingerprints](records/loyalsoldier/geodata-content-snapshot.json), and checks both build records against the union of Geo and provider domain/IP inputs. It writes `work/geodata-review.md`.
+Run `go run ./cmd/snapshot-records -check` and `go run ./tools/geodata-check`. The second command replays both DAT files, verifies the complete JSONL files and [effective fingerprints](records/loyalsoldier/geodata-content-snapshot.json), and checks both build records against the union of Geo and provider domain/IP inputs. It also compares source and destination port coverage separately for every port from 1 through 65535. The review applies `nonstandard_direct_port_ranges` to the normalized Custom Port Direct record independently of the importer. Other provider files retain their own explicit port rules. It writes `work/geodata-review.md`.
 
 The [review baseline](geodata-manifest.json) covers selectors, actions, matcher kinds, active and inactive exclusions, and directional coverage between selections of the same data type. It also pins individual exclusions and remaining covered items where a direct selection excludes a proxy selection. Inactive boundaries remain intentional. A change to their status requires review.
 

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/geodata"
@@ -100,21 +102,85 @@ func diff(report *strings.Builder, before, after []string) {
 	}
 }
 
-// Reconstruct both pre-priority domain/IP unions independently from the DAT
-// selections and the six normalized provider records. Ports have no Geo input.
+// Replay provider ports separately from the Geo domain and IP index.
+type portCoverage struct {
+	source, destination [65536]bool
+}
+
+func (p *portCoverage) add(kind string, raw json.RawMessage) error {
+	ports := &p.destination
+	if strings.HasPrefix(kind, "source_") {
+		ports = &p.source
+	}
+	if strings.HasSuffix(kind, "_range") {
+		var ranges []string
+		if err := json.Unmarshal(raw, &ranges); err != nil || len(ranges) == 0 {
+			return errors.New("expected nonempty port ranges")
+		}
+		for _, pair := range ranges {
+			if err := addRange(ports, pair, ":"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	var values []uint16
+	if err := json.Unmarshal(raw, &values); err != nil || len(values) == 0 {
+		return errors.New("expected nonempty port numbers")
+	}
+	for _, v := range values {
+		if v == 0 {
+			return errors.New("invalid port 0")
+		}
+		ports[v] = true
+	}
+	return nil
+}
+
+func addRange(ports *[65536]bool, pair, sep string) error {
+	a, b, _ := strings.Cut(pair, sep)
+	lo, e1 := strconv.ParseUint(a, 10, 16)
+	hi, e2 := strconv.ParseUint(b, 10, 16)
+	if e1 != nil || e2 != nil || lo == 0 || hi < lo {
+		return fmt.Errorf("invalid port range %q", pair)
+	}
+	for n := lo; n <= hi; n++ {
+		ports[n] = true
+	}
+	return nil
+}
+
 func checkBuild(dir string, p geodata.Policy, selected []*geodata.Selection) error {
 	for _, group := range []struct {
 		action string
 		refs   []string
 	}{{"direct", p.Direct}, {"proxy", p.Proxy}} {
 		want := map[geodata.Item]struct{}{}
+		var wantPorts, gotPorts portCoverage
 		for _, ref := range group.refs {
 			if !strings.HasPrefix(ref, "URL:") {
 				continue
 			}
 			name := recordpath.ForSource(p.Downloads[ref])
-			if err := readRules(filepath.Join(dir, "aethersailor", "rules", name), want, true); err != nil {
+			var ports portCoverage
+			if err := readRules(filepath.Join(dir, "aethersailor", "rules", name), want, &ports, true); err != nil {
 				return err
+			}
+			if name == "custom-port-direct.json" {
+				// Apply the fixed port map independently of the importer's range splitting.
+				var allowed [65536]bool
+				for _, pair := range p.DirectPortRanges {
+					if err := addRange(&allowed, pair, "-"); err != nil {
+						return err
+					}
+				}
+				for n := range allowed {
+					ports.destination[n] = ports.destination[n] && allowed[n]
+				}
+			}
+			for n := range ports.source {
+				wantPorts.source[n] = wantPorts.source[n] || ports.source[n]
+				wantPorts.destination[n] = wantPorts.destination[n] || ports.destination[n]
 			}
 		}
 		for _, s := range selected {
@@ -135,8 +201,16 @@ func checkBuild(dir string, p geodata.Policy, selected []*geodata.Selection) err
 		}
 		got := map[geodata.Item]struct{}{}
 		path := filepath.Join(dir, "build", "route-upstream-"+group.action+"-source.json")
-		if err := readRules(path, got, false); err != nil {
+		if err := readRules(path, got, &gotPorts, false); err != nil {
 			return err
+		}
+		for n := range wantPorts.source {
+			if wantPorts.source[n] != gotPorts.source[n] {
+				return fmt.Errorf("%s: source port %d differs from provider rules", path, n)
+			}
+			if wantPorts.destination[n] != gotPorts.destination[n] {
+				return fmt.Errorf("%s: destination port %d differs from provider rules", path, n)
+			}
 		}
 		if !maps.Equal(want, got) {
 			return fmt.Errorf("%s domain/IP matchers differ from the mapped source union (expected %d, got %d)", path, len(want), len(got))
@@ -145,7 +219,7 @@ func checkBuild(dir string, p geodata.Policy, selected []*geodata.Selection) err
 	return nil
 }
 
-func readRules(path string, dest map[geodata.Item]struct{}, provider bool) error {
+func readRules(path string, dest map[geodata.Item]struct{}, ports *portCoverage, provider bool) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -154,7 +228,7 @@ func readRules(path string, dest map[geodata.Item]struct{}, provider bool) error
 		Version int                          `json:"version"`
 		Rules   []map[string]json.RawMessage `json:"rules"`
 	}
-	if err := json.Unmarshal(b, &source); err != nil {
+	if err := jsonv2.Unmarshal(b, &source, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return err
 	}
 	if source.Version != 2 {
@@ -167,6 +241,9 @@ func readRules(path string, dest map[geodata.Item]struct{}, provider bool) error
 		for kind, raw := range rule {
 			switch kind {
 			case "port", "port_range", "source_port", "source_port_range":
+				if err := ports.add(kind, raw); err != nil {
+					return fmt.Errorf("%s: %s: %w", path, kind, err)
+				}
 				continue
 			case "ip_cidr", "domain", "domain_suffix", "domain_keyword", "domain_regex":
 			default:

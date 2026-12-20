@@ -380,17 +380,10 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Prepare build inputs from committed data records
-        run: |
-          set -euo pipefail
-          go run ./cmd/snapshot-records -check
-          mkdir -p work/rulesets dist
-          cp upstream/records/217heidai/adblocksingbox.json work/adblocksingbox.json
-          cp upstream/records/clang/all_cn.txt work/all_cn.txt
-          cp upstream/records/clang/all_cn_apnic.txt work/all_cn_apnic.txt
-          cp upstream/records/build/*.json work/rulesets/
+      - name: Verify committed data records
+        run: go run ./cmd/snapshot-records -check
 
-      - name: Audit Loyalsoldier data, mapped categories and coverage
+      - name: Audit Loyalsoldier data, category coverage and provider ports
         id: geodata-check
         continue-on-error: true
         run: |
@@ -465,13 +458,13 @@ jobs:
         run: |
           go run ./cmd/route-rules \
             -input custom/rules.json \
-            -upstream work/adblocksingbox.json \
+            -upstream upstream/records/217heidai/adblocksingbox.json \
             -reject-output work/rulesets/route-upstream-reject.json \
             -rules-output-dir work/rulesets \
-            -cn-ipnetdb work/all_cn.txt \
-            -cn-apnic work/all_cn_apnic.txt \
-            -direct-upstream work/rulesets/route-upstream-direct-source.json \
-            -proxy-upstream work/rulesets/route-upstream-proxy-source.json
+            -cn-ipnetdb upstream/records/clang/all_cn.txt \
+            -cn-apnic upstream/records/clang/all_cn_apnic.txt \
+            -direct-upstream upstream/records/build/route-upstream-direct-source.json \
+            -proxy-upstream upstream/records/build/route-upstream-proxy-source.json
 
       - name: Compile and validate final JSON and SRS outputs
         run: |
@@ -479,8 +472,8 @@ jobs:
           compiler="$GITHUB_WORKSPACE/work/sing-box/sing-box"
           mkdir -p dist/config
           cp config/sing-box.runtime.template.json work/sing-box.runtime.json
-          while IFS='|' read -r tag output source; do
-            source="work/rulesets/$source"
+          while read -r tag; do
+            source="work/rulesets/$tag.json"
             count="$(jq '.rules | length' "$source")"
             if [ "$count" -eq 0 ]; then
               jq --arg tag "$tag" '(.route.rule_set) |= map(select(.tag != $tag)) | (.route.rules) |= map(select(((.rule_set // []) | index($tag)) == null)) | (.dns.rules) |= map(select(((.rule_set // []) | index($tag)) == null))' work/sing-box.runtime.json > work/sing-box.runtime.json.tmp
@@ -492,20 +485,20 @@ jobs:
               echo "Error: non-empty ruleset '$tag' has no runtime route or DNS action."
               exit 1
             fi
-            "$compiler" rule-set compile --output "dist/config/$output.srs" "$source"
+            "$compiler" rule-set compile --output "dist/config/$tag.srs" "$source"
           done <<'EOF'
-          route-custom-reject|route-custom-reject|route-custom-reject.json
-          route-custom-direct|route-custom-direct|route-custom-direct.json
-          route-custom-proxy|route-custom-proxy|route-custom-proxy.json
-          dns-custom-reject|dns-custom-reject|dns-custom-reject.json
-          dns-custom-direct|dns-custom-direct|dns-custom-direct.json
-          dns-custom-proxy|dns-custom-proxy|dns-custom-proxy.json
-          route-upstream-reject|route-upstream-reject|route-upstream-reject.json
-          route-upstream-proxy|route-upstream-proxy|route-upstream-proxy.json
-          route-upstream-direct|route-upstream-direct|route-upstream-direct.json
-          dns-upstream-reject|dns-upstream-reject|dns-upstream-reject.json
-          dns-upstream-proxy|dns-upstream-proxy|dns-upstream-proxy.json
-          dns-upstream-direct|dns-upstream-direct|dns-upstream-direct.json
+          route-custom-reject
+          route-custom-direct
+          route-custom-proxy
+          dns-custom-reject
+          dns-custom-direct
+          dns-custom-proxy
+          route-upstream-reject
+          route-upstream-proxy
+          route-upstream-direct
+          dns-upstream-reject
+          dns-upstream-proxy
+          dns-upstream-direct
           EOF
           "$compiler" check -c config/sing-box-outbound-examples.json
           cp work/sing-box.runtime.json dist/config/sing-box.runtime.template.json

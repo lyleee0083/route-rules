@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -14,10 +15,11 @@ import (
 )
 
 type Policy struct {
-	Exclusions map[string][]string `json:"geosite_exclusions"`
-	Direct     []string            `json:"direct"`
-	Proxy      []string            `json:"proxy"`
-	Downloads  map[string]string   `json:"downloads"`
+	DirectPortRanges []string            `json:"nonstandard_direct_port_ranges"`
+	Exclusions       map[string][]string `json:"geosite_exclusions"`
+	Direct           []string            `json:"direct"`
+	Proxy            []string            `json:"proxy"`
+	Downloads        map[string]string   `json:"downloads"`
 }
 
 func ReadPolicy(path string) (Policy, error) {
@@ -26,7 +28,7 @@ func ReadPolicy(path string) (Policy, error) {
 	if err != nil {
 		return p, err
 	}
-	err = json.Unmarshal(b, &p)
+	err = jsonv2.Unmarshal(b, &p)
 	return p, err
 }
 

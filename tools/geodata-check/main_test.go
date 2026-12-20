@@ -71,3 +71,40 @@ func TestReviewChanges(t *testing.T) {
 		t.Fatal("missed same-size change to direct/proxy boundary")
 	}
 }
+
+func TestProviderPortCoverage(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, rules string) {
+		t.Helper()
+		path := filepath.Join(root, name+".json")
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(`{"version":2,"rules":[`+rules+`]}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const ref = "URL:ports"
+	p := geodata.Policy{Direct: []string{ref}, Downloads: map[string]string{ref: "Custom_Port_Direct.yaml"}, DirectPortRanges: []string{"1-52", "54-65535"}}
+	write("aethersailor/rules/custom-port-direct", `{"port_range":["1:65535"]},{"source_port":[53]}`)
+	write("build/route-upstream-proxy-source", "")
+	const target = "build/route-upstream-direct-source"
+	const valid = `{"port_range":["1:52","54:65535"]},{"source_port":[53]}`
+	write(target, valid)
+	if err := checkBuild(root, p, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range []string{
+		strings.Replace(valid, "1:52", "1:53", 1),
+		strings.Replace(valid, "65535", "65534", 1),
+		strings.Replace(valid, "source_port", "port", 1),
+		strings.Replace(valid, "[53]", "[99999]", 1),
+		strings.Replace(valid, "1:52", "52:1", 1),
+		valid + `,{"port":[0]}`,
+	} {
+		write(target, wrong)
+		if checkBuild(root, p, nil) == nil {
+			t.Errorf("accepted %s", wrong)
+		}
+	}
+}

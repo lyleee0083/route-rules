@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -140,10 +141,10 @@ func parseIndex(path string) ([]entry, error) {
 			inCustom = strings.EqualFold(strings.TrimSpace(line[1:len(line)-1]), "custom")
 			continue
 		}
-		if !inCustom || !strings.HasPrefix(strings.ToLower(line), "ruleset=") {
+		key, declaration, ok := strings.Cut(line, "=")
+		if !inCustom || !ok || !strings.EqualFold(strings.TrimSpace(key), "ruleset") {
 			continue
 		}
-		declaration := line[len("ruleset="):]
 		target, source, ok := strings.Cut(declaration, ",")
 		if !ok || strings.TrimSpace(target) == "" || strings.TrimSpace(source) == "" {
 			return nil, fmt.Errorf("%s:%d: malformed ruleset declaration", path, lineNumber)
@@ -193,7 +194,7 @@ func loadManifest(path string) ([]entry, error) {
 		return nil, err
 	}
 	var value manifest
-	if err := json.Unmarshal(data, &value); err != nil {
+	if err := jsonv2.Unmarshal(data, &value); err != nil {
 		return nil, err
 	}
 	if value.SchemaVersion != 1 || value.Entries == nil {
@@ -208,7 +209,7 @@ func loadPolicy(path string) (policyMap, error) {
 		return policyMap{}, err
 	}
 	var value policyMap
-	if err := json.Unmarshal(data, &value); err != nil {
+	if err := jsonv2.Unmarshal(data, &value); err != nil {
 		return policyMap{}, err
 	}
 	if value.SchemaVersion != 1 {
@@ -237,20 +238,29 @@ func validatePolicyPriority(policy policyMap) error {
 }
 
 func validateDownloadOrigins(policy policyMap) error {
-	for _, source := range append(append([]string{}, policy.Direct...), policy.Proxy...) {
-		if !strings.HasPrefix(source, "URL:") {
-			continue
+	if !slices.Equal(policy.Fallback, []string{"FINAL"}) {
+		return errors.New("fallback must contain only FINAL")
+	}
+	const cdn = "URL:https://cdn.jsdelivr.net/gh/"
+	seen := make(map[string]bool)
+	for _, sources := range [][]string{policy.Direct, policy.Proxy} {
+		for _, source := range sources {
+			if seen[source] || source == "FINAL" {
+				return fmt.Errorf("duplicate or conflicting action for %q", source)
+			}
+			seen[source] = true
+			if !strings.HasPrefix(source, "URL:") {
+				continue
+			}
+			repo, file, ok := strings.Cut(strings.TrimPrefix(source, cdn), "@")
+			if !strings.HasPrefix(source, cdn) || !ok || policy.Downloads[source] != "https://raw.githubusercontent.com/"+repo+"/"+file {
+				return fmt.Errorf("missing or mismatched GitHub origin for %q", source)
+			}
 		}
-		declaredURL := strings.TrimPrefix(source, "URL:")
-		if !strings.Contains(declaredURL, "cdn.jsdelivr.net/gh/") {
-			continue
-		}
-		downloadURL := policy.Downloads[source]
-		if downloadURL == "" {
-			return fmt.Errorf("missing GitHub-origin download URL for indexed source %q", source)
-		}
-		if !strings.HasPrefix(downloadURL, "https://raw.githubusercontent.com/") {
-			return fmt.Errorf("GitHub repository source %q must download from raw.githubusercontent.com", source)
+	}
+	for ref := range policy.Downloads {
+		if !seen[ref] || !strings.HasPrefix(ref, cdn) {
+			return fmt.Errorf("unused download mapping for %q", ref)
 		}
 	}
 	return nil

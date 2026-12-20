@@ -1,8 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -131,9 +130,7 @@ func (r *dnsRule) UnmarshalJSON(data []byte) error {
 }
 
 func decodeFields(data []byte, dst any) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	return dec.Decode(dst)
+	return json.Unmarshal(data, dst, json.RejectUnknownMembers(true))
 }
 
 type runtimeConfig struct {
@@ -226,16 +223,7 @@ func check(configPath, rulesDir, decompiledDir, sourceDir, examplesPath string) 
 	if err := checkPriority(sources); err != nil {
 		return err
 	}
-	if err := checkAggregateSets(sources, sets); err != nil {
-		return err
-	}
-	if err := checkCustomPrioritySets(sources, sets); err != nil {
-		return err
-	}
-	if err := checkFinalActionUniqueness(sources); err != nil {
-		return err
-	}
-	if err := checkDNSDomainSets(sources); err != nil {
+	if err := checkPolicySets(sources, sets); err != nil {
 		return err
 	}
 	if err := checkDNSDomainRouting(config, sets); err != nil {
@@ -383,9 +371,6 @@ func readMatchers(file string) (matcherSets, error) {
 		return nil, err
 	}
 	var source ruleSetDocument
-	if !json.Valid(data) {
-		return nil, fmt.Errorf("invalid JSON in %s", file)
-	}
 	if err := decodeFields(data, &source); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", file, err)
 	}
@@ -444,34 +429,18 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 }
 
 func loadSourceSets(dir string) (map[string]matcherSets, error) {
-	names := []struct {
-		name string
-		file string
-	}{
-		{"custom-reject", "route-custom-reject"},
-		{"custom-direct", "route-custom-direct"},
-		{"custom-proxy", "route-custom-proxy"},
-		{"direct-upstream", "route-upstream-direct-source"},
-		{"proxy-upstream", "route-upstream-proxy-source"},
-		{"dns-final-reject-domains", "dns-final-reject-domains"},
-		{"dns-final-direct-domains", "dns-final-direct-domains"},
-		{"dns-final-proxy-domains", "dns-final-proxy-domains"},
-		{"route-upstream-reject-source", "route-upstream-reject"},
-		{"route-upstream-direct-source", "route-upstream-direct"},
-		{"route-upstream-proxy-source", "route-upstream-proxy"},
-		{"dns-upstream-reject-source", "dns-upstream-reject"},
-		{"dns-upstream-direct-source", "dns-upstream-direct"},
-		{"dns-upstream-proxy-source", "dns-upstream-proxy"},
-	}
-	sets := make(map[string]matcherSets, len(names))
-	for _, sourceFile := range names {
-		name := sourceFile.name
-		file := filepath.Join(dir, sourceFile.file+".json")
-		set, err := readMatchers(file)
-		if err != nil {
-			return nil, err
+	sets := make(map[string]matcherSets)
+	for _, source := range []string{"custom", "upstream"} {
+		for _, action := range []string{"reject", "direct", "proxy"} {
+			for _, purpose := range []string{"route", "dns"} {
+				tag := purpose + "-" + source + "-" + action
+				set, err := readMatchers(filepath.Join(dir, tag+".json"))
+				if err != nil {
+					return nil, err
+				}
+				sets[tag] = set
+			}
 		}
-		sets[name] = set
 	}
 	return sets, nil
 }
@@ -525,12 +494,12 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 }
 
 func checkPriority(sets map[string]matcherSets) error {
-	customReject := sets["custom-reject"]
-	customDirect := sets["custom-direct"]
-	customProxy := sets["custom-proxy"]
-	rejectUpstream := sets["route-upstream-reject-source"]
-	directUpstream := sets["direct-upstream"]
-	proxyUpstream := sets["proxy-upstream"]
+	customReject := sets["route-custom-reject"]
+	customDirect := sets["route-custom-direct"]
+	customProxy := sets["route-custom-proxy"]
+	rejectUpstream := sets["route-upstream-reject"]
+	directUpstream := sets["route-upstream-direct"]
+	proxyUpstream := sets["route-upstream-proxy"]
 	checks := []struct {
 		name   string
 		lower  matcherSets
@@ -544,89 +513,36 @@ func checkPriority(sets map[string]matcherSets) error {
 	}
 	for _, check := range checks {
 		for _, higher := range check.higher {
-			if countCovered(check.lower, higher) > 0 {
-				return fmt.Errorf("%s output still contains matchers covered by a higher-priority action", check.name)
+			if kind, value, found := firstCovered(check.lower, higher); found {
+				return fmt.Errorf("%s matcher %s=%q is covered by a higher-priority rule", check.name, kind, value)
 			}
 		}
 	}
-	return nil
+	return checkExcludedPorts(directUpstream)
 }
 
-func checkAggregateSets(sources, outputs map[string]matcherSets) error {
-	wantRouteReject := sources["route-upstream-reject-source"]
-	wantRouteDirect := sources["direct-upstream"]
-	wantRouteProxy := sources["proxy-upstream"]
-	wantDNSReject := selectDomainMatchers(wantRouteReject)
-	wantDNSDirect := selectDomainMatchers(wantRouteDirect)
-	wantDNSProxy := selectDomainMatchers(wantRouteProxy)
-	for _, expected := range []struct {
-		name       string
-		sourceName string
-		set        matcherSets
-	}{
-		{"route-upstream-reject", "route-upstream-reject-source", nil},
-		{"route-upstream-direct", "route-upstream-direct-source", wantRouteDirect},
-		{"route-upstream-proxy", "route-upstream-proxy-source", wantRouteProxy},
-		{"dns-upstream-reject", "dns-upstream-reject-source", wantDNSReject},
-		{"dns-upstream-direct", "dns-upstream-direct-source", wantDNSDirect},
-		{"dns-upstream-proxy", "dns-upstream-proxy-source", wantDNSProxy},
-	} {
-		grouped := sources[expected.sourceName]
-		if expected.set != nil && !sameMatchers(expected.set, grouped) {
-			return fmt.Errorf("%s.json does not match its upstream-only matcher source: %s", expected.name, matcherDifferenceSummary(expected.set, grouped))
+// Compare each compiled set to the exact input used by the compiler.
+// Validate DNS projections even for empty sets, before checking omissions.
+func checkPolicySets(sources, outputs map[string]matcherSets) error {
+	for tag, source := range sources {
+		if suffix, dns := strings.CutPrefix(tag, "dns-"); dns {
+			domains := selectDomainMatchers(sources["route-"+suffix])
+			if !sameMatchers(domains, source) {
+				return fmt.Errorf("%s differs from its route domain matchers: %s", tag, matcherDifferenceSummary(domains, source))
+			}
 		}
-		if !sameMatchersExceptCIDR(grouped, outputs[expected.name]) || !sameCIDRUnion(grouped["ip_cidr"], outputs[expected.name]["ip_cidr"]) {
-			return fmt.Errorf("%s.srs does not match %s.json after CIDR normalization: %s", expected.name, expected.name, matcherDifferenceSummary(grouped, outputs[expected.name]))
-		}
-	}
-	return nil
-}
-
-func checkCustomPrioritySets(sources, outputs map[string]matcherSets) error {
-	expected := []struct {
-		output string
-		set    matcherSets
-	}{
-		{"route-custom-reject", sources["custom-reject"]},
-		{"route-custom-direct", sources["custom-direct"]},
-		{"route-custom-proxy", sources["custom-proxy"]},
-		{"dns-custom-reject", selectDomainMatchers(sources["custom-reject"])},
-		{"dns-custom-direct", selectDomainMatchers(sources["custom-direct"])},
-		{"dns-custom-proxy", selectDomainMatchers(sources["custom-proxy"])},
-	}
-	for _, item := range expected {
-		got, exists := outputs[item.output]
-		if item.set.count() == 0 {
+		output, exists := outputs[tag]
+		if source.count() == 0 {
 			if exists {
-				return fmt.Errorf("%s.srs must not be published for an empty custom set", item.output)
+				return fmt.Errorf("unexpected %s.srs for empty input", tag)
 			}
 			continue
 		}
 		if !exists {
-			return fmt.Errorf("missing %s.srs custom priority set", item.output)
+			return fmt.Errorf("missing %s.srs", tag)
 		}
-		if !sameMatchersExceptCIDR(item.set, got) || !sameCIDRUnion(item.set["ip_cidr"], got["ip_cidr"]) {
-			return fmt.Errorf("%s.srs does not match its custom priority source: %s", item.output, matcherDifferenceSummary(item.set, got))
-		}
-	}
-	return nil
-}
-
-func checkFinalActionUniqueness(sources map[string]matcherSets) error {
-	for _, groups := range []struct {
-		name   string
-		reject matcherSets
-		direct matcherSets
-		proxy  matcherSets
-	}{
-		{"custom", sources["custom-reject"], sources["custom-direct"], sources["custom-proxy"]},
-		{"upstream", sources["route-upstream-reject-source"], sources["route-upstream-direct-source"], sources["route-upstream-proxy-source"]},
-	} {
-		if kind, value, ok := firstCovered(groups.direct, groups.reject); ok {
-			return fmt.Errorf("%s direct matcher %s=%q is covered by reject", groups.name, kind, value)
-		}
-		if kind, value, ok := firstCovered(groups.proxy, mergeMatcherSets(groups.reject, groups.direct)); ok {
-			return fmt.Errorf("%s proxy matcher %s=%q is covered by a higher-priority reject or direct matcher", groups.name, kind, value)
+		if !sameMatchersExceptCIDR(source, output) || !sameCIDRUnion(source["ip_cidr"], output["ip_cidr"]) {
+			return fmt.Errorf("%s.srs differs from its compiler input: %s", tag, matcherDifferenceSummary(source, output))
 		}
 	}
 	return nil
@@ -772,45 +688,10 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	return nil
 }
 
-func checkDNSDomainSets(sources map[string]matcherSets) error {
-	wantReject := mergeMatcherSets(sources["custom-reject"], sources["route-upstream-reject-source"])
-	wantDirect := mergeMatcherSets(sources["custom-direct"], sources["direct-upstream"])
-	wantProxy := mergeMatcherSets(sources["custom-proxy"], sources["proxy-upstream"])
-	wantDirect = withoutCovered(wantDirect, wantReject)
-	wantProxy = withoutCovered(wantProxy, mergeMatcherSets(wantReject, wantDirect))
-	wantReject = selectDomainMatchers(wantReject)
-	wantDirect = selectDomainMatchers(wantDirect)
-	wantProxy = selectDomainMatchers(wantProxy)
-	if !sameMatchers(wantReject, sources["dns-final-reject-domains"]) {
-		return errors.New("dns-final-reject-domains does not match the final reject domain rules")
-	}
-	if !sameMatchers(wantDirect, sources["dns-final-direct-domains"]) {
-		return errors.New("dns-final-direct-domains does not match the final DIRECT domain rules")
-	}
-	if !sameMatchers(wantProxy, sources["dns-final-proxy-domains"]) {
-		return errors.New("dns-final-proxy-domains does not match the final PROXY domain rules")
-	}
-	if direct := sources["direct-upstream"]; direct != nil {
-		excludedPorts := []int{53, 80, 443, 3478, 19302}
-		for raw := range direct["port"] {
-			port, err := strconv.Atoi(raw)
-			if err == nil {
-				for _, excludedPort := range excludedPorts {
-					if port == excludedPort {
-						return fmt.Errorf("direct-upstream contains forbidden destination port %d", port)
-					}
-				}
-			}
-		}
-		for raw := range direct["port_range"] {
-			start, end, valid := parsePortRange(raw)
-			if valid {
-				for _, port := range excludedPorts {
-					if start <= port && port <= end {
-						return fmt.Errorf("direct-upstream range %q includes excluded destination port %d", raw, port)
-					}
-				}
-			}
+func checkExcludedPorts(direct matcherSets) error {
+	for _, port := range []string{"53", "80", "443", "3478", "19302"} {
+		if matcherCovered("port", port, direct) {
+			return fmt.Errorf("upstream direct includes excluded destination port %s", port)
 		}
 	}
 	return nil
@@ -876,157 +757,6 @@ func newMatcherSets() matcherSets {
 	return sets
 }
 
-func withoutCovered(candidate, higher matcherSets) matcherSets {
-	result := newMatcherSets()
-	for kind, values := range candidate {
-		for value := range values {
-			switch kind {
-			case "ip_cidr":
-				for _, remainder := range subtractCoveredCIDR(value, higher[kind]) {
-					result[kind][remainder] = struct{}{}
-				}
-			case "port", "source_port":
-				if !matcherCovered(kind, value, higher) {
-					result[kind][value] = struct{}{}
-				}
-			case "port_range", "source_port_range":
-				for _, remainder := range subtractCoveredPortRange(kind, value, higher) {
-					result[kind][remainder] = struct{}{}
-				}
-			default:
-				if !matcherCovered(kind, value, higher) {
-					result[kind][value] = struct{}{}
-				}
-			}
-		}
-	}
-	return result
-}
-
-func subtractCoveredCIDR(value string, blockers map[string]struct{}) []string {
-	base, err := netip.ParsePrefix(value)
-	if err != nil {
-		return nil
-	}
-	remaining := []netip.Prefix{base.Masked()}
-	for raw := range blockers {
-		blocked, err := netip.ParsePrefix(raw)
-		if err != nil || blocked.Addr().Is6() != base.Addr().Is6() {
-			continue
-		}
-		var next []netip.Prefix
-		for _, current := range remaining {
-			next = append(next, subtractPrefix(current, blocked)...)
-		}
-		remaining = next
-		if len(remaining) == 0 {
-			return nil
-		}
-	}
-	result := make([]string, 0, len(remaining))
-	for _, prefix := range remaining {
-		result = append(result, prefix.String())
-	}
-	sort.Strings(result)
-	return result
-}
-
-func subtractPrefix(candidate, blocked netip.Prefix) []netip.Prefix {
-	candidate = candidate.Masked()
-	blocked = blocked.Masked()
-	if candidate.Addr().Is6() != blocked.Addr().Is6() || (!candidate.Contains(blocked.Addr()) && !blocked.Contains(candidate.Addr())) {
-		return []netip.Prefix{candidate}
-	}
-	if blocked.Bits() <= candidate.Bits() && blocked.Contains(candidate.Addr()) {
-		return nil
-	}
-	if candidate.Bits() >= candidate.Addr().BitLen() {
-		return nil
-	}
-	left, right := splitPrefix(candidate)
-	return append(subtractPrefix(left, blocked), subtractPrefix(right, blocked)...)
-}
-
-func splitPrefix(prefix netip.Prefix) (netip.Prefix, netip.Prefix) {
-	childBits := prefix.Bits() + 1
-	leftAddress := prefix.Masked().Addr()
-	var rightAddress netip.Addr
-	if leftAddress.Is4() {
-		raw := leftAddress.As4()
-		raw[prefix.Bits()/8] |= byte(1 << (7 - prefix.Bits()%8))
-		rightAddress = netip.AddrFrom4(raw)
-	} else {
-		raw := leftAddress.As16()
-		raw[prefix.Bits()/8] |= byte(1 << (7 - prefix.Bits()%8))
-		rightAddress = netip.AddrFrom16(raw)
-	}
-	return netip.PrefixFrom(leftAddress, childBits).Masked(), netip.PrefixFrom(rightAddress, childBits).Masked()
-}
-
-func subtractCoveredPortRange(kind, value string, higher matcherSets) []string {
-	start, end, ok := parsePortRange(value)
-	if !ok {
-		return nil
-	}
-	base := strings.TrimSuffix(kind, "_range")
-	blocked := make([][2]int, 0, len(higher[base])+len(higher[kind]))
-	for raw := range higher[base] {
-		port, err := strconv.Atoi(raw)
-		if err == nil {
-			blocked = append(blocked, [2]int{port, port})
-		}
-	}
-	for raw := range higher[kind] {
-		low, high, valid := parsePortRange(raw)
-		if valid {
-			blocked = append(blocked, [2]int{low, high})
-		}
-	}
-	sort.Slice(blocked, func(i, j int) bool {
-		if blocked[i][0] == blocked[j][0] {
-			return blocked[i][1] < blocked[j][1]
-		}
-		return blocked[i][0] < blocked[j][0]
-	})
-	segments := [][2]int{{start, end}}
-	for _, exclusion := range blocked {
-		next := make([][2]int, 0, len(segments)+1)
-		for _, segment := range segments {
-			if exclusion[1] < segment[0] || exclusion[0] > segment[1] {
-				next = append(next, segment)
-				continue
-			}
-			if exclusion[0] > segment[0] {
-				next = append(next, [2]int{segment[0], exclusion[0] - 1})
-			}
-			if exclusion[1] < segment[1] {
-				next = append(next, [2]int{exclusion[1] + 1, segment[1]})
-			}
-		}
-		segments = next
-		if len(segments) == 0 {
-			break
-		}
-	}
-	result := make([]string, 0, len(segments))
-	for _, segment := range segments {
-		result = append(result, fmt.Sprintf("%d:%d", segment[0], segment[1]))
-	}
-	return result
-}
-
-func mergeMatcherSets(sources ...matcherSets) matcherSets {
-	merged := newMatcherSets()
-	for _, source := range sources {
-		for _, kind := range matcherTypes {
-			for value := range source[kind] {
-				merged[kind][value] = struct{}{}
-			}
-		}
-	}
-	return merged
-}
-
 func addUnique(sets matcherSets, kind, value, setName string) error {
 	switch kind {
 	case "domain", "domain_suffix", "domain_keyword":
@@ -1066,14 +796,10 @@ func (sets matcherSets) count() int {
 	return total
 }
 
-func selectDomainMatchers(sources ...matcherSets) matcherSets {
+func selectDomainMatchers(source matcherSets) matcherSets {
 	result := newMatcherSets()
-	for _, source := range sources {
-		for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
-			for value := range source[kind] {
-				result[kind][value] = struct{}{}
-			}
-		}
+	for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
+		result[kind] = source[kind]
 	}
 	return result
 }
@@ -1122,18 +848,6 @@ func matcherDifferenceSummary(want, got matcherSets) string {
 		differences = append(differences, fmt.Sprintf("%s missing %d (e.g. %v), unexpected %d (e.g. %v)", kind, missingCount, missing, unexpectedCount, unexpected))
 	}
 	return strings.Join(differences, "; ")
-}
-
-func countCovered(lower, higher matcherSets) int {
-	count := 0
-	for kind, values := range lower {
-		for value := range values {
-			if matcherCovered(kind, value, higher) {
-				count++
-			}
-		}
-	}
-	return count
 }
 
 func matcherCovered(kind, value string, higher matcherSets) bool {
