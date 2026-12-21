@@ -28,7 +28,9 @@
         "apple-relay.akamaized.net",
         "cp4.cloudflare.com",
         "24bit.net",
-        "registry.npmjs.org"
+        "registry.npmjs.org",
+        "copilotprodattachments.blob.core.windows.net",
+        "production-copilot-host-westus.webpubsub.azure.com"
       ],
       "action": "proxy"
     },
@@ -36,6 +38,13 @@
       "type": "domain_suffix",
       "values": [
         "smoot.apple.com"
+      ],
+      "action": "proxy"
+    },
+    {
+      "type": "domain_regex",
+      "values": [
+        "^productionresultssa[0-9]+\\.blob\\.core\\.windows\\.net$"
       ],
       "action": "proxy"
     },
