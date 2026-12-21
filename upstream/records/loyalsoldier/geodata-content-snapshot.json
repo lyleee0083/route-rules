@@ -1,14 +1,14 @@
 {
   "release": {
-    "tag": "202612192203",
+    "tag": "202612202206",
     "sha256": {
       "geoip.dat": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef",
-      "geosite.dat": "5432e15b638ea2a1166afe87ffe14deacec2ad221871a1a1aab2594da56bf28b"
+      "geosite.dat": "31d02d843e26c8d2cd99ddd914211b1c78bf70ebfac88ff77d27134ac8685602"
     }
   },
   "category_counts": {
     "geoip": 261,
-    "geosite": 1569
+    "geosite": 1570
   },
   "mapped_categories": [
     {
@@ -97,14 +97,14 @@
       },
       "source": "GEOSITE:category-ai-!cn",
       "action": "proxy",
-      "matcher_count": 194,
-      "sha256": "0154671674ef39be3fc407a21267f0e5fcd170d53cc57c139c76057124a90015"
+      "matcher_count": 195,
+      "sha256": "a8b0530c748b4dc64c2cb0c3541a0a61ae8abf3610e0e335a9dd869c51dfd389"
     },
     {
       "source": "GEOSITE:category-ai-cn",
       "action": "direct",
-      "matcher_count": 133,
-      "sha256": "92c44a530364c989153dd7f26db15d4b95683b437724fde8e0774bebb6e30fb9"
+      "matcher_count": 140,
+      "sha256": "47a4572c66a1a9aad1ec7a26a472f7a06c93e0d50652c14690569a9c4b32de58"
     },
     {
       "excluded_by_selector": {
@@ -166,8 +166,8 @@
       },
       "source": "GEOSITE:category-entertainment",
       "action": "proxy",
-      "matcher_count": 1512,
-      "sha256": "49729e7b00cbd4e420ab7dfd513d3bb6112599c201763c03618744ada77ea3f7"
+      "matcher_count": 1534,
+      "sha256": "8ac2d7981e5fbf3f500a1a58943dbfa4876fb42e7d643a22fe61cb8baf6a0d39"
     },
     {
       "source": "GEOSITE:category-game-platforms-download",
@@ -181,8 +181,8 @@
       },
       "source": "GEOSITE:category-games",
       "action": "proxy",
-      "matcher_count": 1137,
-      "sha256": "0e379f0bb71365c99e1ac16e8ecd0c30ca167adb9d67850a375c81dfc3f74099"
+      "matcher_count": 1159,
+      "sha256": "0cd6b3b5a3d76f877130f415f2b9838fe1bce0eac407218ff4873e3c294d6a65"
     },
     {
       "excluded_by_selector": {
@@ -231,13 +231,13 @@
     },
     {
       "excluded_by_selector": {
-        "category-ai-cn": 80,
+        "category-ai-cn": 82,
         "tiktok": 2
       },
       "source": "GEOSITE:cn",
       "action": "direct",
-      "matcher_count": 108178,
-      "sha256": "2d8fe608bc65fd3f9dc4284355fccea6cbe4d9cda328247aa091478d4c35422f"
+      "matcher_count": 108083,
+      "sha256": "41ad2b62b951ce378a2416a6dc8330f4027710f4b7a6895ebbf7e4c461f22c66"
     },
     {
       "source": "GEOSITE:discord",
@@ -264,13 +264,13 @@
         "apple-tvplus": 0,
         "bahamut": 2,
         "bing": 30,
-        "category-ai-!cn": 167,
+        "category-ai-!cn": 168,
         "category-communication": 156,
         "category-container": 6,
         "category-cryptocurrency": 240,
         "category-dev": 617,
         "category-ecommerce": 1213,
-        "category-entertainment": 1825,
+        "category-entertainment": 1846,
         "category-media": 1573,
         "category-scholar-!cn": 386,
         "category-social-media-!cn": 600,
@@ -297,8 +297,8 @@
       },
       "source": "GEOSITE:geolocation-!cn",
       "action": "proxy",
-      "matcher_count": 17623,
-      "sha256": "6a09ada94099402402112c1f62e0aaa76b71c72c853226eafd5036b1422c6a02"
+      "matcher_count": 17631,
+      "sha256": "21ed98950684da6e9c2693d935eaeb6b8b3ae4acf12139dedd35094ae3a38685"
     },
     {
       "source": "GEOSITE:gfw",
