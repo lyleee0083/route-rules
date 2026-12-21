@@ -52,8 +52,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217heidai/adblocksingbox.srs",
-      "size_bytes": 2436625,
-      "sha256": "aaf776489c32243b972159586e9d698ca5aaf3483690248316b084bb1c592a07"
+      "size_bytes": 2435335,
+      "sha256": "133e28b2a413632459291cf1fc9e2b5361119c8a1b698ad6df375bb2a82ef38b"
     },
     {
       "path": "upstream/data/README.md",
@@ -112,20 +112,20 @@
     },
     {
       "path": "upstream/data/loyalsoldier/geosite.dat",
-      "size_bytes": 11869720,
-      "sha256": "31d02d843e26c8d2cd99ddd914211b1c78bf70ebfac88ff77d27134ac8685602"
+      "size_bytes": 11879129,
+      "sha256": "a5cb3b92ad037a8dd2c7e92e6e73ee108113df53a31ef40dd1fbe4dacb84c376"
     },
     {
       "path": "upstream/data/loyalsoldier/release.json",
       "size_bytes": 218,
-      "sha256": "27dd658d5941242f509be990dbfb503f63742df291aaa4a8e6980b2d87aecce1"
+      "sha256": "3ff09ea54e58fc23ad29239d1ecc48b47badfb194d565061f8ae7d51244c975a"
     }
   ],
   "records": [
     {
       "path": "upstream/records/217heidai/adblocksingbox.json",
-      "size_bytes": 9074860,
-      "sha256": "0c5a3cbaf5d6df48f9055a08f048cb0b2e913118d90adfcc87bd4b7838e2ac8f"
+      "size_bytes": 9071152,
+      "sha256": "3e5870845b1ed148c27d60c3c017bfdb2286e674346cf343f70229b1e1c47b18"
     },
     {
       "path": "upstream/records/aethersailor/index.json",
@@ -169,8 +169,8 @@
     },
     {
       "path": "upstream/records/build/route-upstream-proxy-source.json",
-      "size_bytes": 778103,
-      "sha256": "fb418ce9358711b1f156bb059e7661db9274fd08bb2004242d519e977fc25b1f"
+      "size_bytes": 778124,
+      "sha256": "67e3e35723c0f228c517219a131c0e2cc0b423168449c5b4b05333adc63695ff"
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
@@ -185,7 +185,7 @@
     {
       "path": "upstream/records/loyalsoldier/geodata-content-snapshot.json",
       "size_bytes": 12990,
-      "sha256": "cbd45a27eea7a5d5ab8858f18e5b14ef353943ec0697e5697438e1e6a74de41a"
+      "sha256": "4fbacdc6be79b800063fb037d83e148a0ec798eeafee03dde1e7af4198e8a64f"
     },
     {
       "path": "upstream/records/loyalsoldier/geoip.jsonl",
@@ -194,8 +194,8 @@
     },
     {
       "path": "upstream/records/loyalsoldier/geosite.jsonl",
-      "size_bytes": 42284488,
-      "sha256": "7f9b00205696aff5ff71b1b200479bf53140712adc12af79fbdadd6726724518"
+      "size_bytes": 42317006,
+      "sha256": "7ea5d3014cd475d0752244fcf788e9b0b01b20d48f99893aa5428eedcd37e137"
     }
   ]
 }
