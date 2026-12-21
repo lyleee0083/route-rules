@@ -34,7 +34,6 @@ type matcherSets map[string]map[string]struct{}
 func main() {
 	inputPath := flag.String("input", "custom/rules.json", "Path to custom rules JSON")
 	upstreamPath := flag.String("upstream", "upstream/records/217heidai/adblocksingbox.json", "Path to upstream sing-box source rules JSON")
-	rejectOutputPath := flag.String("reject-output", "", "Optional extra copy of the upstream reject JSON")
 	rulesOutputDir := flag.String("rules-output-dir", "work/rulesets", "Directory for temporary rule-set source JSON files")
 	cnIPNetDBPath := flag.String("cn-ipnetdb", "upstream/records/clang/all_cn.txt", "IPNetDB China IPv4 CIDR source")
 	cnAPNICPath := flag.String("cn-apnic", "upstream/records/clang/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
@@ -42,7 +41,7 @@ func main() {
 	proxyUpstreamPath := flag.String("proxy-upstream", "upstream/records/build/route-upstream-proxy-source.json", "Merged upstream proxy matcher JSON")
 	flag.Parse()
 
-	stats, err := generate(*inputPath, *upstreamPath, *rejectOutputPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath)
+	stats, err := generate(*inputPath, *upstreamPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
@@ -59,7 +58,7 @@ type generationStats struct {
 	proxyValues         int
 }
 
-func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
+func generate(inputPath, upstreamPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -101,11 +100,6 @@ func generate(inputPath, upstreamPath, rejectOutputPath, rulesOutputDir, cnIPNet
 	groups, stats, err := mergeRules(input.Rules, upstream.Rules, directUpstream, proxyUpstream)
 	if err != nil {
 		return stats, err
-	}
-	if rejectOutputPath != "" && filepath.Clean(rejectOutputPath) != filepath.Join(rulesOutputDir, "route-upstream-reject.json") {
-		if err := writeSourceRuleSet(rejectOutputPath, groups["upstream-reject"]); err != nil {
-			return stats, fmt.Errorf("write merged reject source: %w", err)
-		}
 	}
 	directUpstream, proxyUpstream = groups["upstream-direct"], groups["upstream-proxy"]
 	// Deduplicate only within the same upstream action and direction.
@@ -184,7 +178,7 @@ func readMatcherRuleSet(path string) (matcherSets, error) {
 	if err != nil {
 		return nil, err
 	}
-	if source.Version < 1 || source.Version > 5 {
+	if source.Version != 2 {
 		return nil, fmt.Errorf("unsupported rule-set source version %d", source.Version)
 	}
 	return upstreamMatchers(source.Rules)

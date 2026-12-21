@@ -120,7 +120,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	}
 	rulesDir := filepath.Join(root, "rules")
 
-	_, err := generate(customPath, upstreamRejectPath, "", rulesDir,
+	_, err := generate(customPath, upstreamRejectPath, rulesDir,
 		cnPath, cnPath, directPath, proxyPath)
 	if err != nil {
 		t.Fatal(err)
@@ -201,6 +201,21 @@ func TestDecompiledMatchers(t *testing.T) {
 	for _, m := range [][2]string{{"domain_keyword", "track."}, {"domain_keyword", ".ad."}, {"domain", "example.org"}, {"ip_cidr", "192.0.2.1/32"}, {"source_port", "995"}, {"port", "123"}} {
 		if _, ok := set[m[0]][m[1]]; !ok {
 			t.Errorf("missing matcher %v", m)
+		}
+	}
+}
+
+func TestReadMatcherRuleSetRequiresVersion2(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.json")
+	for _, raw := range []string{
+		`{"version":1,"rules":[{"domain":["example.org"]}]}`,
+		`{"version":3,"rules":[{"domain":["example.org"]}]}`,
+	} {
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readMatcherRuleSet(path); err == nil {
+			t.Fatalf("accepted non-v2 build record %s", raw)
 		}
 	}
 }
