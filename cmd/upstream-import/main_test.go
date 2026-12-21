@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/lyleee0083/route-rules/internal/recordpath"
 )
 
 func TestCustomPortDirectExcludesPolicyPorts(t *testing.T) {
@@ -49,7 +51,7 @@ func TestOtherRuleFilesKeepExplicitDestinationPorts(t *testing.T) {
 
 func TestExplicitDomainKindsPreservePunctuation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "domains.txt")
-	data := "DOMAIN-KEYWORD,.track.\nDOMAIN-REGEX,.*[0-9]{1,3}$\n+.example.org\nregexp:foo{1,2}$\n"
+	data := "DOMAIN-KEYWORD,.Track.\nDOMAIN-REGEX,.*[0-9]{1,3}$\n+.Example.ORG.\nregexp:foo{1,2}$\n"
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -64,5 +66,69 @@ func TestExplicitDomainKindsPreservePunctuation(t *testing.T) {
 	want.add("domain_suffix", "example.org")
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected matcher conversion: %v", got)
+	}
+
+	yamlPath := filepath.Join(t.TempDir(), "rules.yaml")
+	yamlData := "payload:\n  - DOMAIN,Example.COM.\n  - DOMAIN-SUFFIX,+.Sub.Example.ORG.\n  - DOMAIN-KEYWORD,.Track.\n  - DOMAIN-REGEX,^host[0-9]{1,3}\\.example\\.org$\n"
+	if err := os.WriteFile(yamlPath, []byte(yamlData), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	yamlGot := newSets()
+	if err := addClassicalYAML(yamlPath, yamlGot, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	yamlWant := newSets()
+	yamlWant.add("domain", "example.com")
+	yamlWant.add("domain_suffix", "sub.example.org")
+	yamlWant.add("domain_keyword", ".track.")
+	yamlWant.add("domain_regex", `^host[0-9]{1,3}\.example\.org$`)
+	if !reflect.DeepEqual(yamlGot, yamlWant) {
+		t.Fatalf("unexpected classical YAML conversion: %v", yamlGot)
+	}
+
+	for _, bad := range []string{
+		"payload:\n  - DOMAIN,\n",
+		"payload:\n  - DOMAIN-SUFFIX,.\n",
+		"payload:\n  - DOMAIN-SUFFIX,..example.org\n",
+		"payload:\n  - DOMAIN-REGEX,[\n",
+		"payload:\n  - DOMAIN-REGEX,^foo$,no-resolve\n",
+	} {
+		if err := os.WriteFile(yamlPath, []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := addClassicalYAML(yamlPath, newSets(), nil, false); err == nil {
+			t.Fatalf("accepted malformed classical YAML %q", bad)
+		}
+	}
+}
+
+func TestCommittedClassicalYAMLRecords(t *testing.T) {
+	for _, name := range []string{
+		"Custom_Direct_Classical_IP.yaml",
+		"Custom_Port_Direct.yaml",
+		"Custom_Proxy_Classical_IP.yaml",
+		"Steam_CDN_Classical.yaml",
+	} {
+		got := newSets()
+		source := filepath.Join("..", "..", "upstream", "data", "aethersailor", "rule", name)
+		if err := addClassicalYAML(source, got, nil, true); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		out := filepath.Join(t.TempDir(), name+".json")
+		if err := writeRuleSet(out, got); err != nil {
+			t.Fatal(err)
+		}
+		gotBytes, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantPath := filepath.Join("..", "..", "upstream", "records", "aethersailor", "rules", recordpath.ForSource(name))
+		wantBytes, err := os.ReadFile(wantPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(gotBytes) != string(wantBytes) {
+			t.Fatalf("%s output differs from committed record", name)
+		}
 	}
 }

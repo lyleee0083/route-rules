@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/netip"
@@ -113,11 +114,6 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 				continue
 			}
 			for value := range values {
-				if kind == "domain_regex" {
-					if _, err := regexp.Compile(value); err != nil {
-						return err
-					}
-				}
 				domains[geodata.Item{Kind: kind, Value: value}] = struct{}{}
 			}
 		}
@@ -176,13 +172,36 @@ func addMihomoDomainText(path string, destination sets) error {
 				return fmt.Errorf("line %d: unknown matcher %q", lineNumber+1, prefix)
 			}
 		}
-		value = strings.TrimSpace(value)
-		if value != "" {
-			destination.add(typeName, value)
-		} else {
-			return fmt.Errorf("line %d: empty domain matcher", lineNumber+1)
+		if err := addDomainMatcher(destination, typeName, value); err != nil {
+			return fmt.Errorf("line %d: %w", lineNumber+1, err)
 		}
 	}
+	return nil
+}
+
+func addDomainMatcher(destination sets, kind, raw string) error {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return errors.New("empty domain matcher")
+	}
+	if kind == "domain_regex" {
+		if _, err := regexp.Compile(value); err != nil {
+			return fmt.Errorf("invalid domain_regex %q: %w", raw, err)
+		}
+		destination.add(kind, value)
+		return nil
+	}
+	value = strings.ToLower(value)
+	if kind != "domain_keyword" {
+		value = strings.TrimSuffix(value, ".")
+		if value == "" || strings.HasPrefix(value, ".") || strings.HasSuffix(value, ".") || strings.Contains(value, "..") {
+			return fmt.Errorf("invalid %s %q", kind, raw)
+		}
+	}
+	if strings.ContainsAny(value, ",/:* @\t\r\n") {
+		return fmt.Errorf("invalid %s %q", kind, raw)
+	}
+	destination.add(kind, value)
 	return nil
 }
 
@@ -201,17 +220,18 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 		}
 		line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
 		line = strings.Trim(line, "\"'")
-		parts := strings.Split(line, ",")
-		if len(parts) < 2 {
+		rawKind, rest, ok := strings.Cut(line, ",")
+		if !ok {
 			return fmt.Errorf("line %d: malformed matcher %q", lineNumber+1, line)
 		}
-		kind, value := strings.ToUpper(strings.TrimSpace(parts[0])), strings.TrimSpace(parts[1])
+		kind, value := strings.ToUpper(strings.TrimSpace(rawKind)), strings.TrimSpace(rest)
 		switch kind {
 		case "IP-CIDR6":
-			if len(parts) > 3 || len(parts) == 3 && strings.TrimSpace(parts[2]) != "no-resolve" {
-				return fmt.Errorf("line %d: unsupported IP-CIDR6 options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			cidrValue, option, hasOption := strings.Cut(value, ",")
+			if hasOption && strings.TrimSpace(option) != "no-resolve" {
+				return fmt.Errorf("line %d: unsupported IP-CIDR6 options %q", lineNumber+1, option)
 			}
-			prefix, err := netip.ParsePrefix(strings.TrimSuffix(value, ",no-resolve"))
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(cidrValue))
 			if err != nil || !prefix.Addr().Is6() {
 				return fmt.Errorf("line %d: invalid IPv6 CIDR %q", lineNumber+1, value)
 			}
@@ -220,10 +240,11 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 			}
 			continue
 		case "IP-CIDR":
-			if len(parts) > 3 || len(parts) == 3 && strings.TrimSpace(parts[2]) != "no-resolve" {
-				return fmt.Errorf("line %d: unsupported IP-CIDR options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			cidrValue, option, hasOption := strings.Cut(value, ",")
+			if hasOption && strings.TrimSpace(option) != "no-resolve" {
+				return fmt.Errorf("line %d: unsupported IP-CIDR options %q", lineNumber+1, option)
 			}
-			prefix, err := netip.ParsePrefix(strings.TrimSuffix(value, ",no-resolve"))
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(cidrValue))
 			if err != nil {
 				return fmt.Errorf("line %d: invalid IP-CIDR %q: %w", lineNumber+1, value, err)
 			}
@@ -235,31 +256,40 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 			}
 			destination.add("ip_cidr", prefix.Masked().String())
 		case "DOMAIN":
-			if len(parts) != 2 {
-				return fmt.Errorf("line %d: unsupported DOMAIN options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			if _, option, hasOption := strings.Cut(value, ","); hasOption {
+				return fmt.Errorf("line %d: unsupported DOMAIN options %q", lineNumber+1, option)
 			}
-			destination.add("domain", strings.ToLower(value))
+			if err := addDomainMatcher(destination, "domain", value); err != nil {
+				return fmt.Errorf("line %d: %w", lineNumber+1, err)
+			}
 		case "DOMAIN-SUFFIX":
-			if len(parts) != 2 {
-				return fmt.Errorf("line %d: unsupported DOMAIN-SUFFIX options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			if _, option, hasOption := strings.Cut(value, ","); hasOption {
+				return fmt.Errorf("line %d: unsupported DOMAIN-SUFFIX options %q", lineNumber+1, option)
 			}
-			destination.add("domain_suffix", strings.TrimPrefix(strings.ToLower(value), "."))
+			suffix := strings.TrimPrefix(strings.TrimPrefix(value, "+."), ".")
+			if err := addDomainMatcher(destination, "domain_suffix", suffix); err != nil {
+				return fmt.Errorf("line %d: %w", lineNumber+1, err)
+			}
 		case "DOMAIN-KEYWORD":
-			if len(parts) != 2 {
-				return fmt.Errorf("line %d: unsupported DOMAIN-KEYWORD options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			if _, option, hasOption := strings.Cut(value, ","); hasOption {
+				return fmt.Errorf("line %d: unsupported DOMAIN-KEYWORD options %q", lineNumber+1, option)
 			}
-			destination.add("domain_keyword", strings.ToLower(value))
+			if err := addDomainMatcher(destination, "domain_keyword", value); err != nil {
+				return fmt.Errorf("line %d: %w", lineNumber+1, err)
+			}
 		case "DOMAIN-REGEX":
-			if len(parts) != 2 {
-				return fmt.Errorf("line %d: unsupported DOMAIN-REGEX options %q", lineNumber+1, strings.Join(parts[2:], ","))
+			if strings.HasSuffix(value, ",no-resolve") {
+				return fmt.Errorf("line %d: unsupported DOMAIN-REGEX options %q", lineNumber+1, "no-resolve")
 			}
-			destination.add("domain_regex", value)
+			if err := addDomainMatcher(destination, "domain_regex", value); err != nil {
+				return fmt.Errorf("line %d: %w", lineNumber+1, err)
+			}
 		case "DST-PORT", "SRC-PORT":
 			portType := "port"
 			if kind == "SRC-PORT" {
 				portType = "source_port"
 			}
-			if err := addPortValue(destination, portType, strings.Join(parts[1:], ","), excludedDestinationPorts); err != nil {
+			if err := addPortValue(destination, portType, value, excludedDestinationPorts); err != nil {
 				return fmt.Errorf("line %d: %w", lineNumber+1, err)
 			}
 		default:

@@ -219,3 +219,20 @@ func TestReadMatcherRuleSetRequiresVersion2(t *testing.T) {
 		}
 	}
 }
+
+func TestCommittedCustomRules(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "custom", "rules.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input inputFile
+	if err := decodeStrict(data, &input); err != nil {
+		t.Fatal(err)
+	}
+	if input.Rules == nil {
+		t.Fatal("missing custom rules array")
+	}
+	if _, _, err := mergeRules(input.Rules, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}

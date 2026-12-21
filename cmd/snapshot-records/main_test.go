@@ -107,24 +107,30 @@ func TestCIDRRecordReplay(t *testing.T) {
 	}
 }
 
-func TestRequiredProviderRecords(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "provider.json")
+func TestRuleRecordValidation(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "record.json")
 	for _, tc := range []struct {
-		input string
-		valid bool
+		input           string
+		requireV2       bool
+		requireNonEmpty bool
+		valid           bool
 	}{
-		{`{"version":3,"rules":[{"domain":"example.org"}]}`, true},
-		{`{"version":2,"rules":[{"source_port":[41641]}]}`, true},
-		{`{"version":2,"rules":[]}`, false},
-		{`{"version":2,"rules":[{}]}`, false},
-		{`{"version":2,"rules":[{"domain":null}]}`, false},
-		{`{"version":2,"rules":[{"domain":"example.org","port":443}]}`, false},
+		{`{"version":3,"rules":[{"domain":"example.org"}]}`, false, true, true},
+		{`{"version":3,"rules":[{"domain":"example.org"}]}`, true, true, false},
+		{`{"version":1,"rules":[{"domain":"example.org"}]}`, true, true, false},
+		{`{"version":2,"rules":[{"source_port":[41641]}]}`, true, true, true},
+		{`{"version":2,"rules":[]}`, true, true, false},
+		{`{"version":2,"rules":[]}`, true, false, true},
+		{`{"version":1,"rules":[]}`, true, false, false},
+		{`{"version":2,"rules":[{}]}`, true, false, false},
+		{`{"version":2,"rules":[{"domain":null}]}`, true, true, false},
+		{`{"version":2,"rules":[{"domain":"example.org","port":443}]}`, true, true, false},
 	} {
 		if err := os.WriteFile(file, []byte(tc.input), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := checkProviderRecord(file); (err == nil) != tc.valid {
-			t.Errorf("%s: %v", tc.input, err)
+		if err := checkRuleRecord(file, tc.requireV2, tc.requireNonEmpty); (err == nil) != tc.valid {
+			t.Errorf("requireV2=%v requireNonEmpty=%v %s: %v", tc.requireV2, tc.requireNonEmpty, tc.input, err)
 		}
 	}
 }

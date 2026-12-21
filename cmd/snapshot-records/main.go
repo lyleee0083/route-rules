@@ -188,8 +188,16 @@ func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, err
 			if err := checkCIDRRecord(filepath.Join(dataDir, name), filepath.Join(recordsDir, name)); err != nil {
 				return nil, nil, err
 			}
-		case strings.HasPrefix(name, "217heidai/"), strings.HasPrefix(name, "aethersailor/rules/"):
-			if err := checkProviderRecord(filepath.Join(recordsDir, name)); err != nil {
+		case strings.HasPrefix(name, "217heidai/"):
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), false, true); err != nil {
+				return nil, nil, err
+			}
+		case strings.HasPrefix(name, "aethersailor/rules/"):
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), true, true); err != nil {
+				return nil, nil, err
+			}
+		case strings.HasPrefix(name, "build/"):
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), true, false); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -213,7 +221,8 @@ func checkCIDRRecord(input, record string) error {
 }
 
 // Required provider inputs must contain matchers. Derived policy groups may be empty.
-func checkProviderRecord(path string) error {
+// Repository-generated records always use rule-set version 2.
+func checkRuleRecord(path string, requireV2, requireNonEmpty bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -222,8 +231,11 @@ func checkProviderRecord(path string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if source.Version < 1 || source.Version > 3 || len(source.Rules) == 0 {
-		return fmt.Errorf("%s: unsupported or empty provider rule set", path)
+	if (requireV2 && source.Version != 2) || source.Version < 1 || source.Version > 3 {
+		return fmt.Errorf("%s: unsupported rule-set version %d", path, source.Version)
+	}
+	if requireNonEmpty && len(source.Rules) == 0 {
+		return fmt.Errorf("%s: empty provider rule set", path)
 	}
 	for i, rule := range source.Rules {
 		if _, _, err := rule.Matcher(); err != nil {
