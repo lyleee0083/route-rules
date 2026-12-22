@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "tools": {
-    "mihomo": "v1.19.35",
-    "sing-box": "1.14.10"
+    "mihomo": "alpha-9417623",
+    "sing-box": "1.15.0-beta.4"
   },
   "tool_sha256": {
-    "mihomo": "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f",
-    "sing-box": "735c69efe07748af75f29ab5cb6c75b233980cc8591cb8439b037e2d1d1d00ef"
+    "mihomo": "8f2d37751fde05dfef0654f23511e0743c22fba1c614ba5dec38e3a810a4936a",
+    "sing-box": "33956e3565c410bfe62ed5d31b5eeb201283a48276745403f5900617cb703ce6"
   },
   "source_records": {
     "upstream/data/217heidai/adblocksingbox.srs": [

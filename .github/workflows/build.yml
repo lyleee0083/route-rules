@@ -68,6 +68,9 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - name: Test prerelease selection and asset checks
+        run: jq -L tools/release-check -ne -f tools/release-check/test.jq
+
       - name: Run Go tests
         run: go test ./...
 
@@ -186,7 +189,7 @@ jobs:
           cp work/upstream/Steam_CDN_Classical.yaml upstream/data/aethersailor/rule/
           cp work/upstream/Custom_Port_Direct.yaml upstream/data/aethersailor/rule/
 
-      - name: Download snapshot transformation tools
+      - name: Download the latest sing-box Beta and Mihomo Alpha
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -196,20 +199,23 @@ jobs:
               --retry 3 --retry-delay 2 --retry-connrefused \
               --fail --location --silent --show-error "$@"
           }
-          sing_box_release="$(download \
-            -H 'Accept: application/vnd.github+json' \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            https://api.github.com/repos/SagerNet/sing-box/releases/latest)"
-          mihomo_release="$(download \
-            -H 'Accept: application/vnd.github+json' \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            https://api.github.com/repos/MetaCubeX/mihomo/releases/latest)"
+          sing_box_tag="$(gh api graphql --paginate -f query='
+            query($endCursor: String) {
+              repository(owner: "SagerNet", name: "sing-box") {
+                releases(first: 100, after: $endCursor) {
+                  nodes { tagName isDraft isPrerelease publishedAt }
+                  pageInfo { hasNextPage endCursor }
+                }
+              }
+            }' | jq -L tools/release-check -ser 'include "release"; latest_beta')"
+          sing_box="$(gh api "repos/SagerNet/sing-box/releases/tags/$sing_box_tag" |
+            jq -L tools/release-check -e --arg tag "$sing_box_tag" 'include "release"; sing_box($tag)')"
+          mihomo="$(gh api repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha |
+            jq -L tools/release-check -e 'include "release"; mihomo')"
           unset GH_TOKEN
-          sing_box_version="$(jq -er '.tag_name | ltrimstr("v")' <<<"$sing_box_release")"
-          test -n "$sing_box_version"
-          sing_box_asset="sing-box-$sing_box_version-linux-amd64.tar.gz"
-          sing_box_sha256="$(jq -er --arg asset "$sing_box_asset" '.assets[] | select(.name == $asset) | .digest | select(type == "string" and startswith("sha256:")) | ltrimstr("sha256:")' <<<"$sing_box_release")"
-          test "${#sing_box_sha256}" -eq 64
+          sing_box_version="$(jq -er .version <<<"$sing_box")"
+          sing_box_asset="$(jq -er .asset <<<"$sing_box")"
+          sing_box_sha256="$(jq -er .sha256 <<<"$sing_box")"
           mkdir -p work/sing-box
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v$sing_box_version/$sing_box_asset" \
@@ -218,13 +224,11 @@ jobs:
           tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
           work/sing-box/sing-box version
 
-          mihomo_version="$(jq -er '.tag_name' <<<"$mihomo_release")"
-          test -n "$mihomo_version"
-          mihomo_asset="mihomo-linux-amd64-compatible-$mihomo_version.gz"
-          mihomo_sha256="$(jq -er --arg asset "$mihomo_asset" '.assets[] | select(.name == $asset) | .digest | select(type == "string" and startswith("sha256:")) | ltrimstr("sha256:")' <<<"$mihomo_release")"
-          test "${#mihomo_sha256}" -eq 64
+          mihomo_version="$(jq -er .version <<<"$mihomo")"
+          mihomo_asset="$(jq -er .asset <<<"$mihomo")"
+          mihomo_sha256="$(jq -er .sha256 <<<"$mihomo")"
           download \
-            "https://github.com/MetaCubeX/mihomo/releases/download/$mihomo_version/$mihomo_asset" \
+            "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/$mihomo_asset" \
             --output work/mihomo.gz
           printf '%s  %s\n' "$mihomo_sha256" work/mihomo.gz | sha256sum --check
           gzip -dc work/mihomo.gz > work/mihomo
@@ -440,16 +444,11 @@ jobs:
           }
           version="$(jq -er '.tools["sing-box"]' upstream/records/manifest.json)"
           sha256="$(jq -er '.tool_sha256["sing-box"]' upstream/records/manifest.json)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$sha256" =~ ^[a-f0-9]{64}$ ]]
-          asset="sing-box-${version}-linux-amd64.tar.gz"
-          release="$(download -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/SagerNet/sing-box/releases/tags/v${version}")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
+          asset="$(gh api "repos/SagerNet/sing-box/releases/tags/v$version" |
+            jq -L tools/release-check -er --arg tag "v$version" --arg digest "$sha256" '
+              include "release"; sing_box($tag) | select(.sha256 == $digest) | .asset')"
           unset GH_TOKEN
-          jq -e --arg tag "v$version" --arg asset "$asset" --arg digest "sha256:$sha256" '
-            .tag_name == $tag and
-            ([.assets[] | select(.name == $asset) | .digest] == [$digest])
-          ' <<<"$release" >/dev/null
           mkdir -p work/sing-box
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}" \

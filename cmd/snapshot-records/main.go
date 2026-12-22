@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -39,6 +40,18 @@ type recordManifest struct {
 	Records       []fileDigest        `json:"records"`
 }
 
+var (
+	singBoxBeta = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$`)
+	mihomoAlpha = regexp.MustCompile(`^alpha-[a-f0-9]{7,40}$`)
+)
+
+func checkVersions(singBox, mihomo string) error {
+	if !singBoxBeta.MatchString(singBox) || !mihomoAlpha.MatchString(mihomo) {
+		return errors.New("expected a numbered sing-box Beta and a commit-specific Mihomo Alpha")
+	}
+	return nil
+}
+
 func main() {
 	dataDir := flag.String("data-dir", "upstream/data", "Directory containing retained upstream snapshots")
 	recordsDir := flag.String("records-dir", "upstream/records", "Directory containing normalized upstream data records")
@@ -56,9 +69,8 @@ func main() {
 	var err error
 	if *check {
 		err = checkManifest(*dataDir, *recordsDir)
-	} else if *singBoxVersion == "" || *mihomoVersion == "" ||
-		!validSHA256(*singBoxSHA256) || !validSHA256(*mihomoSHA256) {
-		err = errors.New("versions and valid -sing-box-sha256/-mihomo-sha256 values are required when generating records")
+	} else if !validSHA256(*singBoxSHA256) || !validSHA256(*mihomoSHA256) {
+		err = errors.New("valid -sing-box-sha256/-mihomo-sha256 values are required when generating records")
 	} else {
 		err = generate(*dataDir, *recordsDir, *adblockJSON, *cnIPNetDB, *cnAPNIC, *importDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256)
 	}
@@ -69,6 +81,9 @@ func main() {
 }
 
 func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string) error {
+	if err := checkVersions(singBoxVersion, mihomoVersion); err != nil {
+		return err
+	}
 	if err := writeCanonicalJSON(adblockJSON, filepath.Join(recordsDir, "217heidai", "adblocksingbox.json")); err != nil {
 		return fmt.Errorf("record adblock SRS: %w", err)
 	}
@@ -262,10 +277,10 @@ func checkManifest(dataDir, recordsDir string) error {
 	if len(expected.Tools) != 2 || len(expected.ToolSHA256) != 2 {
 		return errors.New("manifest must list exactly sing-box and mihomo with their digests")
 	}
+	if err := checkVersions(expected.Tools["sing-box"], expected.Tools["mihomo"]); err != nil {
+		return err
+	}
 	for _, name := range []string{"sing-box", "mihomo"} {
-		if strings.TrimSpace(expected.Tools[name]) == "" {
-			return fmt.Errorf("manifest is missing the %s version", name)
-		}
 		if !validSHA256(expected.ToolSHA256[name]) {
 			return fmt.Errorf("manifest is missing a valid %s SHA-256 digest", name)
 		}

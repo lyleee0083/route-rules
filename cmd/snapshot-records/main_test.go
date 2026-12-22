@@ -32,7 +32,7 @@ func TestRejectAmbiguousManifest(t *testing.T) {
 
 func TestManifestRejectsStaleToolMetadata(t *testing.T) {
 	dir := t.TempDir()
-	m := recordManifest{SchemaVersion: 2, SourceRecords: sourceMapping(), Tools: map[string]string{"sing-box": "1.14.10", "mihomo": "v1.19.35"}, ToolSHA256: map[string]string{"sing-box": strings.Repeat("1", 64), "mihomo": strings.Repeat("2", 64)}}
+	m := recordManifest{SchemaVersion: 2, SourceRecords: sourceMapping(), Tools: map[string]string{"sing-box": "1.15.0-beta.4", "mihomo": "alpha-9417623"}, ToolSHA256: map[string]string{"sing-box": strings.Repeat("1", 64), "mihomo": strings.Repeat("2", 64)}}
 	for _, fields := range []map[string]string{m.Tools, m.ToolSHA256} {
 		fields["obsolete"] = "old"
 		if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
@@ -133,6 +133,21 @@ func TestRuleRecordValidation(t *testing.T) {
 		}
 		if err := checkRuleRecord(file, tc.version, tc.requireNonEmpty); (err == nil) != tc.valid {
 			t.Errorf("version=%v requireNonEmpty=%v %s: %v", tc.version, tc.requireNonEmpty, tc.input, err)
+		}
+	}
+}
+
+func TestPrereleaseVersions(t *testing.T) {
+	const beta, alpha = "1.15.0-beta.4", "alpha-9417623"
+	if err := checkVersions(beta, alpha); err != nil {
+		t.Fatal(err)
+	}
+	for _, pair := range [][2]string{
+		{"1.14.10", alpha}, {"1.15.0-alpha.4", alpha}, {"1.15.0-beta", alpha},
+		{beta, "v1.19.35"}, {beta, "Prerelease-Alpha"}, {beta, "alpha-123xyz0"},
+	} {
+		if checkVersions(pair[0], pair[1]) == nil {
+			t.Errorf("accepted %q", pair)
 		}
 	}
 }

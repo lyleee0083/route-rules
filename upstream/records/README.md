@@ -25,6 +25,8 @@ The sync job generates `manifest.json` only after all records are written. The b
 
 Both generation and verification replay the two Clang lists from raw snapshots and compare their normalized IPv4 records byte for byte. Each list must contain IPv4 prefixes. The adblock and mapped Aethersailor rule records must contain matchers, with exactly one matcher kind per rule. These checks apply to required inputs. A derived policy group can still be empty after filtering. Repository-generated rule and build records use rule-set version 2.
 
+The sync job selects the latest published sing-box `vX.Y.Z-beta.N` prerelease by publication time across all release pages. It records `X.Y.Z-beta.N`. The Mihomo `Prerelease-Alpha` tag is updated in place, so the manifest records the `alpha-<commit>` version from the Linux AMD64 compatible asset name. Missing, ambiguous or unverified assets stop the workflow. Run `jq -L tools/release-check -ne -f tools/release-check/test.jq` to check release selection offline.
+
 Before extracting the final SRS compiler, the build checks the recorded sing-box version, asset name and digest against the corresponding GitHub release and verifies the archive against that digest. The Mihomo version and release-asset digest used to convert MRS are retained in the manifest for review.
 
 ## Updating

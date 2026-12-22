@@ -40,7 +40,9 @@ Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准�
 
 ## 构建与下载
 
-工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验；不会同步或提交上游更新。同步 job 保留原始快照并生成可读记录；分支构建 job 校验记录清单后从已提交的记录构建。sing-box 与 Mihomo 的 release 资产在执行前按对应发布元数据中的 SHA-256 校验，工具版本与摘要记入 `upstream/records/manifest.json`。
+工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验；不会同步或提交上游更新。同步 job 保留原始快照并生成可读记录；分支构建 job 校验记录清单后从已提交的记录构建。
+
+同步时按发布时间选择 sing-box 最新官方 Beta，并使用 Mihomo 官方 `Prerelease-Alpha` 下的当前构建。两者均在解压前按对应发布元数据校验 SHA-256，校验失败会停止构建。最终编译固定使用本次同步记录的 sing-box Beta。具体版本与摘要记入 `upstream/records/manifest.json`。
 
 从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 中选择 `sing-box` 分支最近一次成功的发布构建，下载 `route-rules-<构建提交>-build-<运行 ID>-<尝试次数>`。名称带 `review` 的文件是审查报告。工件保留 30 天，包含渲染后的运行配置和非空 SRS 文件；下载后保留 `config/` 目录结构。规则集按“来源-动作-类型”命名，请使用同一次构建的配置和规则集。
 
