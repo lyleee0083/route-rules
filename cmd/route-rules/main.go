@@ -76,12 +76,9 @@ func generate(inputPath, upstreamPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPat
 	if err != nil {
 		return stats, fmt.Errorf("read upstream source: %w", err)
 	}
-	upstream, err := ruleset.Decode(upstreamData)
+	upstream, err := ruleset.Decode(upstreamData, ruleset.AdblockVersion)
 	if err != nil {
 		return stats, fmt.Errorf("parse upstream source: %w", err)
-	}
-	if upstream.Version < 1 || upstream.Version > 3 {
-		return stats, fmt.Errorf("unsupported upstream source version %d", upstream.Version)
 	}
 
 	directUpstream, err := readMatcherRuleSet(directUpstreamPath)
@@ -133,7 +130,7 @@ func generate(inputPath, upstreamPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPat
 }
 
 func writeSourceRuleSet(path string, sets matcherSets) error {
-	source := ruleset.Document{Version: 2, Rules: toHeadlessRules(sets)}
+	source := ruleset.Document{Version: ruleset.GeneratedVersion, Rules: toHeadlessRules(sets)}
 	encoded, err := json.MarshalIndent(source, "", "  ")
 	if err != nil {
 		return err
@@ -168,12 +165,9 @@ func readMatcherRuleSet(path string) (matcherSets, error) {
 	if err != nil {
 		return nil, err
 	}
-	source, err := ruleset.Decode(data)
+	source, err := ruleset.Decode(data, ruleset.GeneratedVersion)
 	if err != nil {
 		return nil, err
-	}
-	if source.Version != 2 {
-		return nil, fmt.Errorf("unsupported rule-set source version %d", source.Version)
 	}
 	return upstreamMatchers(source.Rules)
 }

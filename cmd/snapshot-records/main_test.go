@@ -111,26 +111,28 @@ func TestRuleRecordValidation(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "record.json")
 	for _, tc := range []struct {
 		input           string
-		requireV2       bool
+		version         int
 		requireNonEmpty bool
 		valid           bool
 	}{
-		{`{"version":3,"rules":[{"domain":"example.org"}]}`, false, true, true},
-		{`{"version":3,"rules":[{"domain":"example.org"}]}`, true, true, false},
-		{`{"version":1,"rules":[{"domain":"example.org"}]}`, true, true, false},
-		{`{"version":2,"rules":[{"source_port":[41641]}]}`, true, true, true},
-		{`{"version":2,"rules":[]}`, true, true, false},
-		{`{"version":2,"rules":[]}`, true, false, true},
-		{`{"version":1,"rules":[]}`, true, false, false},
-		{`{"version":2,"rules":[{}]}`, true, false, false},
-		{`{"version":2,"rules":[{"domain":null}]}`, true, true, false},
-		{`{"version":2,"rules":[{"domain":"example.org","port":443}]}`, true, true, false},
+		{`{"version":1,"rules":[{"domain":"example.org"}]}`, 3, true, false},
+		{`{"version":2,"rules":[{"domain":"example.org"}]}`, 3, true, false},
+		{`{"version":3,"rules":[{"domain":"example.org"}]}`, 3, true, true},
+		{`{"version":3,"rules":[{"domain":"example.org"}]}`, 2, true, false},
+		{`{"version":1,"rules":[{"domain":"example.org"}]}`, 2, true, false},
+		{`{"version":2,"rules":[{"source_port":[41641]}]}`, 2, true, true},
+		{`{"version":2,"rules":[]}`, 2, true, false},
+		{`{"version":2,"rules":[]}`, 2, false, true},
+		{`{"version":1,"rules":[]}`, 2, false, false},
+		{`{"version":2,"rules":[{}]}`, 2, false, false},
+		{`{"version":2,"rules":[{"domain":null}]}`, 2, true, false},
+		{`{"version":2,"rules":[{"domain":"example.org","port":443}]}`, 2, true, false},
 	} {
 		if err := os.WriteFile(file, []byte(tc.input), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := checkRuleRecord(file, tc.requireV2, tc.requireNonEmpty); (err == nil) != tc.valid {
-			t.Errorf("requireV2=%v requireNonEmpty=%v %s: %v", tc.requireV2, tc.requireNonEmpty, tc.input, err)
+		if err := checkRuleRecord(file, tc.version, tc.requireNonEmpty); (err == nil) != tc.valid {
+			t.Errorf("version=%v requireNonEmpty=%v %s: %v", tc.version, tc.requireNonEmpty, tc.input, err)
 		}
 	}
 }

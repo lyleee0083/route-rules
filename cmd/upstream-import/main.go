@@ -374,7 +374,11 @@ func containsInt(values []int, target int) bool {
 }
 
 func newSets() sets {
-	return sets{"domain": {}, "domain_suffix": {}, "domain_keyword": {}, "domain_regex": {}, "ip_cidr": {}, "source_port": {}, "source_port_range": {}, "port": {}, "port_range": {}}
+	result := make(sets)
+	for _, kind := range policy.MatcherTypes() {
+		result[kind] = make(map[string]struct{})
+	}
+	return result
 }
 
 func (s sets) add(kind, value string) { s[kind][value] = struct{}{} }
@@ -388,8 +392,8 @@ func mergeSets(destination, source sets) {
 }
 
 func writeRuleSet(path string, values sets) error {
-	result := ruleset.Document{Version: 2, Rules: []ruleset.Rule{}}
-	for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr", "source_port", "source_port_range", "port", "port_range"} {
+	result := ruleset.Document{Version: ruleset.GeneratedVersion, Rules: []ruleset.Rule{}}
+	for _, kind := range policy.MatcherTypes() {
 		list := make([]string, 0, len(values[kind]))
 		for value := range values[kind] {
 			list = append(list, value)

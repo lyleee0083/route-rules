@@ -374,12 +374,9 @@ func readMatchers(file string) (matcherSets, error) {
 	if err != nil {
 		return nil, err
 	}
-	source, err := ruleset.Decode(data)
+	source, err := ruleset.Decode(data, ruleset.GeneratedVersion)
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", file, err)
-	}
-	if source.Version != 2 {
-		return nil, fmt.Errorf("%s has rule-set version %d, want 2", file, source.Version)
 	}
 	set := newMatcherSets()
 	for i, rule := range source.Rules {

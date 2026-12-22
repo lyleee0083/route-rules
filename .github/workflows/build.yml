@@ -74,6 +74,18 @@ jobs:
       - name: Run Go vet
         run: go vet ./...
 
+      - name: Verify that Git preserves raw snapshot line endings
+        run: |
+          set -euo pipefail
+          expected="$(printf 'example\r\n' | git hash-object --stdin)"
+          while IFS= read -r -d '' path; do
+            actual="$(printf 'example\r\n' | git hash-object --stdin --path="$path")"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "Git changes raw bytes for $path"
+              exit 1
+            fi
+          done < <(git ls-files -z 'upstream/data/*/*')
+
       - name: Validate JSON configuration inputs
         run: |
           python3 -m json.tool config/sing-box.runtime.template.json >/dev/null

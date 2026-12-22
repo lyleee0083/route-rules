@@ -4,7 +4,7 @@
 
 ## Record layout
 
-- `217heidai/adblocksingbox.json`: Rule 13 SRS decompiled by the sing-box version recorded in the manifest.
+- `217heidai/adblocksingbox.json`: Rule 13 SRS (rule-set version 3) decompiled by the sing-box version recorded in the manifest.
 - `clang/*.txt`: normalized, masked, sorted, deduplicated IPv4 CIDR lines.
 - `loyalsoldier/geosite.jsonl`: every GeoSite category matcher, one JSON object per line, including category, matcher type, value, and enabled attributes.
 - `loyalsoldier/geoip.jsonl`: every GeoIP category CIDR, one JSON object per line. IPv4 and IPv6 source entries are retained even though runtime policy may exclude IPv6.
@@ -18,6 +18,8 @@ JSONL rows are sorted and deduplicated. Each row is a complete source data recor
 ## Manifest and integrity
 
 `manifest.json` records the SHA-256 and size of every retained raw snapshot and normalized data record, maps each upstream snapshot to its record paths, and records the sing-box and Mihomo versions and release-asset SHA-256 digests. The workflow verifies each tool archive against the digest returned by the matching GitHub release before extracting or executing it. The manifest has no generation timestamp, so identical inputs and tool versions produce no noise.
+
+Git preserves the original line endings under each provider directory in `upstream/data/`. The workflow tests the Git filters with a CRLF sample before publishing snapshots.
 
 The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot-records -check` before compiling. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
 

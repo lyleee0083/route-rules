@@ -217,12 +217,9 @@ func readRules(path string, dest map[geodata.Item]struct{}, ports *portCoverage,
 	if err != nil {
 		return err
 	}
-	source, err := ruleset.Decode(b)
+	source, err := ruleset.Decode(b, ruleset.GeneratedVersion)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
-	}
-	if source.Version != 2 {
-		return fmt.Errorf("%s: invalid version", path)
 	}
 	for i, rule := range source.Rules {
 		kind, values, err := rule.Matcher()

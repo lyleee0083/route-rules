@@ -103,7 +103,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 		{Type: "domain_regex", Values: []string{"^regex"}, Action: "direct"},
 		{Type: "domain", Values: []string{"proxy-over-direct.example"}, Action: "proxy"},
 	}})
-	upstreamRejectPath := writeJSON("upstream-reject.json", ruleset.Document{Version: 2, Rules: []ruleset.Rule{}})
+	upstreamRejectPath := writeJSON("upstream-reject.json", ruleset.Document{Version: ruleset.AdblockVersion, Rules: []ruleset.Rule{}})
 	newSet := func(entries ...struct{ kind, value string }) matcherSets {
 		set := newMatcherSets()
 		for _, entry := range entries {
@@ -206,7 +206,7 @@ func TestRejectAmbiguousInputs(t *testing.T) {
 }
 
 func TestDecompiledMatchers(t *testing.T) {
-	d, err := ruleset.Decode([]byte(`{"version":2,"rules":[{"domain_keyword":"Track."},{"domain_keyword":".ad."},{"domain":"Example.Org."},{"ip_cidr":"192.0.2.1"},{"ip_cidr":"2001:db8::1"},{"source_port":995},{"port":123}]}`))
+	d, err := ruleset.Decode([]byte(`{"version":2,"rules":[{"domain_keyword":"Track."},{"domain_keyword":".ad."},{"domain":"Example.Org."},{"ip_cidr":"192.0.2.1"},{"ip_cidr":"2001:db8::1"},{"source_port":995},{"port":123}]}`), ruleset.GeneratedVersion)
 	if err != nil {
 		t.Fatal(err)
 	}

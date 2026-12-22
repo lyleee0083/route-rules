@@ -8,6 +8,11 @@ import (
 	"strconv"
 )
 
+const (
+	GeneratedVersion = 2
+	AdblockVersion   = 3
+)
+
 type Document struct {
 	Version int    `json:"version"`
 	Rules   []Rule `json:"rules"`
@@ -54,10 +59,13 @@ func (v *values[T]) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func Decode(data []byte) (Document, error) {
+func Decode(data []byte, wantVersion int) (Document, error) {
 	var d Document
 	if err := json.Unmarshal(data, &d, json.RejectUnknownMembers(true)); err != nil {
 		return Document{}, err
+	}
+	if d.Version != wantVersion {
+		return Document{}, fmt.Errorf("rule-set version %d, want %d", d.Version, wantVersion)
 	}
 	if d.Rules == nil {
 		return Document{}, errors.New("missing or null rules array")

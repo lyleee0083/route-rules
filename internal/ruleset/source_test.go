@@ -9,7 +9,7 @@ import (
 func TestReadSingleAndList(t *testing.T) {
 	const single = `{"version":2,"rules":[{"domain_suffix":"example.org"},{"port":123},{"source_port":443},{"port_range":"1:99"}]}`
 	const arrays = `{"version":2,"rules":[{"domain_suffix":["example.org"]},{"port":[123]},{"source_port":[443]},{"port_range":["1:99"]}]}`
-	doc, err := Decode([]byte(single))
+	doc, err := Decode([]byte(single), GeneratedVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -17,7 +17,7 @@ func TestReadSingleAndList(t *testing.T) {
 	if err != nil || string(b) != arrays {
 		t.Fatalf("array encoding: %s, %v", b, err)
 	}
-	list, err := Decode(b)
+	list, err := Decode(b, GeneratedVersion)
 	if err != nil || !reflect.DeepEqual(doc, list) {
 		t.Fatalf("array round trip: %v, %v", list, err)
 	}
@@ -31,16 +31,16 @@ func TestReadSingleAndList(t *testing.T) {
 
 func TestRejectMalformedSource(t *testing.T) {
 	for _, data := range []string{
-		`{"version":2}`, `{"version":2,"rules":null}`, `{"rules":[],"rules":[]}`,
-		`{"rules":[{"domain":null}]}`, `{"rules":[{"port":[null]}]}`, `{"rules":[{"domain":[""]}]}`,
-		`{"rules":[{"port":0}]}`, `{"rules":[{"port":65536}]}`, `{"rules":[{"port":"123"}]}`,
-		`{"rules":[{"domain":[],"port":53}]}`, `{"rules":[{"domain":true}]}`, `{"rules":[{"domain":"a","invert":true}]}`,
+		`{"version":2}`, `{"version":2,"rules":null}`, `{"version":2,"rules":[],"rules":[]}`,
+		`{"version":2,"rules":[{"domain":null}]}`, `{"version":2,"rules":[{"port":[null]}]}`, `{"version":2,"rules":[{"domain":[""]}]}`,
+		`{"version":2,"rules":[{"port":0}]}`, `{"version":2,"rules":[{"port":65536}]}`, `{"version":2,"rules":[{"port":"123"}]}`,
+		`{"version":2,"rules":[{"domain":[],"port":53}]}`, `{"version":2,"rules":[{"domain":true}]}`, `{"version":2,"rules":[{"domain":"a","invert":true}]}`,
 	} {
-		if _, err := Decode([]byte(data)); err == nil {
+		if _, err := Decode([]byte(data), GeneratedVersion); err == nil {
 			t.Errorf("accepted %s", data)
 		}
 	}
-	d, err := Decode([]byte(`{"version":2,"rules":[]}`))
+	d, err := Decode([]byte(`{"version":2,"rules":[]}`), GeneratedVersion)
 	if err != nil || len(d.Rules) != 0 {
 		t.Fatalf("explicit empty set: %v", err)
 	}

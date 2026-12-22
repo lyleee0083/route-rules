@@ -189,15 +189,15 @@ func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, err
 				return nil, nil, err
 			}
 		case strings.HasPrefix(name, "217heidai/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), false, true); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.AdblockVersion, true); err != nil {
 				return nil, nil, err
 			}
 		case strings.HasPrefix(name, "aethersailor/rules/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), true, true); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.GeneratedVersion, true); err != nil {
 				return nil, nil, err
 			}
 		case strings.HasPrefix(name, "build/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), true, false); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.GeneratedVersion, false); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -222,17 +222,14 @@ func checkCIDRRecord(input, record string) error {
 
 // Required provider inputs must contain matchers. Derived policy groups may be empty.
 // Repository-generated records always use rule-set version 2.
-func checkRuleRecord(path string, requireV2, requireNonEmpty bool) error {
+func checkRuleRecord(path string, version int, requireNonEmpty bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	source, err := ruleset.Decode(data)
+	source, err := ruleset.Decode(data, version)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
-	}
-	if (requireV2 && source.Version != 2) || source.Version < 1 || source.Version > 3 {
-		return fmt.Errorf("%s: unsupported rule-set version %d", path, source.Version)
 	}
 	if requireNonEmpty && len(source.Rules) == 0 {
 		return fmt.Errorf("%s: empty provider rule set", path)
