@@ -23,7 +23,7 @@ The sync job generates `manifest.json` only after all records are written. The b
 
 Both generation and verification replay the two Clang lists from raw snapshots and compare their normalized IPv4 records byte for byte. Each list must contain IPv4 prefixes. The adblock and mapped Aethersailor rule records must contain matchers, with exactly one matcher kind per rule. These checks apply to required inputs. A derived policy group can still be empty after filtering. Repository-generated rule and build records use rule-set version 2.
 
-The exact sing-box version and release-asset digest used to decompile the adblock source are also used to compile final SRS outputs. The Mihomo version and release-asset digest used to convert MRS are retained in the manifest for review.
+Before extracting the final SRS compiler, the build checks the recorded sing-box version, asset name and digest against the corresponding GitHub release and verifies the archive against that digest. The Mihomo version and release-asset digest used to convert MRS are retained in the manifest for review.
 
 ## Updating
 

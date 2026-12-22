@@ -232,10 +232,7 @@ jobs:
             work/mihomo convert-ruleset domain mrs \
               "work/upstream/$name.mrs" "work/upstream/$name.mrs.txt"
           done
-          go run ./tools/index-check \
-            -current work/aethersailor-index.ini \
-            -record-output upstream/records/aethersailor/index.json \
-            -export-current
+          go run ./tools/index-check -export-current
           go run ./cmd/upstream-import \
             -data-dir work/upstream \
             -policy upstream/aethersailor-policy-map.json \
@@ -420,6 +417,8 @@ jobs:
           exit 1
 
       - name: Download recorded sing-box compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           download() {
@@ -429,9 +428,16 @@ jobs:
           }
           version="$(jq -er '.tools["sing-box"]' upstream/records/manifest.json)"
           sha256="$(jq -er '.tool_sha256["sing-box"]' upstream/records/manifest.json)"
-          test -n "$version"
-          test "${#sha256}" -eq 64
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$sha256" =~ ^[a-f0-9]{64}$ ]]
           asset="sing-box-${version}-linux-amd64.tar.gz"
+          release="$(download -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/SagerNet/sing-box/releases/tags/v${version}")"
+          unset GH_TOKEN
+          jq -e --arg tag "v$version" --arg asset "$asset" --arg digest "sha256:$sha256" '
+            .tag_name == $tag and
+            ([.assets[] | select(.name == $asset) | .digest] == [$digest])
+          ' <<<"$release" >/dev/null
           mkdir -p work/sing-box
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}" \

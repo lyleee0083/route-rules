@@ -38,7 +38,16 @@ func TestStaleMappingCannotEnterBaseline(t *testing.T) {
 	if err := writeManifest(current, remaining); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(current, baseline, p, "", "", true, false); err == nil || !strings.Contains(err.Error(), "1 stale") {
+	raw := filepath.Join(root, "current.ini")
+	var ini strings.Builder
+	ini.WriteString("[custom]\n")
+	for _, item := range remaining {
+		ini.WriteString("ruleset=" + item.Target + "," + item.Source + "\n")
+	}
+	if err := os.WriteFile(raw, []byte(ini.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(raw, baseline, p, "", current, true, false); err == nil || !strings.Contains(err.Error(), "1 stale") {
 		t.Fatalf("expected stale mapping, got %v", err)
 	}
 	if _, err := os.Stat(baseline); !os.IsNotExist(err) {
@@ -54,5 +63,33 @@ func TestIndexWhitespace(t *testing.T) {
 	got, err := parseIndex(path)
 	if err != nil || len(got) != 1 || got[0] != (entry{Target: "test", Source: "GEOSITE:cn"}) {
 		t.Fatalf("%+v: %v", got, err)
+	}
+}
+
+func TestReviewReplaysRawIndex(t *testing.T) {
+	root := t.TempDir()
+	raw := filepath.Join(root, "source.ini")
+	record := filepath.Join(root, "index.json")
+	baseline := filepath.Join(root, "baseline.json")
+	write := func(source string) {
+		t.Helper()
+		if err := os.WriteFile(raw, []byte("[custom]\nruleset=test,"+source+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("[]GEOIP,cn,no-resolve")
+	if err := run(raw, baseline, "", "", record, false, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []string{"[]GEOIP,us", "[]GEOIP,cn,unknown", "[]GEOIP,cn,123"} {
+		write(source)
+		for _, init := range []bool{false, true} {
+			if err := run(raw, baseline, "", "", record, init, false); err == nil || !strings.Contains(err.Error(), "differs from normalized snapshot") {
+				t.Fatalf("stale record for %s: %v", source, err)
+			}
+		}
+	}
+	if _, err := os.Stat(baseline); !os.IsNotExist(err) {
+		t.Fatal("unexpected baseline write")
 	}
 }

@@ -28,34 +28,35 @@ type manifest struct {
 }
 
 func main() {
-	currentPath := flag.String("current", "upstream/records/aethersailor/index.json", "Current upstream index")
+	currentPath := flag.String("current", "upstream/data/aethersailor/Custom_Clash_Full.ini", "Raw upstream index")
 	baselinePath := flag.String("baseline", "upstream/aethersailor-index-manifest.json", "Last accepted semantic index")
 	policyPath := flag.String("policy", "upstream/aethersailor-policy-map.json", "Maintainer-controlled action mapping")
 	reportPath := flag.String("report", "work/index-change-report.md", "Review report output")
-	recordOutput := flag.String("record-output", "", "Write the current semantic index as a normalized data record")
+	recordPath := flag.String("record", "upstream/records/aethersailor/index.json", "Normalized index to verify or export")
 	initBaseline := flag.Bool("init-baseline", false, "Write the current semantic index as the accepted baseline")
 	exportCurrent := flag.Bool("export-current", false, "Write the current semantic index record without comparing it")
 	flag.Parse()
 
-	if err := run(*currentPath, *baselinePath, *policyPath, *reportPath, *recordOutput, *initBaseline, *exportCurrent); err != nil {
+	if err := run(*currentPath, *baselinePath, *policyPath, *reportPath, *recordPath, *initBaseline, *exportCurrent); err != nil {
 		fmt.Fprintln(os.Stderr, "index-check:", err)
 		os.Exit(1)
 	}
 }
 
-func run(currentPath, baselinePath, policyPath, reportPath, recordOutput string, initBaseline, exportCurrent bool) error {
-	current, err := parseCurrent(currentPath)
+func run(currentPath, baselinePath, policyPath, reportPath, recordPath string, initBaseline, exportCurrent bool) error {
+	current, err := parseIndex(currentPath)
 	if err != nil {
 		return err
 	}
 	if exportCurrent {
-		if filepath.Ext(currentPath) == ".json" {
-			return errors.New("-export-current expects the raw upstream INI, not a JSON record")
-		}
-		if recordOutput == "" {
-			return errors.New("-record-output is required with -export-current")
-		}
-		return writeManifest(recordOutput, current)
+		return writeManifest(recordPath, current)
+	}
+	record, err := loadManifest(recordPath)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(record, current) {
+		return fmt.Errorf("%s differs from normalized snapshot %s", recordPath, currentPath)
 	}
 	mapping, err := policy.Read(policyPath)
 	if err != nil {
@@ -106,13 +107,6 @@ func run(currentPath, baselinePath, policyPath, reportPath, recordOutput string,
 	return nil
 }
 
-func parseCurrent(path string) ([]entry, error) {
-	if filepath.Ext(path) == ".json" {
-		return loadManifest(path)
-	}
-	return parseIndex(path)
-}
-
 func parseIndex(path string) ([]entry, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -152,7 +146,7 @@ func parseIndex(path string) ([]entry, error) {
 func normalizeSource(raw string) string {
 	source := strings.TrimSpace(raw)
 	parts := strings.Split(source, ",")
-	if len(parts) > 1 && isNumber(strings.TrimSpace(parts[len(parts)-1])) {
+	if strings.HasPrefix(source, "clash-") && len(parts) > 1 && isNumber(strings.TrimSpace(parts[len(parts)-1])) {
 		parts = parts[:len(parts)-1] // remote refresh interval is not semantic
 	}
 	source = strings.TrimSpace(strings.Join(parts, ","))
@@ -161,7 +155,9 @@ func normalizeSource(raw string) string {
 	}
 	if strings.HasPrefix(source, "[]GEOIP,") {
 		value := strings.TrimSpace(strings.TrimPrefix(source, "[]GEOIP,"))
-		value, _, _ = strings.Cut(value, ",") // no-resolve does not change the category identity
+		if category, option, ok := strings.Cut(value, ","); ok && strings.TrimSpace(option) == "no-resolve" {
+			value = category
+		}
 		return "GEOIP:" + strings.TrimSpace(value)
 	}
 	if strings.HasPrefix(source, "clash-domain:") || strings.HasPrefix(source, "clash-classic:") {

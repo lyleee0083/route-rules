@@ -87,6 +87,12 @@ func TestExplicitDomainKindsPreservePunctuation(t *testing.T) {
 	}
 
 	for _, bad := range []string{
+		"# missing payload\n",
+		"payload:\n",
+		"  - DOMAIN,example.org\n",
+		"payload:\n  - DOMAIN,example.org\npayload:\n  - DOMAIN,extra.org\n",
+		"payload:\n  -DOMAIN,example.org\n",
+		"payload:\n  - 'DOMAIN,example.org\n",
 		"payload:\n  - DOMAIN,\n",
 		"payload:\n  - DOMAIN-SUFFIX,.\n",
 		"payload:\n  - DOMAIN-SUFFIX,..example.org\n",

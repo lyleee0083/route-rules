@@ -210,16 +210,24 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 	if err != nil {
 		return err
 	}
+	payload, hasRules := false, false
 	for lineNumber, raw := range strings.Split(string(data), "\n") {
 		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSuffix(raw, "\r"), "\ufeff"))
-		if line == "" || strings.HasPrefix(line, "#") || line == "payload:" {
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		if !strings.HasPrefix(line, "-") {
+		if !payload && line == "payload:" {
+			payload = true
+			continue
+		}
+		if !payload || !strings.HasPrefix(line, "- ") {
 			return fmt.Errorf("line %d: unexpected YAML structure %q", lineNumber+1, line)
 		}
-		line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
-		line = strings.Trim(line, "\"'")
+		hasRules = true
+		line = strings.TrimSpace(line[2:])
+		if strings.ContainsAny(line, "\"'") {
+			return fmt.Errorf("line %d: expected a plain YAML matcher", lineNumber+1)
+		}
 		rawKind, rest, ok := strings.Cut(line, ",")
 		if !ok {
 			return fmt.Errorf("line %d: malformed matcher %q", lineNumber+1, line)
@@ -295,6 +303,9 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 		default:
 			return fmt.Errorf("line %d: unsupported Aethersailor rule %q", lineNumber+1, kind)
 		}
+	}
+	if !hasRules {
+		return errors.New("missing or empty YAML payload")
 	}
 	return nil
 }
