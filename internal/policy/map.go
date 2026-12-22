@@ -59,11 +59,28 @@ func validatePolicyPriority(mapping Map) error {
 	return nil
 }
 
+// PayloadNames lists the canonical files staged by the sync workflow.
+func PayloadNames() []string {
+	return []string{
+		"Custom_Direct_Domain.mrs",
+		"Custom_Direct_Classical_IP.yaml",
+		"Custom_Port_Direct.yaml",
+		"Custom_Proxy_Classical_IP.yaml",
+		"Custom_Proxy_Domain.mrs",
+		"Steam_CDN_Classical.yaml",
+	}
+}
+
 func validateDownloadOrigins(policy Map) error {
 	if !slices.Equal(policy.Fallback, []string{"FINAL"}) {
 		return errors.New("fallback must contain only FINAL")
 	}
-	const cdn = "URL:https://cdn.jsdelivr.net/gh/"
+	const cdn = "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/"
+	const raw = "https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/"
+	expected := make(map[string]string)
+	for _, name := range PayloadNames() {
+		expected[cdn+name] = raw + name
+	}
 	seen := make(map[string]bool)
 	for _, sources := range [][]string{policy.Direct, policy.Proxy} {
 		for _, source := range sources {
@@ -72,12 +89,20 @@ func validateDownloadOrigins(policy Map) error {
 			}
 			seen[source] = true
 			if !strings.HasPrefix(source, "URL:") {
+				if !strings.HasPrefix(source, "GEOSITE:") && !strings.HasPrefix(source, "GEOIP:") {
+					return fmt.Errorf("unsupported policy source %q", source)
+				}
 				continue
 			}
-			repo, file, ok := strings.Cut(strings.TrimPrefix(source, cdn), "@")
-			if !strings.HasPrefix(source, cdn) || !ok || policy.Downloads[source] != "https://raw.githubusercontent.com/"+repo+"/"+file {
+			origin, ok := expected[source]
+			if !ok || policy.Downloads[source] != origin {
 				return fmt.Errorf("missing or mismatched GitHub origin for %q", source)
 			}
+		}
+	}
+	for ref := range expected {
+		if !seen[ref] {
+			return fmt.Errorf("missing canonical source %q", ref)
 		}
 	}
 	for ref := range policy.Downloads {

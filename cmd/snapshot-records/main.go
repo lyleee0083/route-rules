@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/pathcheck"
+	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/recordpath"
 	"github.com/lyleee0083/route-rules/internal/ruleset"
 )
@@ -118,14 +119,7 @@ func sourceMapping() map[string][]string {
 			"upstream/records/aethersailor/index.json",
 		},
 	}
-	for _, name := range []string{
-		"Custom_Direct_Domain.mrs",
-		"Custom_Direct_Classical_IP.yaml",
-		"Custom_Port_Direct.yaml",
-		"Custom_Proxy_Classical_IP.yaml",
-		"Custom_Proxy_Domain.mrs",
-		"Steam_CDN_Classical.yaml",
-	} {
+	for _, name := range policy.PayloadNames() {
 		sourceRecords["upstream/data/aethersailor/rule/"+name] = []string{
 			"upstream/records/aethersailor/rules/" + recordpath.ForSource(name),
 		}

@@ -160,14 +160,17 @@ func normalizeSource(raw string) string {
 		}
 		return "GEOIP:" + strings.TrimSpace(value)
 	}
-	if strings.HasPrefix(source, "clash-domain:") || strings.HasPrefix(source, "clash-classic:") {
-		_, value, _ := strings.Cut(source, ":")
-		return "URL:" + strings.TrimSpace(value)
+	kind, value, _ := strings.Cut(source, ":")
+	value = strings.TrimSpace(value)
+	if (kind == "clash-domain" && strings.HasSuffix(value, ".mrs")) ||
+		(kind == "clash-classic" && strings.HasSuffix(value, ".yaml")) {
+		return "URL:" + value
 	}
 	if source == "[]FINAL" {
 		return "FINAL"
 	}
-	return source
+	// Unknown declarations must never alias a normalized record.
+	return "RAW:" + source
 }
 
 func isNumber(value string) bool {

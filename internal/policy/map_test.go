@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -40,20 +41,31 @@ func TestValidatePolicyPriorityRequiresSourceOrderAndPort123(t *testing.T) {
 }
 
 func TestDownloadMappings(t *testing.T) {
-	const src = "URL:https://cdn.jsdelivr.net/gh/org/project@main/rule/file.mrs"
+	const src = "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Direct_Domain.mrs"
 	for _, tc := range []struct {
 		name   string
 		change func(*Map)
 	}{
-		{"conflict", func(p *Map) { p.Proxy = []string{src} }},
+		{"conflict", func(p *Map) { p.Proxy = append(p.Proxy, src) }},
 		{"duplicate", func(p *Map) { p.Direct = append(p.Direct, src) }},
+		{"missing", func(p *Map) {
+			delete(p.Downloads, src)
+			p.Direct = slices.DeleteFunc(p.Direct, func(s string) bool { return s == src })
+		}},
+		{"other repository", func(p *Map) {
+			other := strings.Replace(src, "Aethersailor", "other", 1)
+			p.Direct[slices.Index(p.Direct, src)] = other
+			p.Downloads[other] = strings.Replace(p.Downloads[src], "Aethersailor", "other", 1)
+			delete(p.Downloads, src)
+		}},
+		{"unsupported", func(p *Map) { p.Direct = append(p.Direct, "RAW:FINAL") }},
 		{"wrong file", func(p *Map) { p.Downloads[src] += ".old" }},
 		{"unused", func(p *Map) { p.Downloads["URL:unused"] = "unused" }},
 		{"wrong fallback", func(p *Map) { p.Fallback = []string{src} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := Map{Direct: []string{src}, Fallback: []string{"FINAL"}, Downloads: map[string]string{src: "https://raw.githubusercontent.com/org/project/main/rule/file.mrs"}}
-			if err := validateDownloadOrigins(p); err != nil {
+			p, err := Read(filepath.Join("..", "..", "upstream", "aethersailor-policy-map.json"))
+			if err != nil {
 				t.Fatal(err)
 			}
 			tc.change(&p)

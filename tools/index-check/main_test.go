@@ -39,12 +39,17 @@ func TestStaleMappingCannotEnterBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := filepath.Join(root, "current.ini")
-	var ini strings.Builder
-	ini.WriteString("[custom]\n")
-	for _, item := range remaining {
-		ini.WriteString("ruleset=" + item.Target + "," + item.Source + "\n")
+	ini, err := os.ReadFile(filepath.Join("..", "..", "upstream", "data", "aethersailor", "Custom_Clash_Full.ini"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := os.WriteFile(raw, []byte(ini.String()), 0600); err != nil {
+	lines := strings.Split(string(ini), "\n")
+	lines = slices.DeleteFunc(lines, func(line string) bool {
+		key, declaration, _ := strings.Cut(line, "=")
+		_, source, ok := strings.Cut(declaration, ",")
+		return ok && strings.EqualFold(strings.TrimSpace(key), "ruleset") && normalizeSource(source) == removed
+	})
+	if err := os.WriteFile(raw, []byte(strings.Join(lines, "\n")), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(raw, baseline, p, "", current, true, false); err == nil || !strings.Contains(err.Error(), "1 stale") {
@@ -91,5 +96,25 @@ func TestReviewReplaysRawIndex(t *testing.T) {
 	}
 	if _, err := os.Stat(baseline); !os.IsNotExist(err) {
 		t.Fatal("unexpected baseline write")
+	}
+}
+
+func TestSourceFormatChanges(t *testing.T) {
+	for kind, file := range map[string]string{"clash-domain": "list.mrs", "clash-classic": "list.yaml"} {
+		url := "https://example.org/" + file
+		want := "URL:" + url
+		if normalizeSource(kind+":"+url+",1800") != want {
+			t.Fatal("lost canonical source", file)
+		}
+		for _, bad := range []string{want, url, "clash-domain:" + url, "clash-classic:" + url} {
+			if bad != kind+":"+url && normalizeSource(bad) == want {
+				t.Errorf("accepted %q", bad)
+			}
+		}
+	}
+	for _, normalized := range []string{"FINAL", "GEOSITE:cn", "GEOIP:cn"} {
+		if normalizeSource(normalized) == normalized {
+			t.Errorf("accepted raw %q", normalized)
+		}
 	}
 }
