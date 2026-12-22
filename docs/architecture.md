@@ -53,7 +53,7 @@ From the repository root, run `go run ./cmd/snapshot-records -check`, `go run ./
 
 ## Outputs and boundaries
 
-The generator and validator share the [policy order and matcher families](../internal/policy/order.go). The generator splits each source and action into domain, IPv4 and port sets. It removes covered matchers within a family, where the order is always custom before upstream and reject > direct > proxy within each source. The two China IPv4 lists feed `upstream-direct-ip`. All source and destination port matchers stay in their respective directions.
+The generator and validator share the [policy order and matcher families](../internal/policy/order.go). The generator splits each source and action into domain, IPv4 and port sets. It removes covered matchers within a family, where the order is always custom before upstream and reject > direct > proxy within each source. The two China IPv4 lists feed `upstream-direct-ip`. The validator checks that IPv4 sets for different policy groups are disjoint, including when an earlier host falls inside a later subnet. Source and destination port coverage is checked separately.
 
 The [runtime template](runtime-configuration.md) assigns actions and resolves intersections between families. It groups custom sets by action, then checks upstream domains, IPs and ports in order. DNS shares the same domain sets. The build compiles each non-empty set once, removes empty references from both policies, validates the result and uploads the `config/` tree. See [Custom routing rules](custom-rules.md) for the input schema and the destination port 123 policy.
 

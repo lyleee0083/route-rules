@@ -637,3 +637,24 @@ func TestExcludedPortsOnlyApplyToDestinations(t *testing.T) {
 		}
 	}
 }
+
+func TestPriorityRequiresDisjointIPv4Sets(t *testing.T) {
+	for _, tc := range []struct {
+		higher, lower string
+		overlap       bool
+	}{
+		{"192.0.2.7/32", "192.0.2.0/24", true},
+		{"192.0.2.0/24", "192.0.2.7/32", true},
+		{"192.0.2.0/24", "192.0.2.0/24", true},
+		{"192.0.2.0/25", "192.0.2.128/25", false},
+		{"255.255.255.255/32", "0.0.0.0/0", true},
+	} {
+		higher, lower := newMatcherSets(), newMatcherSets()
+		higher["ip_cidr"][tc.higher] = struct{}{}
+		lower["ip_cidr"][tc.lower] = struct{}{}
+		err := checkPriority(map[string]matcherSets{"custom-proxy-ip": higher, "upstream-direct-ip": lower})
+		if (err != nil) != tc.overlap {
+			t.Errorf("higher %s, lower %s: overlap=%v, err=%v", tc.higher, tc.lower, tc.overlap, err)
+		}
+	}
+}

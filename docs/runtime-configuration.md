@@ -4,7 +4,7 @@
 
 [`config/sing-box.runtime.template.json`](../config/sing-box.runtime.template.json) is the manually maintained, sanitized TUN configuration. [`config/sing-box-outbound-examples.json`](../config/sing-box-outbound-examples.json) contains AnyTLS, Shadowsocks, and VLESS placeholder examples. Neither file is generated from personal subscriptions.
 
-The Actions artifact contains the rendered runtime JSON and non-empty SRS files under `config/`. Preserve that directory structure when extracting it. The build removes references to rule sets that are empty and therefore have no SRS file. For local use, copy the template and replace its placeholder nodes locally. Keep subscriptions, node addresses, credentials, and certificate data out of the repository and build artifacts.
+The Actions artifact contains the rendered runtime JSON and non-empty SRS files under `config/`. Preserve that directory structure when extracting it. The build removes references to rule sets that are empty and therefore have no SRS file. For local use, copy the rendered configuration and its SRS files together. Replace the placeholder nodes in the local copy. Keep subscriptions, node addresses, credentials, and certificate data out of the repository and build artifacts.
 
 The build checks that the rendered template enables logging at `warn` and that every example proxy appears in the `PROXY` selector. The public configuration checks reject unrecognized fields, including TUN route exclusions or DNS strategies that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
 
@@ -22,7 +22,7 @@ The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudfl
 
 ## Route order and domain association
 
-Each entry in `route.rule_set` declares one local `<source>-<action>-<kind>.srs` file. Both `dns.rules` and `route.rules` reference the same `*-domain` tags. Only connection rules reference `*-ip` and `*-port`. When upgrading from the old `dns-*` and `route-*` files, update the declarations, DNS rules, route rules and SRS files together. Preserve any private outbound settings separately.
+Each entry in `route.rule_set` declares one local `<source>-<action>-<kind>.srs` file. Both `dns.rules` and `route.rules` reference the same `*-domain` tags. Only connection rules reference `*-ip` and `*-port`. Use declarations, DNS rules, route rules and SRS files from the same build.
 
 The first matching connection policy wins.
 

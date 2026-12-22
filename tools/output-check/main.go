@@ -143,10 +143,7 @@ type runtimeConfig struct {
 
 type matcherSets map[string]map[string]struct{}
 
-var matcherTypes = []string{
-	"domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr",
-	"port", "port_range", "source_port", "source_port_range",
-}
+var matcherTypes = policy.MatcherTypes()
 
 func main() {
 	configPath := flag.String("config", "dist/config/sing-box.runtime.template.json", "Rendered runtime JSON")
@@ -494,6 +491,12 @@ func checkPriority(sets map[string]matcherSets) error {
 			tag := group + "-" + family.Name
 			for _, earlier := range order[:i] {
 				higher := earlier + "-" + family.Name
+				if family.Name == "ip" {
+					if overlapsIPv4(sets[tag]["ip_cidr"], sets[higher]["ip_cidr"]) {
+						return fmt.Errorf("%s contains IP addresses already matched by %s", tag, higher)
+					}
+					continue
+				}
 				if kind, value, found := firstCovered(sets[tag], sets[higher]); found {
 					return fmt.Errorf("%s matcher %s=%q is covered by %s", tag, kind, value, higher)
 				}
@@ -554,10 +557,30 @@ func sameMatchersExceptCIDR(left, right matcherSets) bool {
 type ipRange struct{ start, end uint64 }
 
 func sameCIDRUnion(left, right map[string]struct{}) bool {
-	return strings.Join(cidrRanges(left), ",") == strings.Join(cidrRanges(right), ",")
+	return slices.Equal(cidrRanges(left), cidrRanges(right))
 }
 
-func cidrRanges(values map[string]struct{}) []string {
+// Clipping must remove all shared addresses, including a higher-priority
+// host or subnet nested inside a broader lower-priority prefix.
+func overlapsIPv4(left, right map[string]struct{}) bool {
+	if len(left) == 0 || len(right) == 0 {
+		return false
+	}
+	a, b := cidrRanges(left), cidrRanges(right)
+	for len(a) > 0 && len(b) > 0 {
+		switch {
+		case a[0].end < b[0].start:
+			a = a[1:]
+		case b[0].end < a[0].start:
+			b = b[1:]
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+func cidrRanges(values map[string]struct{}) []ipRange {
 	ranges := make([]ipRange, 0, len(values))
 	for raw := range values {
 		prefix, err := netip.ParsePrefix(raw)
@@ -584,11 +607,7 @@ func cidrRanges(values map[string]struct{}) []string {
 			merged[len(merged)-1].end = current.end
 		}
 	}
-	result := make([]string, len(merged))
-	for i, item := range merged {
-		result[i] = fmt.Sprintf("%d-%d", item.start, item.end)
-	}
-	return result
+	return merged
 }
 
 func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets) error {
@@ -843,16 +862,6 @@ func matcherCovered(kind, value string, higher matcherSets) bool {
 		}
 	case "domain_regex":
 		return hasCoveringDomainSuffix(domainmatch.RegexSuffix(value), higher["domain_suffix"])
-	case "ip_cidr":
-		prefix, err := netip.ParsePrefix(value)
-		if err == nil {
-			for bits := 0; bits <= prefix.Bits(); bits++ {
-				ancestor := netip.PrefixFrom(prefix.Addr(), bits).Masked().String()
-				if _, ok := higher[kind][ancestor]; ok {
-					return true
-				}
-			}
-		}
 	case "port", "source_port":
 		port, err := strconv.Atoi(value)
 		if err == nil {

@@ -28,6 +28,15 @@ func Families() []Family {
 	}
 }
 
+// MatcherTypes lists all supported matchers in compiler output order.
+func MatcherTypes() []string {
+	var kinds []string
+	for _, family := range Families() {
+		kinds = append(kinds, family.Matchers...)
+	}
+	return kinds
+}
+
 type Route struct {
 	Name   string
 	Action string

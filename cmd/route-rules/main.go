@@ -279,10 +279,8 @@ func mergeMatcherSets(destination, source matcherSets) {
 
 func newMatcherSets() matcherSets {
 	sets := make(matcherSets)
-	for _, family := range policy.Families() {
-		for _, kind := range family.Matchers {
-			sets[kind] = make(map[string]struct{})
-		}
+	for _, kind := range policy.MatcherTypes() {
+		sets[kind] = make(map[string]struct{})
 	}
 	return sets
 }
@@ -524,7 +522,7 @@ func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
 
 func toHeadlessRules(sets matcherSets) []ruleset.Rule {
 	rules := make([]ruleset.Rule, 0, len(sets))
-	for _, typeName := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr", "source_port", "source_port_range", "port", "port_range"} {
+	for _, typeName := range policy.MatcherTypes() {
 		values := sortedValues(sets[typeName], typeName == "port" || typeName == "source_port")
 		if len(values) == 0 {
 			continue
