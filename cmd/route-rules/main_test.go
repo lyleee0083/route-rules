@@ -97,6 +97,10 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	customPath := writeJSON("custom.json", inputFile{Rules: []inputRule{
 		{Type: "port", Values: []string{"123"}, Action: "direct"},
 		{Type: "domain", Values: []string{"direct-over-proxy.example"}, Action: "direct"},
+		{Type: "ip_cidr", Values: []string{"192.0.2.0/24"}, Action: "direct"},
+		{Type: "domain_suffix", Values: []string{"suffix.example"}, Action: "direct"},
+		{Type: "domain_keyword", Values: []string{"keyword"}, Action: "direct"},
+		{Type: "domain_regex", Values: []string{"^regex"}, Action: "direct"},
 		{Type: "domain", Values: []string{"proxy-over-direct.example"}, Action: "proxy"},
 	}})
 	upstreamRejectPath := writeJSON("upstream-reject.json", ruleset.Document{Version: 2, Rules: []ruleset.Rule{}})
@@ -110,6 +114,8 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	directPath := writeSource("direct.json", newSet(
 		struct{ kind, value string }{"domain", "proxy-over-direct.example"},
 		struct{ kind, value string }{"port", "7844"},
+		struct{ kind, value string }{"port_range", "81:442"},
+		struct{ kind, value string }{"source_port_range", "81:442"},
 		struct{ kind, value string }{"port_range", "3479:19301"},
 		struct{ kind, value string }{"source_port", "7844"},
 	))
@@ -126,32 +132,45 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-reject.json")); err != nil {
-		t.Fatal(err)
+	files, err := os.ReadDir(rulesDir)
+	if err != nil || len(files) != 18 {
+		t.Fatalf("expected 18 compiler inputs, got %d, err=%v", len(files), err)
 	}
-	customDirect, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-custom-direct.json"))
-	if err != nil {
-		t.Fatal(err)
+	// A single domain file serves both DNS and route. Directional port
+	// ranges only lose port 123 on the destination side.
+	want := map[string]map[string][]string{
+		"custom-direct-domain": {
+			"domain": {"direct-over-proxy.example"}, "domain_suffix": {"suffix.example"},
+			"domain_keyword": {"keyword"}, "domain_regex": {"^regex"},
+		},
+		"custom-direct-ip":    {"ip_cidr": {"192.0.2.0/24"}},
+		"custom-direct-port":  {"port": {"123"}},
+		"custom-proxy-domain": {"domain": {"proxy-over-direct.example"}},
+		"upstream-direct-port": {
+			"port_range":  {"81:122", "124:442", "3479:19301"},
+			"source_port": {"7844"}, "source_port_range": {"81:442"},
+		},
 	}
-	if _, ok := customDirect["port"]["123"]; !ok {
-		t.Fatal("destination port 123 was not emitted in the direct policy set")
-	}
-	upstreamDirect, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-direct.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(upstreamDirect["port"]) != 0 || len(upstreamDirect["port_range"]) != 1 || len(upstreamDirect["source_port"]) != 1 {
-		t.Fatal("drop only single ports covered by a range in the same direction")
-	}
-	if _, ok := upstreamDirect["domain"]["proxy-over-direct.example"]; ok {
-		t.Fatal("upstream direct matcher remained covered by custom proxy")
-	}
-	upstreamProxy, err := readMatcherRuleSet(filepath.Join(rulesDir, "route-upstream-proxy.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := upstreamProxy["domain"]["direct-over-proxy.example"]; ok {
-		t.Fatal("upstream proxy matcher remained covered by a higher-priority custom direct matcher")
+	for _, group := range []string{"custom-reject", "custom-direct", "custom-proxy", "upstream-reject", "upstream-direct", "upstream-proxy"} {
+		for _, family := range []string{"domain", "ip", "port"} {
+			tag := group + "-" + family
+			got, err := readMatcherRuleSet(filepath.Join(rulesDir, tag+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := 0
+			for kind, values := range want[tag] {
+				for _, value := range values {
+					count++
+					if _, ok := got[kind][value]; !ok {
+						t.Errorf("%s missing %s=%s", tag, kind, value)
+					}
+				}
+			}
+			if got.count() != count {
+				t.Errorf("%s got %v, want %v", tag, got, want[tag])
+			}
+		}
 	}
 }
 

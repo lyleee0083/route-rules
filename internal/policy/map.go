@@ -50,7 +50,7 @@ func validatePolicyPriority(mapping Map) error {
 	if !slices.Equal(mapping.Precedence, precedence) {
 		return fmt.Errorf("policy precedence must be %v", precedence)
 	}
-	if !slices.Equal(mapping.ActionPriority, []string{"reject", "direct", "proxy"}) {
+	if !slices.Equal(mapping.ActionPriority, actions) {
 		return errors.New("action_priority must be reject, direct, proxy")
 	}
 	if len(mapping.DestinationPortDirect) != 1 || mapping.DestinationPortDirect[0] != 123 {

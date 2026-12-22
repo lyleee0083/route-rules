@@ -61,7 +61,7 @@
       },
       {
         "rule_set": [
-          "dns-custom-reject"
+          "custom-reject-domain"
         ],
         "action": "reject",
         "method": "default",
@@ -69,21 +69,21 @@
       },
       {
         "rule_set": [
-          "dns-custom-direct"
+          "custom-direct-domain"
         ],
         "action": "route",
         "server": "dns-alidns"
       },
       {
         "rule_set": [
-          "dns-custom-proxy"
+          "custom-proxy-domain"
         ],
         "action": "route",
         "server": "dns-cloudflare"
       },
       {
         "rule_set": [
-          "dns-upstream-reject"
+          "upstream-reject-domain"
         ],
         "action": "reject",
         "method": "default",
@@ -91,14 +91,14 @@
       },
       {
         "rule_set": [
-          "dns-upstream-direct"
+          "upstream-direct-domain"
         ],
         "action": "route",
         "server": "dns-alidns"
       },
       {
         "rule_set": [
-          "dns-upstream-proxy"
+          "upstream-proxy-domain"
         ],
         "action": "route",
         "server": "dns-cloudflare"
@@ -169,75 +169,111 @@
     "rule_set": [
       {
         "type": "local",
-        "tag": "dns-custom-reject",
+        "tag": "custom-reject-domain",
         "format": "binary",
-        "path": "config/dns-custom-reject.srs"
+        "path": "config/custom-reject-domain.srs"
       },
       {
         "type": "local",
-        "tag": "dns-custom-direct",
+        "tag": "custom-reject-ip",
         "format": "binary",
-        "path": "config/dns-custom-direct.srs"
+        "path": "config/custom-reject-ip.srs"
       },
       {
         "type": "local",
-        "tag": "dns-custom-proxy",
+        "tag": "custom-reject-port",
         "format": "binary",
-        "path": "config/dns-custom-proxy.srs"
+        "path": "config/custom-reject-port.srs"
       },
       {
         "type": "local",
-        "tag": "dns-upstream-reject",
+        "tag": "custom-direct-domain",
         "format": "binary",
-        "path": "config/dns-upstream-reject.srs"
+        "path": "config/custom-direct-domain.srs"
       },
       {
         "type": "local",
-        "tag": "dns-upstream-direct",
+        "tag": "custom-direct-ip",
         "format": "binary",
-        "path": "config/dns-upstream-direct.srs"
+        "path": "config/custom-direct-ip.srs"
       },
       {
         "type": "local",
-        "tag": "dns-upstream-proxy",
+        "tag": "custom-direct-port",
         "format": "binary",
-        "path": "config/dns-upstream-proxy.srs"
+        "path": "config/custom-direct-port.srs"
       },
       {
         "type": "local",
-        "tag": "route-custom-reject",
+        "tag": "custom-proxy-domain",
         "format": "binary",
-        "path": "config/route-custom-reject.srs"
+        "path": "config/custom-proxy-domain.srs"
       },
       {
         "type": "local",
-        "tag": "route-custom-direct",
+        "tag": "custom-proxy-ip",
         "format": "binary",
-        "path": "config/route-custom-direct.srs"
+        "path": "config/custom-proxy-ip.srs"
       },
       {
         "type": "local",
-        "tag": "route-custom-proxy",
+        "tag": "custom-proxy-port",
         "format": "binary",
-        "path": "config/route-custom-proxy.srs"
+        "path": "config/custom-proxy-port.srs"
       },
       {
         "type": "local",
-        "tag": "route-upstream-reject",
+        "tag": "upstream-reject-domain",
         "format": "binary",
-        "path": "config/route-upstream-reject.srs"
+        "path": "config/upstream-reject-domain.srs"
       },
       {
         "type": "local",
-        "tag": "route-upstream-direct",
+        "tag": "upstream-direct-domain",
         "format": "binary",
-        "path": "config/route-upstream-direct.srs"
+        "path": "config/upstream-direct-domain.srs"
       },
       {
         "type": "local",
-        "tag": "route-upstream-proxy",
+        "tag": "upstream-proxy-domain",
         "format": "binary",
-        "path": "config/route-upstream-proxy.srs"
+        "path": "config/upstream-proxy-domain.srs"
+      },
+      {
+        "type": "local",
+        "tag": "upstream-reject-ip",
+        "format": "binary",
+        "path": "config/upstream-reject-ip.srs"
+      },
+      {
+        "type": "local",
+        "tag": "upstream-direct-ip",
+        "format": "binary",
+        "path": "config/upstream-direct-ip.srs"
+      },
+      {
+        "type": "local",
+        "tag": "upstream-proxy-ip",
+        "format": "binary",
+        "path": "config/upstream-proxy-ip.srs"
+      },
+      {
+        "type": "local",
+        "tag": "upstream-reject-port",
+        "format": "binary",
+        "path": "config/upstream-reject-port.srs"
+      },
+      {
+        "type": "local",
+        "tag": "upstream-direct-port",
+        "format": "binary",
+        "path": "config/upstream-direct-port.srs"
+      },
+      {
+        "type": "local",
+        "tag": "upstream-proxy-port",
+        "format": "binary",
+        "path": "config/upstream-proxy-port.srs"
       }
     ],
     "rules": [
@@ -261,40 +297,86 @@
       },
       {
         "rule_set": [
-          "route-custom-reject"
+          "custom-reject-domain",
+          "custom-reject-ip",
+          "custom-reject-port"
         ],
         "action": "reject"
       },
       {
         "rule_set": [
-          "route-custom-direct"
+          "custom-direct-domain",
+          "custom-direct-ip",
+          "custom-direct-port"
         ],
         "action": "route",
         "outbound": "DIRECT"
       },
       {
         "rule_set": [
-          "route-custom-proxy"
+          "custom-proxy-domain",
+          "custom-proxy-ip",
+          "custom-proxy-port"
         ],
         "action": "route",
         "outbound": "PROXY"
       },
       {
         "rule_set": [
-          "route-upstream-reject"
+          "upstream-reject-domain"
         ],
         "action": "reject"
       },
       {
         "rule_set": [
-          "route-upstream-direct"
+          "upstream-direct-domain"
         ],
         "action": "route",
         "outbound": "DIRECT"
       },
       {
         "rule_set": [
-          "route-upstream-proxy"
+          "upstream-proxy-domain"
+        ],
+        "action": "route",
+        "outbound": "PROXY"
+      },
+      {
+        "rule_set": [
+          "upstream-reject-ip"
+        ],
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "upstream-direct-ip"
+        ],
+        "action": "route",
+        "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "upstream-proxy-ip"
+        ],
+        "action": "route",
+        "outbound": "PROXY"
+      },
+      {
+        "rule_set": [
+          "upstream-reject-port"
+        ],
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "upstream-direct-port"
+        ],
+        "action": "route",
+        "outbound": "DIRECT"
+      },
+      {
+        "rule_set": [
+          "upstream-proxy-port"
         ],
         "action": "route",
         "outbound": "PROXY"

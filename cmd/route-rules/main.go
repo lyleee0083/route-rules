@@ -116,26 +116,20 @@ func generate(inputPath, upstreamPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPat
 	stats.directValues = directUpstream.count()
 	stats.proxyValues = proxyUpstream.count()
 
-	// Keep the imported records intact. Each DNS source is the domain
-	// projection of the corresponding connection source.
-	for _, name := range policy.Groups() {
-		set := groups[name]
-		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "route-"+name+".json"), set); err != nil {
-			return stats, fmt.Errorf("write route-%s: %w", name, err)
-		}
-		if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, "dns-"+name+".json"), selectDomainMatchers(set)); err != nil {
-			return stats, fmt.Errorf("write dns-%s: %w", name, err)
+	// DNS and routing share the same domain file for each action.
+	for _, group := range policy.ActionGroups() {
+		for _, family := range policy.Families() {
+			set := make(matcherSets)
+			for _, kind := range family.Matchers {
+				set[kind] = groups[group][kind]
+			}
+			tag := group + "-" + family.Name
+			if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, tag+".json"), set); err != nil {
+				return stats, fmt.Errorf("write %s: %w", tag, err)
+			}
 		}
 	}
 	return stats, nil
-}
-
-func selectDomainMatchers(source matcherSets) matcherSets {
-	result := newMatcherSets()
-	for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
-		result[kind] = source[kind]
-	}
-	return result
 }
 
 func writeSourceRuleSet(path string, sets matcherSets) error {
@@ -262,7 +256,7 @@ func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy match
 	// Clip only when coverage can be established. Cross-kind intersections
 	// (such as a custom port and an upstream domain) use runtime order.
 	higher := newMatcherSets()
-	order := policy.Groups()
+	order := policy.ActionGroups()
 	for i, name := range order {
 		if i > 0 {
 			groups[name] = withoutCovered(groups[name], higher)
@@ -284,17 +278,13 @@ func mergeMatcherSets(destination, source matcherSets) {
 }
 
 func newMatcherSets() matcherSets {
-	return matcherSets{
-		"domain":            {},
-		"domain_suffix":     {},
-		"domain_keyword":    {},
-		"domain_regex":      {},
-		"ip_cidr":           {},
-		"source_port":       {},
-		"source_port_range": {},
-		"port":              {},
-		"port_range":        {},
+	sets := make(matcherSets)
+	for _, family := range policy.Families() {
+		for _, kind := range family.Matchers {
+			sets[kind] = make(map[string]struct{})
+		}
 	}
+	return sets
 }
 
 func (sets matcherSets) add(typeName, value string) {

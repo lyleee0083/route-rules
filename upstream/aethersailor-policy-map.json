@@ -5,9 +5,15 @@
     "custom-reject",
     "custom-direct",
     "custom-proxy",
-    "upstream-reject",
-    "upstream-direct",
-    "upstream-proxy",
+    "upstream-reject-domain",
+    "upstream-direct-domain",
+    "upstream-proxy-domain",
+    "upstream-reject-ip",
+    "upstream-direct-ip",
+    "upstream-proxy-ip",
+    "upstream-reject-port",
+    "upstream-direct-port",
+    "upstream-proxy-port",
     "default-proxy"
   ],
   "action_priority": [

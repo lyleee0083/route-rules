@@ -421,12 +421,17 @@ func loadFinalSets(dir string) (map[string]matcherSets, error) {
 
 func loadSourceSets(dir string) (map[string]matcherSets, error) {
 	sets := make(map[string]matcherSets)
-	for _, group := range policy.Groups() {
-		for _, purpose := range []string{"route", "dns"} {
-			tag := purpose + "-" + group
+	for _, group := range policy.ActionGroups() {
+		for _, family := range policy.Families() {
+			tag := group + "-" + family.Name
 			set, err := readMatchers(filepath.Join(dir, tag+".json"))
 			if err != nil {
 				return nil, err
+			}
+			for kind, values := range set {
+				if len(values) > 0 && !slices.Contains(family.Matchers, kind) {
+					return nil, fmt.Errorf("%s contains unexpected %s matchers", tag, kind)
+				}
 			}
 			sets[tag] = set
 		}
@@ -483,27 +488,24 @@ func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matc
 }
 
 func checkPriority(sets map[string]matcherSets) error {
-	order := policy.Groups()
-	for i, name := range order {
-		for _, earlier := range order[:i] {
-			if kind, value, found := firstCovered(sets["route-"+name], sets["route-"+earlier]); found {
-				return fmt.Errorf("%s matcher %s=%q is covered by %s", name, kind, value, earlier)
+	order := policy.ActionGroups()
+	for _, family := range policy.Families() {
+		for i, group := range order {
+			tag := group + "-" + family.Name
+			for _, earlier := range order[:i] {
+				higher := earlier + "-" + family.Name
+				if kind, value, found := firstCovered(sets[tag], sets[higher]); found {
+					return fmt.Errorf("%s matcher %s=%q is covered by %s", tag, kind, value, higher)
+				}
 			}
 		}
 	}
-	return checkExcludedPorts(sets["route-upstream-direct"])
+	return checkExcludedPorts(sets["upstream-direct-port"])
 }
 
 // Compare each compiled set to the exact input used by the compiler.
-// Validate DNS projections even for empty sets, before checking omissions.
 func checkPolicySets(sources, outputs map[string]matcherSets) error {
 	for tag, source := range sources {
-		if suffix, dns := strings.CutPrefix(tag, "dns-"); dns {
-			domains := selectDomainMatchers(sources["route-"+suffix])
-			if !sameMatchers(domains, source) {
-				return fmt.Errorf("%s differs from its route domain matchers: %s", tag, matcherDifferenceSummary(domains, source))
-			}
-		}
 		output, exists := outputs[tag]
 		if source.count() == 0 {
 			if exists {
@@ -590,8 +592,8 @@ func cidrRanges(values map[string]struct{}) []string {
 }
 
 func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets) error {
-	if _, ok := outputs["route-custom-direct"]["port"]["123"]; !ok && !matcherCovered("port", "123", outputs["route-custom-reject"]) {
-		return errors.New("route-custom-direct must include destination port 123 unless custom reject covers the entire port")
+	if _, ok := outputs["custom-direct-port"]["port"]["123"]; !ok && !matcherCovered("port", "123", outputs["custom-reject-port"]) {
+		return errors.New("custom-direct-port must include destination port 123 unless custom reject covers the entire port")
 	}
 	var declarations []string
 	dns := []dnsRule{
@@ -602,25 +604,20 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 		{Action: "reject", IPCIDR: []string{"::/0"}},
 		{Action: "sniff"},
 	}
-	// Both policies share declarations and priority. Each evaluates only its own sets.
-	for _, purpose := range []string{"dns", "route"} {
-		for _, group := range policy.Groups() {
-			_, action, _ := strings.Cut(group, "-")
-			tag := purpose + "-" + group
+	// Each domain tag is declared once and referenced by both policies.
+	for _, stage := range policy.Routes() {
+		var tags []string
+		for _, tag := range stage.Tags {
 			if outputs[tag].count() == 0 {
 				continue
 			}
 			declarations = append(declarations, tag)
-			if purpose == "route" {
-				rule := routeRule{RuleSet: []string{tag}, Action: "reject"}
-				if action != "reject" {
-					rule.Action, rule.Outbound = "route", strings.ToUpper(action)
-				}
-				routes = append(routes, rule)
+			tags = append(tags, tag)
+			if !strings.HasSuffix(tag, "-domain") {
 				continue
 			}
 			rule := dnsRule{RuleSet: []string{tag}, Action: "route"}
-			switch action {
+			switch stage.Action {
 			case "reject":
 				rule.Action, rule.Method, rule.NoDrop = "reject", "default", true
 			case "direct":
@@ -630,6 +627,14 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 			}
 			dns = append(dns, rule)
 		}
+		if len(tags) == 0 {
+			continue
+		}
+		rule := routeRule{RuleSet: tags, Action: "reject"}
+		if stage.Action != "reject" {
+			rule.Action, rule.Outbound = "route", strings.ToUpper(stage.Action)
+		}
+		routes = append(routes, rule)
 	}
 	var actual []string
 	for _, ref := range config.Route.RuleSet {
@@ -656,7 +661,7 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	}
 	for i, want := range routes {
 		if got := config.Route.Rules[i]; !reflect.DeepEqual(got, want) {
-			return fmt.Errorf("route rule %d violates custom-first reject > direct > proxy policy: got %+v, want %+v", i, got, want)
+			return fmt.Errorf("route rule %d violates custom reject > direct > proxy or upstream domain > IP > port order: got %+v, want %+v", i, got, want)
 		}
 	}
 	return nil
@@ -768,28 +773,6 @@ func (sets matcherSets) count() int {
 		total += len(values)
 	}
 	return total
-}
-
-func selectDomainMatchers(source matcherSets) matcherSets {
-	result := newMatcherSets()
-	for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
-		result[kind] = source[kind]
-	}
-	return result
-}
-
-func sameMatchers(left, right matcherSets) bool {
-	for _, kind := range matcherTypes {
-		if len(left[kind]) != len(right[kind]) {
-			return false
-		}
-		for value := range left[kind] {
-			if _, ok := right[kind][value]; !ok {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 func matcherDifferenceSummary(want, got matcherSets) string {

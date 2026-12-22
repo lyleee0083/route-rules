@@ -449,11 +449,19 @@ jobs:
           compiler="$GITHUB_WORKSPACE/work/sing-box/sing-box"
           mkdir -p dist/config
           cp config/sing-box.runtime.template.json work/sing-box.runtime.json
-          while read -r tag; do
+          for tag in {custom,upstream}-{reject,direct,proxy}-{domain,ip,port}; do
             source="work/rulesets/$tag.json"
             count="$(jq '.rules | length' "$source")"
             if [ "$count" -eq 0 ]; then
-              jq --arg tag "$tag" '(.route.rule_set) |= map(select(.tag != $tag)) | (.route.rules) |= map(select(((.rule_set // []) | index($tag)) == null)) | (.dns.rules) |= map(select(((.rule_set // []) | index($tag)) == null))' work/sing-box.runtime.json > work/sing-box.runtime.json.tmp
+              jq --arg tag "$tag" '
+                def drop_empty_set:
+                  map(if has("rule_set") then
+                    .rule_set -= [$tag] | select(.rule_set | length > 0)
+                  else . end);
+                .route.rule_set |= map(select(.tag != $tag)) |
+                .route.rules |= drop_empty_set |
+                .dns.rules |= drop_empty_set
+              ' work/sing-box.runtime.json > work/sing-box.runtime.json.tmp
               mv work/sing-box.runtime.json.tmp work/sing-box.runtime.json
               echo "Skipping empty ruleset: $tag"
               continue
@@ -463,20 +471,7 @@ jobs:
               exit 1
             fi
             "$compiler" rule-set compile --output "dist/config/$tag.srs" "$source"
-          done <<'EOF'
-          dns-custom-reject
-          dns-custom-direct
-          dns-custom-proxy
-          dns-upstream-reject
-          dns-upstream-direct
-          dns-upstream-proxy
-          route-custom-reject
-          route-custom-direct
-          route-custom-proxy
-          route-upstream-reject
-          route-upstream-direct
-          route-upstream-proxy
-          EOF
+          done
           "$compiler" check -c config/sing-box-outbound-examples.json
           cp work/sing-box.runtime.json dist/config/sing-box.runtime.template.json
           (

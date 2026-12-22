@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,9 +37,9 @@ func TestCheckReferencesRejectsMismatchedRuleSetFiles(t *testing.T) {
 	var rejectIndex, directIndex = -1, -1
 	for index, ref := range config.Route.RuleSet {
 		switch ref.Tag {
-		case "route-custom-reject":
+		case "custom-reject-domain":
 			rejectIndex = index
-		case "route-custom-direct":
+		case "custom-direct-domain":
 			directIndex = index
 		}
 	}
@@ -55,7 +56,7 @@ func TestCheckReferencesRejectsMismatchedRuleSetFiles(t *testing.T) {
 
 func TestCheckReferencesRejectsSymlinkedRuleSetFile(t *testing.T) {
 	config, rulesDir, sets := makeReferenceFixture(t)
-	const tag = "route-custom-reject"
+	const tag = "custom-reject-domain"
 	output := filepath.Join(rulesDir, tag+".srs")
 	if err := os.Remove(output); err != nil {
 		t.Fatal(err)
@@ -94,11 +95,11 @@ func TestCheckArtifactFilesRejectsSymlinks(t *testing.T) {
 	if err := os.WriteFile(outside, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(dir, "route-custom-reject.srs")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(dir, "custom-reject-domain.srs")); err != nil {
 		t.Skipf("symlink creation is unavailable: %v", err)
 	}
 
-	if err := checkArtifactFiles(dir, runtimeConfigWithRuleSet("route-custom-reject")); err == nil {
+	if err := checkArtifactFiles(dir, runtimeConfigWithRuleSet("custom-reject-domain")); err == nil {
 		t.Fatal("checkArtifactFiles() accepted a symlinked artifact")
 	}
 }
@@ -108,13 +109,13 @@ func TestCheckArtifactFilesRejectsUnexpectedFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "sing-box.runtime.template.json"), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"route-custom-reject.srs", "stale-rules.srs"} {
+	for _, name := range []string{"custom-reject-domain.srs", "stale-rules.srs"} {
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := checkArtifactFiles(dir, runtimeConfigWithRuleSet("route-custom-reject")); err == nil {
+	if err := checkArtifactFiles(dir, runtimeConfigWithRuleSet("custom-reject-domain")); err == nil {
 		t.Fatal("checkArtifactFiles() accepted an unexpected stale SRS file")
 	}
 }
@@ -187,6 +188,42 @@ func TestCheckDNSDomainRoutingEnforcesSourcePriorityAndPort123(t *testing.T) {
 	}
 }
 
+// Model simultaneous matches against the template independently of the
+// policy helpers used by the validator.
+func TestFirstMatchingRoute(t *testing.T) {
+	config, _, _ := makeReferenceFixture(t)
+	for _, tc := range []struct {
+		name    string
+		matches []string
+		want    string
+	}{
+		{"reject before NTP", []string{"custom-direct-port", "custom-reject-ip"}, "reject"},
+		{"NTP before custom proxy", []string{"custom-proxy-domain", "custom-direct-port"}, "DIRECT"},
+		{"custom proxy before upstream reject", []string{"upstream-reject-domain", "custom-proxy-ip"}, "PROXY"},
+		{"known proxy domain", []string{"upstream-direct-ip", "upstream-direct-port", "upstream-proxy-domain"}, "PROXY"},
+		{"known proxy IP", []string{"upstream-direct-port", "upstream-proxy-ip"}, "PROXY"},
+		{"unclassified nonstandard port", []string{"upstream-direct-port"}, "DIRECT"},
+		{"unmatched", nil, "PROXY"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := config.Route.Final
+			for _, rule := range config.Route.Rules {
+				if !slices.ContainsFunc(rule.RuleSet, func(tag string) bool { return slices.Contains(tc.matches, tag) }) {
+					continue
+				}
+				got = rule.Outbound
+				if rule.Action == "reject" {
+					got = "reject"
+				}
+				break
+			}
+			if got != tc.want {
+				t.Errorf("matches %v routed to %s, want %s", tc.matches, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRejectUpstreamBeforeCustomProxy(t *testing.T) {
 	for _, part := range []string{"dns", "route", "declarations"} {
 		t.Run(part, func(t *testing.T) {
@@ -201,7 +238,7 @@ func TestRejectUpstreamBeforeCustomProxy(t *testing.T) {
 				r[5], r[6] = r[6], r[5]
 			case "declarations":
 				r := c.Route.RuleSet
-				r[2], r[3] = r[3], r[2]
+				r[6], r[9] = r[9], r[6]
 			}
 			if checkDNSDomainRouting(c, outputs) == nil {
 				t.Fatal("accepted upstream reject before custom proxy")
@@ -211,47 +248,34 @@ func TestRejectUpstreamBeforeCustomProxy(t *testing.T) {
 }
 
 func TestRejectShadowedUpstreamMatcher(t *testing.T) {
-	for _, name := range []string{"route-upstream-reject", "route-upstream-direct", "route-upstream-proxy"} {
+	for _, name := range []string{"upstream-reject-domain", "upstream-direct-domain", "upstream-proxy-domain"} {
 		custom, upstream := newMatcherSets(), newMatcherSets()
 		custom["domain_suffix"]["example.org"] = struct{}{}
 		upstream["domain"]["sub.example.org"] = struct{}{}
-		if checkPriority(map[string]matcherSets{"route-custom-proxy": custom, name: upstream}) == nil {
+		if checkPriority(map[string]matcherSets{"custom-proxy-domain": custom, name: upstream}) == nil {
 			t.Errorf("accepted %s matcher covered by custom proxy", name)
 		}
 	}
 }
 
-func TestPolicySetsStayInTheirOwnRules(t *testing.T) {
+func TestPortOnlyCustomDirect(t *testing.T) {
 	config, _, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
-	// A port-only direct set has no DNS counterpart.
-	delete(outputs, "dns-custom-direct")
+	delete(outputs, "custom-direct-domain")
+	delete(outputs, "custom-direct-ip")
 	config.DNS.Rules = slices.DeleteFunc(config.DNS.Rules, func(rule dnsRule) bool {
-		return slices.Contains(rule.RuleSet, "dns-custom-direct")
+		return slices.Contains(rule.RuleSet, "custom-direct-domain")
 	})
 	config.Route.RuleSet = slices.DeleteFunc(config.Route.RuleSet, func(ref setReference) bool {
-		return ref.Tag == "dns-custom-direct"
+		return outputs[ref.Tag] == nil
 	})
+	config.Route.Rules[4].RuleSet = []string{"custom-direct-port"}
 	if err := checkDNSDomainRouting(config, outputs); err != nil {
 		t.Fatalf("port-only direct rule rejected: %v", err)
 	}
-
-	for _, rule := range config.DNS.Rules {
-		if len(rule.RuleSet) == 0 {
-			continue
-		}
-		extra := routeRule{RuleSet: rule.RuleSet, Action: rule.Action}
-		switch rule.Server {
-		case "dns-alidns":
-			extra.Outbound = "DIRECT"
-		case "dns-cloudflare":
-			extra.Outbound = "PROXY"
-		}
-		modified := config
-		modified.Route.Rules = append(config.Route.Rules, extra)
-		if checkDNSDomainRouting(modified, outputs) == nil {
-			t.Fatalf("accepted duplicate DNS set in route.rules: %v", rule.RuleSet)
-		}
+	config.Route.Rules = slices.Delete(config.Route.Rules, 4, 5)
+	if checkDNSDomainRouting(config, outputs) == nil {
+		t.Fatal("dropping empty domain and IP sets also removed the direct port rule")
 	}
 }
 
@@ -262,9 +286,9 @@ func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
 	for index, rule := range config.Route.Rules {
 		for _, tag := range rule.RuleSet {
 			switch tag {
-			case "route-custom-direct":
+			case "custom-direct-domain":
 				directIndex = index
-			case "route-custom-proxy":
+			case "custom-proxy-domain":
 				proxyIndex = index
 			}
 		}
@@ -286,9 +310,9 @@ func TestCheckDNSDomainRoutingRejectsDirectBeforeReject(t *testing.T) {
 	for index, rule := range config.Route.Rules {
 		for _, tag := range rule.RuleSet {
 			switch tag {
-			case "route-custom-reject":
+			case "custom-reject-domain":
 				rejectIndex = index
-			case "route-custom-direct":
+			case "custom-direct-domain":
 				directIndex = index
 			}
 		}
@@ -318,7 +342,7 @@ func TestCheckDNSDomainRoutingRejectsUnclassifiedActions(t *testing.T) {
 		config, _, _ := makeReferenceFixture(t)
 		outputs := makePolicyOutputFixture(config)
 		config.DNS.Rules = append(config.DNS.Rules, dnsRule{
-			RuleSet: []string{"dns-custom-direct"},
+			RuleSet: []string{"custom-direct-domain"},
 			Action:  "route",
 			Server:  "dns-unknown",
 		})
@@ -352,7 +376,7 @@ func TestCheckDNSDomainRoutingRejectsRaceRules(t *testing.T) {
 func TestCheckDNSDomainRoutingRequiresPort123Matcher(t *testing.T) {
 	config, _, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
-	delete(outputs["route-custom-direct"]["port"], "123")
+	delete(outputs["custom-direct-port"]["port"], "123")
 
 	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "destination port 123") {
 		t.Fatalf("checkDNSDomainRouting() error = %v, want port 123 direct error", err)
@@ -362,14 +386,14 @@ func TestCheckDNSDomainRoutingRequiresPort123Matcher(t *testing.T) {
 func TestOnlyCustomRejectMaySupersedePort123(t *testing.T) {
 	c, _, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(c)
-	delete(outputs["route-custom-direct"]["port"], "123")
-	outputs["route-custom-direct"]["domain"]["direct.example"] = struct{}{}
-	outputs["route-upstream-reject"]["port"]["123"] = struct{}{}
+	delete(outputs["custom-direct-port"]["port"], "123")
+	outputs["custom-direct-port"]["port"]["456"] = struct{}{}
+	outputs["upstream-reject-port"]["port"]["123"] = struct{}{}
 	if checkDNSDomainRouting(c, outputs) == nil {
 		t.Fatal("upstream reject displaced custom direct")
 	}
-	delete(outputs["route-upstream-reject"]["port"], "123")
-	outputs["route-custom-reject"]["port_range"]["122:124"] = struct{}{}
+	delete(outputs["upstream-reject-port"]["port"], "123")
+	outputs["custom-reject-port"]["port_range"]["122:124"] = struct{}{}
 	if err := checkDNSDomainRouting(c, outputs); err != nil {
 		t.Fatal(err)
 	}
@@ -377,11 +401,16 @@ func TestOnlyCustomRejectMaySupersedePort123(t *testing.T) {
 
 func makePolicyOutputFixture(config runtimeConfig) map[string]matcherSets {
 	outputs := make(map[string]matcherSets, len(config.Route.RuleSet))
-	for _, ref := range config.Route.RuleSet {
+	for i, ref := range config.Route.RuleSet {
 		set := newMatcherSets()
-		if ref.Tag == "route-custom-direct" {
+		switch {
+		case ref.Tag == "custom-direct-port":
 			set["port"]["123"] = struct{}{}
-		} else {
+		case strings.HasSuffix(ref.Tag, "-port"):
+			set["port"][strconv.Itoa(5000+i)] = struct{}{}
+		case strings.HasSuffix(ref.Tag, "-ip"):
+			set["ip_cidr"]["192.0.2."+strconv.Itoa(i)+"/32"] = struct{}{}
+		default:
 			set["domain"][ref.Tag+".example"] = struct{}{}
 		}
 		outputs[ref.Tag] = set
@@ -488,15 +517,19 @@ func TestRejectPolicyDrift(t *testing.T) {
 				}
 			}
 		},
-		"route set in DNS":        func(c *runtimeConfig) { c.DNS.Rules[1].RuleSet = []string{"route-custom-reject"} },
-		"DNS set in route":        func(c *runtimeConfig) { c.Route.Rules[3].RuleSet = []string{"dns-custom-reject"} },
-		"missing AAAA rule":       func(c *runtimeConfig) { c.DNS.Rules = c.DNS.Rules[1:] },
-		"wrong AAAA rcode":        func(c *runtimeConfig) { c.DNS.Rules[0].Rcode = "NXDOMAIN" },
-		"reordered AAAA rule":     func(c *runtimeConfig) { c.DNS.Rules[0], c.DNS.Rules[1] = c.DNS.Rules[1], c.DNS.Rules[0] },
-		"missing DNS policy rule": func(c *runtimeConfig) { c.DNS.Rules = append(c.DNS.Rules[:1], c.DNS.Rules[2:]...) },
-		"missing DNS declaration": func(c *runtimeConfig) { c.Route.RuleSet = c.Route.RuleSet[1:] },
-		"wrong DNS response":      func(c *runtimeConfig) { c.DNS.Rules[1].NoDrop = false },
-		"scoped proxy":            func(c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
+		"IP set in DNS":                     func(c *runtimeConfig) { c.DNS.Rules[1].RuleSet = []string{"custom-reject-ip"} },
+		"port set in DNS":                   func(c *runtimeConfig) { c.DNS.Rules[2].RuleSet = []string{"custom-direct-port"} },
+		"IP before proxy domain":            func(c *runtimeConfig) { r := c.Route.Rules; r[8], r[10] = r[10], r[8] },
+		"port before proxy IP":              func(c *runtimeConfig) { r := c.Route.Rules; r[11], r[13] = r[13], r[11] },
+		"duplicate domain":                  func(c *runtimeConfig) { r := &c.Route.Rules[4]; r.RuleSet = append(r.RuleSet, "custom-direct-domain") },
+		"missing custom reject IP and port": func(c *runtimeConfig) { c.Route.Rules[3].RuleSet = []string{"custom-reject-domain"} },
+		"missing AAAA rule":                 func(c *runtimeConfig) { c.DNS.Rules = c.DNS.Rules[1:] },
+		"wrong AAAA rcode":                  func(c *runtimeConfig) { c.DNS.Rules[0].Rcode = "NXDOMAIN" },
+		"reordered AAAA rule":               func(c *runtimeConfig) { c.DNS.Rules[0], c.DNS.Rules[1] = c.DNS.Rules[1], c.DNS.Rules[0] },
+		"missing DNS policy rule":           func(c *runtimeConfig) { c.DNS.Rules = append(c.DNS.Rules[:1], c.DNS.Rules[2:]...) },
+		"missing DNS declaration":           func(c *runtimeConfig) { c.Route.RuleSet = c.Route.RuleSet[1:] },
+		"wrong DNS response":                func(c *runtimeConfig) { c.DNS.Rules[1].NoDrop = false },
+		"scoped proxy":                      func(c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
 		"redundant proxy route": func(c *runtimeConfig) {
 			c.Route.Rules = append(c.Route.Rules, routeRule{Action: "route", Outbound: "PROXY"})
 		},
@@ -521,7 +554,7 @@ func TestRejectUnmodeledConditions(t *testing.T) {
 		t.Fatal("accepted predefined DNS answer records")
 	}
 	for _, dst := range []any{&dnsRule{}, &routeRule{}} {
-		if decodeFields([]byte(`{"rule_set":["dns-custom-direct"],"invert":true}`), dst) == nil {
+		if decodeFields([]byte(`{"rule_set":["custom-direct-domain"],"invert":true}`), dst) == nil {
 			t.Fatal("ignored inverted policy")
 		}
 	}
@@ -535,40 +568,59 @@ func TestRejectUnmodeledConditions(t *testing.T) {
 }
 
 func TestMatchingPolicySourcesAndOutputs(t *testing.T) {
-	for _, group := range []string{"custom", "upstream"} {
-		for _, action := range []string{"reject", "direct", "proxy"} {
-			route, dns := "route-"+group+"-"+action, "dns-"+group+"-"+action
-			t.Run(route, func(t *testing.T) {
-				r, d := newMatcherSets(), newMatcherSets()
-				source := map[string]matcherSets{route: r, dns: d}
-				output := map[string]matcherSets{}
-				if err := checkPolicySets(source, output); err != nil {
-					t.Fatal(err)
-				}
-				output[dns] = d
-				if checkPolicySets(source, output) == nil {
-					t.Fatal("accepted empty SRS")
-				}
-				delete(output, dns)
-				r["domain"]["test.example"] = struct{}{}
-				output[route] = r
-				if checkPolicySets(source, output) == nil {
-					t.Fatal("accepted missing DNS matcher")
-				}
-				d["domain"]["test.example"] = struct{}{}
-				if checkPolicySets(source, output) == nil {
-					t.Fatal("accepted missing DNS SRS")
-				}
-				output[dns] = d
-				if err := checkPolicySets(source, output); err != nil {
-					t.Fatal(err)
-				}
-				output[route] = newMatcherSets()
-				if checkPolicySets(source, output) == nil {
-					t.Fatal("accepted stale route SRS")
-				}
-			})
+	config, _, _ := makeReferenceFixture(t)
+	for tag, set := range makePolicyOutputFixture(config) {
+		t.Run(tag, func(t *testing.T) {
+			source := map[string]matcherSets{tag: newMatcherSets()}
+			output := map[string]matcherSets{}
+			if err := checkPolicySets(source, output); err != nil {
+				t.Fatal(err)
+			}
+			output[tag] = newMatcherSets()
+			if checkPolicySets(source, output) == nil {
+				t.Fatal("accepted empty SRS")
+			}
+			source[tag] = set
+			if checkPolicySets(source, output) == nil {
+				t.Fatal("accepted stale SRS")
+			}
+			delete(output, tag)
+			if checkPolicySets(source, output) == nil {
+				t.Fatal("accepted missing SRS")
+			}
+			output[tag] = set
+			if err := checkPolicySets(source, output); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestRejectWrongMatcherFamily(t *testing.T) {
+	config, _, _ := makeReferenceFixture(t)
+	dir := t.TempDir()
+	write := func(tag, rules string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, tag+".json"), []byte(`{"version":2,"rules":`+rules+"}"), 0600); err != nil {
+			t.Fatal(err)
 		}
+	}
+	for _, ref := range config.Route.RuleSet {
+		write(ref.Tag, "[]")
+	}
+	if _, err := loadSourceSets(dir); err != nil {
+		t.Fatal(err)
+	}
+	for tag, rules := range map[string]string{
+		"custom-reject-domain": `[{"domain":"example.org"},{"port":123}]`,
+		"upstream-direct-ip":   `[{"domain_suffix":"example.org"}]`,
+		"upstream-direct-port": `[{"ip_cidr":"192.0.2.0/24"}]`,
+	} {
+		write(tag, rules)
+		if _, err := loadSourceSets(dir); err == nil || !strings.Contains(err.Error(), tag) {
+			t.Errorf("expected family check to reject %s, got %v", tag, err)
+		}
+		write(tag, "[]")
 	}
 }
 

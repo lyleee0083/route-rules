@@ -1,10 +1,64 @@
 // Package policy defines the first-match order shared by DNS and connection routing.
 package policy
 
-// Groups returns the policy layers between the global guards and the fallback.
-func Groups() []string {
-	return []string{
-		"custom-reject", "custom-direct", "custom-proxy",
-		"upstream-reject", "upstream-direct", "upstream-proxy",
+var actions = []string{"reject", "direct", "proxy"}
+
+// ActionGroups is the clipping order within any one matcher family.
+// Intersections across families are resolved by Routes at runtime.
+func ActionGroups() []string {
+	var groups []string
+	for _, source := range []string{"custom", "upstream"} {
+		for _, action := range actions {
+			groups = append(groups, source+"-"+action)
+		}
 	}
+	return groups
+}
+
+type Family struct {
+	Name     string
+	Matchers []string
+}
+
+func Families() []Family {
+	return []Family{
+		{"domain", []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"}},
+		{"ip", []string{"ip_cidr"}},
+		{"port", []string{"source_port", "source_port_range", "port", "port_range"}},
+	}
+}
+
+type Route struct {
+	Name   string
+	Action string
+	Tags   []string
+}
+
+// Routes groups custom sets by action and evaluates upstream sets by family.
+func Routes() []Route {
+	var routes []Route
+	for _, action := range actions {
+		name := "custom-" + action
+		route := Route{Name: name, Action: action}
+		for _, family := range Families() {
+			route.Tags = append(route.Tags, name+"-"+family.Name)
+		}
+		routes = append(routes, route)
+	}
+	for _, family := range Families() {
+		for _, action := range actions {
+			tag := "upstream-" + action + "-" + family.Name
+			routes = append(routes, Route{Name: tag, Action: action, Tags: []string{tag}})
+		}
+	}
+	return routes
+}
+
+// Groups lists the route stages used in the fixed map and index report.
+func Groups() []string {
+	var names []string
+	for _, route := range Routes() {
+		names = append(names, route.Name)
+	}
+	return names
 }

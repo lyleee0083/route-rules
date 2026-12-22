@@ -22,18 +22,20 @@ The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudfl
 
 ## Route order and domain association
 
-The shared `route.rule_set` array declares both families of SRS files. Only `dns.rules` evaluates `dns-*` sets, after the leading `AAAA` empty-`NOERROR` rule. Connection rules in `route.rules` evaluate `route-*` sets, which already contain the same domain matchers alongside any IP and port matchers. Both policies evaluate all custom actions before any upstream action. Within each source, reject precedes direct, followed by proxy.
+Each entry in `route.rule_set` declares one local `<source>-<action>-<kind>.srs` file. Both `dns.rules` and `route.rules` reference the same `*-domain` tags. Only connection rules reference `*-ip` and `*-port`. When upgrading from the old `dns-*` and `route-*` files, update the declarations, DNS rules, route rules and SRS files together. Preserve any private outbound settings separately.
 
-The runtime applies the following stages in order.
+The first matching connection policy wins.
 
 1. Hijack port 53 traffic addressed to `172.19.0.2` into the DNS module.
 2. Reject destination IPv6 `::/0`.
 3. Sniff traffic.
-4. Apply custom reject, custom direct (including destination port 123), then custom proxy.
-5. Only if no custom rule matches, apply upstream reject, upstream direct, then upstream proxy.
-6. Use `route.final` to send all unmatched connections to `PROXY`, whether the destination is a domain or an IP address.
+4. Apply custom reject, custom direct (including destination port 123), then custom proxy. Each action uses one rule. Any of its domain, IP or port sets can match.
+5. Evaluate upstream domains, then upstream IPs, then upstream ports. Within each family, evaluate reject, direct and proxy in that order.
+6. Send remaining connections to `PROXY` via `route.final`.
 
-DNS reverse mapping lets sing-box associate resolved IP addresses with domain names. All matcher types follow the same six groups. For example, a custom proxy domain uses `PROXY` even when upstream direct includes the destination port. A domain classified only by upstream proxy still goes direct on an upstream direct port unless a higher group matches.
+DNS reverse mapping and sniffing can associate a domain with an IP connection. When the domain is available, an upstream proxy domain such as `github.com` wins over an upstream direct IP even on port 22. Without a matching domain, an upstream proxy IP still wins over an upstream direct port. Custom rules retain priority over both.
+
+`upstream-direct-port` includes the provider's source-port rules and the broad destination ranges from `Custom_Port_Direct`. Those ranges exclude 53, 80, 443, 3478 and 19302. Port 123 is already covered by custom policy. For example, with no earlier match, destination port 8096 goes direct and 443 falls through to `PROXY`. This fallback applies to any service on a covered port, including peer-to-peer traffic. Add an explicit custom proxy domain or IP for a service that needs an exception.
 
 A destination-port rule cannot select a DNS resolver because the destination port is not known when the DNS query is made. For an IPv4 connection, a custom reject beats the custom direct rule for destination port 123. That direct rule overrides every upstream rule, including upstream reject. An upstream DNS reject can still return `REFUSED` and prevent the application from initiating the connection.
 

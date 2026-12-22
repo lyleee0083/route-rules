@@ -6,14 +6,14 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
 - Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
-- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove matchers covered by custom rules, then merge the residual reject matchers into `route-upstream-reject.srs`. Upstream reject follows all custom rules and precedes upstream direct and proxy.
+- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove matchers covered by custom rules, then split the remaining matchers by type. DNS and routing share `upstream-reject-domain.srs`. Upstream reject runs first within each upstream matcher family.
 - License: upstream identifies GPL-3.0; its identical license text is retained once at [`licenses/gpl-3.0.txt`](licenses/gpl-3.0.txt), which also applies to Loyalsoldier's source below.
 
 ## China IPv4 direct sources
 
 - Clang IPNetDB list: [`https://ispip.clang.cn/all_cn.txt`](https://ispip.clang.cn/all_cn.txt)
 - Clang APNIC list: [`https://ispip.clang.cn/all_cn_apnic.txt`](https://ispip.clang.cn/all_cn_apnic.txt)
-- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by custom rules or upstream reject, then include them in `route-upstream-direct.srs`.
+- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by custom rules or upstream reject IPs, then include them in `upstream-direct-ip.srs`.
 - Accuracy note: the publisher warns that the data may contain errors and is not suitable for use requiring absolute accuracy; see the [source homepage](https://ispip.clang.cn/).
 - License and provenance: Clang says these lists are generated from IPNetDB and APNIC data, but its page does not state separate licensing terms. IPNetDB's [published license](https://ipnetdb.com/#licencing) permits non-commercial use with attribution under CC BY-NC-ND 4.0 and requires a commercial license for commercial applications. On 2026-12-15, the repository maintainer confirmed that public redistribution of the Clang-derived lists and converted SRS outputs is authorized. Keep the applicable written permission or license reference with this notice when available.
 
@@ -21,7 +21,7 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 - Index: [`Custom_Clash_Full.ini`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini)
 - Purpose: identify upstream rule categories, source references, and original target groups for change review. The index does not determine this repository's actions.
-- Fixed action map: [`upstream/aethersailor-policy-map.json`](upstream/aethersailor-policy-map.json). It preserves the maintainer's explicit DIRECT/PROXY choices; runtime priority is custom before upstream, with reject > direct > proxy within each source.
+- Fixed action map: [`upstream/aethersailor-policy-map.json`](upstream/aethersailor-policy-map.json). It preserves the maintainer's explicit DIRECT/PROXY choices. Custom actions run before upstream domains, IPs and ports. Each upstream family uses reject > direct > proxy.
 - License and attribution: GitHub identifies this project as [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The Aethersailor rule data imported below is attributed to [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules); this repository converts and merges the selected data into sing-box matchers. Adapted Aethersailor rule data remains subject to CC BY-SA 4.0.
 - The index declares jsDelivr mirrors for Aethersailor payloads. `downloads` in the fixed map points those declarations to the same files on GitHub's `raw.githubusercontent.com` origin; the monitor still compares the index's original declarations.
 - Accepted semantic baseline: [`upstream/aethersailor-index-manifest.json`](upstream/aethersailor-index-manifest.json). Formatting, comments, ordering, and polling intervals are ignored. Changes to categories, URLs, or target groups produce a report and hold the build for review.
@@ -33,7 +33,7 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
   - PROXY domain: [`Custom_Proxy_Domain.mrs`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Domain.mrs)
   - PROXY classical IP: [`Custom_Proxy_Classical_IP.yaml`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Classical_IP.yaml)
 - Mapped MRS domain files are converted to text with Mihomo; classical YAML files are parsed into sing-box matchers. All selected categories and files enter the mapped DIRECT/PROXY sets, then are deduplicated and clipped by priority before compilation.
-- Direct sources include domain matchers, IPv4 CIDRs, source/destination ports, Steam CDN domain/IP entries, and non-standard destination port ranges. Proxy sources include domain matchers and IPv4 CIDRs. All IPv6 CIDRs from upstream sources are discarded; only the runtime template's global `::/0` reject remains. Broad non-standard destination-port ranges exclude 53, 80, 443, 3478, and 19302, even if a future upstream range includes them.
+- Direct sources include domain matchers, IPv4 CIDRs, source/destination ports, Steam CDN domain/IP entries, and non-standard destination port ranges. Proxy sources include domain matchers and IPv4 CIDRs. All IPv6 CIDRs from upstream sources are discarded; only the runtime template's global `::/0` reject remains. `upstream-direct-port.srs` retains `Custom_Port_Direct` as a fallback after all upstream domain and IP rules and before `route.final`. Broad non-standard destination-port ranges exclude 53, 80, 443, 3478, and 19302, even if a future upstream range includes them.
 
 ## Loyalsoldier GeoSite and GeoIP
 
@@ -54,4 +54,4 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 Pull requests build from committed [records](upstream/records/). Pushes to `sing-box`, manual runs on that branch and daily runs at 16:00 UTC refresh [snapshots](upstream/data/) and records together. The build verifies their manifest and the two review baselines before merging the committed records with [custom rules](custom/rules.json).
 
-Each successful build publishes the rendered template and up to 12 SRS files for 30 days. DNS and connection routing each have custom and upstream sets for reject, direct and proxy. Empty sets and their references are omitted. The template assigns all actions. The artifact excludes intermediate data, binaries and personal settings.
+Each successful build publishes the rendered template and up to 18 SRS files for 30 days. Each source and action has separate domain, IP and port sets. DNS and connection routing share the domain files. Empty sets and their references are omitted. The template assigns all actions. The artifact excludes intermediate data, binaries and personal settings.

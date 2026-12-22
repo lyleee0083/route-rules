@@ -15,11 +15,15 @@
 
 ## 规则优先级
 
-先接管指定的 DNS 流量，再拒绝 IPv6 目标 `::/0` 并执行嗅探。DNS 查询先对 `AAAA` 记录直接返回空 `NOERROR`，其余 DNS 查询和普通连接各自按以下顺序匹配，命中即停止。空规则集自动省略。
+先接管指定的 DNS 流量，再拒绝 IPv6 目标 `::/0` 并执行嗅探。普通连接按以下顺序匹配，命中即停止。
 
-**自定义拒绝 > 自定义直连 > 自定义代理 > 上游拒绝 > 上游直连 > 上游代理**
+1. **自定义规则按动作优先**。拒绝 > 直连（含目标端口 123）> 代理。每个动作只用一条路由规则，域名、IP 或端口任一命中即可。
+2. **上游规则按类型优先**。域名 > IP > 端口，每类内部均为拒绝 > 直连 > 代理。
+3. **未命中时走代理**。`route.final` 为 `PROXY`。
 
-目标端口 123 属于自定义直连。除全局 IPv6 拒绝和自定义拒绝外，连接即使命中上游拒绝也直连。自定义代理优先于上游拒绝和上游直连。DNS 查询没有后续连接的端口信息，仍按域名规则独立处理。未命中的连接使用 `PROXY`。详细规则见[自定义路由规则](docs/custom-rules.md)和[运行配置说明](docs/runtime-configuration.md)。
+例如，识别到 `github.com:22` 时，上游代理域名优先于上游直连 IP 和端口。只有前面的规则都未命中，才会用 `upstream-direct-port` 中的 `Custom_Port_Direct` 对非标端口做直连兜底。需要代理的冷门服务可在 [自定义规则](custom/rules.json) 中按域名或 IP 指定。
+
+DNS 先对 `AAAA` 查询返回空 `NOERROR`，其余查询只匹配与路由共享的纯域名 SRS，先自定义、后上游，各自按拒绝 > 直连 > 代理处理。IP 和端口规则只影响连接。详见[自定义路由规则](docs/custom-rules.md)和[运行配置说明](docs/runtime-configuration.md)。
 
 ## 上游来源
 
@@ -32,13 +36,13 @@
 
 上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream-notice.md)。
 
-Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor-policy-map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按来源优先、来源内拒绝优先于直连和代理的顺序分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看 `geodata-review` 报告和[审查说明](upstream/README.md)。
+Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor-policy-map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按上述优先级分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看 `geodata-review` 报告和[审查说明](upstream/README.md)。
 
 ## 构建与下载
 
 工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验；不会同步或提交上游更新。同步 job 保留原始快照并生成可读记录；分支构建 job 校验记录清单后从已提交的记录构建。sing-box 与 Mihomo 的 release 资产在执行前按对应发布元数据中的 SHA-256 校验，工具版本与摘要记入 `upstream/records/manifest.json`。
 
-从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 中选择 `sing-box` 分支最近一次成功的发布构建，下载 `route-rules-<构建提交>-build-<运行 ID>-<尝试次数>`。名称带 `review` 的文件是审查报告。工件保留 30 天，包含渲染后的运行配置和非空 SRS 文件；下载后保留 `config/` 目录结构。空规则集不会生成文件，其运行配置引用也会被移除。
+从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 中选择 `sing-box` 分支最近一次成功的发布构建，下载 `route-rules-<构建提交>-build-<运行 ID>-<尝试次数>`。名称带 `review` 的文件是审查报告。工件保留 30 天，包含渲染后的运行配置和非空 SRS 文件；下载后保留 `config/` 目录结构。升级时请一并更新运行配置和 SRS，新版使用“来源-动作-类型”命名，不再引用旧版的 `dns-*` 和 `route-*` 文件。
 
 ## 仓库结构
 
