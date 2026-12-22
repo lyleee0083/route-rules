@@ -22,7 +22,7 @@ Supported matcher types are `domain`, `domain_suffix`, `domain_keyword`, `domain
 
 ## Priority and output
 
-The global destination IPv6 `::/0` reject is maintained separately in the runtime template. It must remain the first route rule and is the only global IPv6 route rule. It rejects IPv6 destination connections that pass through the TUN, regardless of domain or port; it does not block DNS resolution itself or traffic that bypasses the TUN.
+The global destination IPv6 `::/0` reject is maintained separately in the runtime template. It runs immediately after DNS hijacking and before sniffing, and is the only global IPv6 route rule. It rejects IPv6 destination connections that pass through the TUN, regardless of domain or port; DNS queries for `AAAA` records are answered locally with an empty `NOERROR` response by the first DNS rule, and traffic that bypasses the TUN is unaffected.
 
 The first matching group wins. Both DNS and connection rules follow `custom-reject > custom-direct > custom-proxy > upstream-reject > upstream-direct > upstream-proxy`. A custom proxy can override an upstream reject or direct match. A custom reject still overrides every custom direct or proxy match. Destination port 123 is custom direct and wins over upstream rejects. The generator preserves the original input records and clips covered matchers in later groups. Runtime order resolves intersections between different matcher kinds. See [Runtime configuration](runtime-configuration.md) for the exact order used for DNS queries and connections.
 

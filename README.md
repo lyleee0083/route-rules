@@ -15,7 +15,7 @@
 
 ## 规则优先级
 
-先拒绝 IPv6 目标 `::/0`，再接管指定的 DNS 流量并执行嗅探。DNS 查询和普通连接各自按以下顺序匹配，命中即停止。空规则集自动省略。
+先接管指定的 DNS 流量，再拒绝 IPv6 目标 `::/0` 并执行嗅探。DNS 查询先对 `AAAA` 记录直接返回空 `NOERROR`，其余 DNS 查询和普通连接各自按以下顺序匹配，命中即停止。空规则集自动省略。
 
 **自定义拒绝 > 自定义直连 > 自定义代理 > 上游拒绝 > 上游直连 > 上游代理**
 
@@ -58,7 +58,7 @@ Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准�
 
 ## 配置说明
 
-运行模板使用 `native` TUN DNS，只把发往 `172.19.0.2:53` 的查询交给 sing-box DNS 模块，不会重定向其他 DNS 地址。reject 域名返回 `REFUSED`；direct 域名使用 AliDNS DoH；proxy 和未分类域名使用经 `PROXY` 的 Cloudflare DoH。个人订阅、真实节点及认证信息只应放在本地副本中。
+运行模板使用 `native` TUN DNS，只把发往 `172.19.0.2:53` 的查询交给 sing-box DNS 模块，不会重定向其他 DNS 地址。`AAAA` 查询直接返回空 `NOERROR`；其余查询中，reject 域名返回 `REFUSED`；direct 域名使用 AliDNS DoH；proxy 和未分类域名使用经 `PROXY` 的 Cloudflare DoH。个人订阅、真实节点及认证信息只应放在本地副本中。
 
 - [项目架构](docs/architecture.md)
 - [运行配置说明](docs/runtime-configuration.md)

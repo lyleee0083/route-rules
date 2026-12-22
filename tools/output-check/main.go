@@ -51,12 +51,14 @@ type dnsServer struct {
 }
 
 type dnsRule struct {
-	RuleSet []string `json:"rule_set"`
-	Action  string   `json:"action"`
-	Server  string   `json:"server"`
-	Method  string   `json:"method"`
-	NoDrop  bool     `json:"no_drop"`
-	Race    bool     `json:"race"`
+	QueryType []string `json:"query_type"`
+	RuleSet   []string `json:"rule_set"`
+	Action    string   `json:"action"`
+	Server    string   `json:"server"`
+	Method    string   `json:"method"`
+	Rcode     string   `json:"rcode"`
+	NoDrop    bool     `json:"no_drop"`
+	Race      bool     `json:"race"`
 }
 
 type exampleEndpoint struct {
@@ -592,10 +594,12 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 		return errors.New("route-custom-direct must include destination port 123 unless custom reject covers the entire port")
 	}
 	var declarations []string
-	var dns []dnsRule
+	dns := []dnsRule{
+		{QueryType: []string{"AAAA"}, Action: "predefined", Rcode: "NOERROR"},
+	}
 	routes := []routeRule{
-		{Action: "reject", IPCIDR: []string{"::/0"}},
 		{Action: "hijack-dns", IPCIDR: []string{"172.19.0.2/32"}, Port: []uint16{53}},
+		{Action: "reject", IPCIDR: []string{"::/0"}},
 		{Action: "sniff"},
 	}
 	// Both policies share declarations and priority. Each evaluates only its own sets.
@@ -634,11 +638,11 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	if len(outputs) != len(declarations) || !slices.Equal(actual, declarations) {
 		return fmt.Errorf("rule-set declarations must match non-empty policy sets in order: got %v, want %v", actual, declarations)
 	}
-	for _, rule := range config.DNS.Rules {
+	for i, rule := range config.DNS.Rules {
 		if rule.Race {
 			return errors.New("DNS race rules cannot be used with first-match source priority")
 		}
-		if len(rule.RuleSet) == 0 {
+		if i > 0 && len(rule.RuleSet) == 0 {
 			return errors.New("DNS policy rules must reference a policy rule-set")
 		}
 	}

@@ -18,16 +18,16 @@ The build requires one TUN inbound with both template addresses, `172.19.0.1/30`
 
 When sing-box stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not change the physical adapter's original DNS setting.
 
-The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudflare DoH (`dns-cloudflare`) through `PROXY`. DNS evaluates custom reject, custom direct and custom proxy before upstream reject, upstream direct and upstream proxy. It stops at the first matching domain rule. Reject rules return `REFUSED` without forwarding the query. Direct domains use AliDNS. Proxy and unmatched domains use Cloudflare, which is also the DNS final server.
+The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudflare DoH (`dns-cloudflare`) through `PROXY`. Its first rule answers `AAAA` queries locally with an empty `NOERROR` response (`predefined`), avoiding upstream `AAAA` lookups and IPv6 fallback delays while destination IPv6 traffic is rejected. Remaining DNS queries evaluate custom reject, custom direct and custom proxy before upstream reject, upstream direct and upstream proxy. It stops at the first matching domain rule. Reject rules return `REFUSED` without forwarding the query. Direct domains use AliDNS. Proxy and unmatched domains use Cloudflare, which is also the DNS final server.
 
 ## Route order and domain association
 
-The shared `route.rule_set` array declares both families of SRS files. Only `dns.rules` evaluates `dns-*` sets. Connection rules in `route.rules` evaluate `route-*` sets, which already contain the same domain matchers alongside any IP and port matchers. Both policies evaluate all custom actions before any upstream action. Within each source, reject precedes direct, followed by proxy.
+The shared `route.rule_set` array declares both families of SRS files. Only `dns.rules` evaluates `dns-*` sets, after the leading `AAAA` empty-`NOERROR` rule. Connection rules in `route.rules` evaluate `route-*` sets, which already contain the same domain matchers alongside any IP and port matchers. Both policies evaluate all custom actions before any upstream action. Within each source, reject precedes direct, followed by proxy.
 
 The runtime applies the following stages in order.
 
-1. Reject destination IPv6 `::/0`.
-2. Hijack port 53 traffic addressed to `172.19.0.2` into the DNS module.
+1. Hijack port 53 traffic addressed to `172.19.0.2` into the DNS module.
+2. Reject destination IPv6 `::/0`.
 3. Sniff traffic.
 4. Apply custom reject, custom direct (including destination port 123), then custom proxy.
 5. Only if no custom rule matches, apply upstream reject, upstream direct, then upstream proxy.

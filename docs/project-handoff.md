@@ -8,6 +8,6 @@ Pull requests build from committed records with read-only permissions. For upstr
 
 ## Invariants
 
-- [Custom rules](custom-rules.md) precede every upstream rule. Each source uses reject > direct > proxy. Destination port 123 is custom direct, after the global IPv6 guard and custom rejects.
+- [Custom rules](custom-rules.md) precede every upstream rule. Each source uses reject > direct > proxy. Destination port 123 is custom direct, after DNS hijacking, the global IPv6 guard, and custom rejects. DNS answers `AAAA` queries locally with empty `NOERROR` before policy matching.
 - The [runtime template](runtime-configuration.md) uses native TUN DNS and a loopback Dashboard. Keep private nodes and platform overrides in local copies.
 - The build validates the rendered template, sanitized examples, every non-empty SRS and its references. The [upstream notice](../upstream-notice.md) covers data attribution. The license for project-authored material remains undecided.
