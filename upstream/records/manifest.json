@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "tools": {
-    "mihomo": "alpha-9417623",
+    "mihomo": "alpha-90a5d27",
     "sing-box": "1.15.0-beta.4"
   },
   "tool_sha256": {
-    "mihomo": "8f2d37751fde05dfef0654f23511e0743c22fba1c614ba5dec38e3a810a4936a",
+    "mihomo": "815f8d6806aa9ae93a93ce244b5a1a0f2fa3a7a3f194a225e1dc224e5f2f9afd",
     "sing-box": "33956e3565c410bfe62ed5d31b5eeb201283a48276745403f5900617cb703ce6"
   },
   "source_records": {
@@ -52,8 +52,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217heidai/adblocksingbox.srs",
-      "size_bytes": 2438204,
-      "sha256": "9c95a06f3169ffe410452dceb4698cd586b27f9ace5d33131be3f45354da7957"
+      "size_bytes": 2419194,
+      "sha256": "7833e71eeb39b0ddcf5fbd3294eb19d67c851fb317f6b26d403d0c7893d4629e"
     },
     {
       "path": "upstream/data/README.md",
@@ -72,8 +72,8 @@
     },
     {
       "path": "upstream/data/aethersailor/rule/Custom_Direct_Domain.mrs",
-      "size_bytes": 11810,
-      "sha256": "2e013383c87c6873b414b51a6ee7e227714280df76c6219e1a4607485c59adb1"
+      "size_bytes": 11838,
+      "sha256": "54b8f7569ca253066f639f5b6dd3a39b62990b297b23e55b210390fedf2595a3"
     },
     {
       "path": "upstream/data/aethersailor/rule/Custom_Port_Direct.yaml",
@@ -97,8 +97,8 @@
     },
     {
       "path": "upstream/data/clang/all_cn.txt",
-      "size_bytes": 66790,
-      "sha256": "0129917fb5de28a97e220012784c7a79aa7c7887b50fe97aecdaebbaa08388eb"
+      "size_bytes": 66871,
+      "sha256": "1b9db63e80634d0cd7c78d0276bd1074f17e739c9ffc977c670891ca9f8ddcb7"
     },
     {
       "path": "upstream/data/clang/all_cn_apnic.txt",
@@ -124,8 +124,8 @@
   "records": [
     {
       "path": "upstream/records/217heidai/adblocksingbox.json",
-      "size_bytes": 9080921,
-      "sha256": "14213c1213e967a4e9f5b0b3b6e5d69971e35b63633bdf814620b6248e410bf3"
+      "size_bytes": 9016764,
+      "sha256": "1c09cb7de6a79fc4905a34152a157517cf31cce5670ca9b14aa32d282143abd4"
     },
     {
       "path": "upstream/records/aethersailor/index.json",
@@ -139,8 +139,8 @@
     },
     {
       "path": "upstream/records/aethersailor/rules/custom-direct-domain.json",
-      "size_bytes": 38159,
-      "sha256": "8cc887b6aaf8fee561ef1e20c3f63bd76caee09f3500c8495f8f0805ec57642c"
+      "size_bytes": 38280,
+      "sha256": "9369b061842f4fe2a3ae7ef8e3b51b5baa0b229dc438af97ae8413632c3346e0"
     },
     {
       "path": "upstream/records/aethersailor/rules/custom-port-direct.json",
@@ -164,8 +164,8 @@
     },
     {
       "path": "upstream/records/build/route-upstream-direct-source.json",
-      "size_bytes": 2782711,
-      "sha256": "ec84162b3b407a1f2c5e68e135bff1f61cd124009b8f19cecb953887df604170"
+      "size_bytes": 2782832,
+      "sha256": "d243b2c64045cb666215eb13f5f1930fdaccbababd614664b86e3dcbc6b122bc"
     },
     {
       "path": "upstream/records/build/route-upstream-proxy-source.json",
@@ -174,8 +174,8 @@
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
-      "size_bytes": 66791,
-      "sha256": "cedff7904ce5289bc4f9bf52b4f7c666044293b7f9b480cf25e7939bccae78b9"
+      "size_bytes": 66872,
+      "sha256": "6ce69465ceeaf874535681f2cc7b325162120dfafb520e9489a08d74e20f01b3"
     },
     {
       "path": "upstream/records/clang/all_cn_apnic.txt",
