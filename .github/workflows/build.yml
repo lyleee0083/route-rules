@@ -501,8 +501,7 @@ jobs:
             "$compiler" rule-set decompile "$ruleset" -o "work/decompiled/${name}.json"
           done
           go run ./tools/output-check \
-            -config dist/config/sing-box.runtime.template.json \
-            -rules-dir dist/config \
+            -artifact-dir dist \
             -decompiled-dir work/decompiled \
             -source-dir work/rulesets \
             -examples config/sing-box-outbound-examples.json

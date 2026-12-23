@@ -86,6 +86,79 @@ func TestCheckReferencesRejectsSymlinkedOutputDirectoryParent(t *testing.T) {
 	}
 }
 
+func TestRuntimeArtifactLayout(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "config")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(dir, runtimeFile)
+	if err := os.WriteFile(config, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readArtifactConfig(root); err != nil || string(got) != "{}" {
+		t.Fatalf("readArtifactConfig() = %q, %v", got, err)
+	}
+	for _, name := range []string{"stale.srs", ".local.json"} {
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, []byte("extra"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readArtifactConfig(root); err == nil {
+			t.Errorf("accepted %s next to config/", name)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(root, "backup"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readArtifactConfig(root); err == nil {
+		t.Fatal("accepted extra directory")
+	}
+}
+
+func TestRuntimeArtifactRejectsLinksBeforeReading(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "config")
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, runtimeFile), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, dir); err != nil {
+		t.Skipf("symlink creation is unavailable: %v", err)
+	}
+	if _, err := readArtifactConfig(root); err == nil {
+		t.Fatal("accepted linked config directory")
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, runtimeFile), filepath.Join(dir, runtimeFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readArtifactConfig(root); err == nil {
+		t.Fatal("accepted linked runtime template")
+	}
+}
+
+func TestCheckArtifactFilesRejectsEmptySRS(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, runtimeFile), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "custom-direct-port.srs"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkArtifactFiles(dir, runtimeConfigWithRuleSet("custom-direct-port")); err == nil {
+		t.Fatal("accepted empty SRS file")
+	}
+}
+
 func TestCheckArtifactFilesRejectsSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "sing-box.runtime.template.json"), []byte("{}\n"), 0o600); err != nil {

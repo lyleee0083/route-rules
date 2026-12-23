@@ -146,21 +146,46 @@ type matcherSets map[string]map[string]struct{}
 var matcherTypes = policy.MatcherTypes()
 
 func main() {
-	configPath := flag.String("config", "dist/config/sing-box.runtime.template.json", "Rendered runtime JSON")
-	rulesDir := flag.String("rules-dir", "dist/config", "Directory containing final JSON and SRS files")
+	artifactDir := flag.String("artifact-dir", "dist", "Runtime artifact root containing only config/")
 	decompiledDir := flag.String("decompiled-dir", "work/decompiled", "Directory containing decompiled final SRS JSON files")
 	sourceDir := flag.String("source-dir", "work/rulesets", "Directory containing merged intermediate rule sources")
 	examplesPath := flag.String("examples", "", "Optional outbound example JSON to check for disabled TLS verification")
 	flag.Parse()
 
-	if err := check(*configPath, *rulesDir, *decompiledDir, *sourceDir, *examplesPath); err != nil {
+	if err := check(*artifactDir, *decompiledDir, *sourceDir, *examplesPath); err != nil {
 		fmt.Fprintln(os.Stderr, "output-check:", err)
 		os.Exit(1)
 	}
 }
 
-func check(configPath, rulesDir, decompiledDir, sourceDir, examplesPath string) error {
-	configData, err := os.ReadFile(configPath)
+const runtimeFile = "sing-box.runtime.template.json"
+
+// Inspect the entire upload tree and read the exact JSON that will be published.
+func readArtifactConfig(root string) ([]byte, error) {
+	if err := pathcheck.CheckDirectory(root); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) != 1 || entries[0].Name() != "config" || !entries[0].IsDir() {
+		return nil, errors.New("runtime artifact must contain only the config directory")
+	}
+	path := filepath.Join(root, "config", runtimeFile)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("runtime JSON must be a regular file")
+	}
+	return os.ReadFile(path)
+}
+
+func check(artifactDir, decompiledDir, sourceDir, examplesPath string) error {
+	rulesDir := filepath.Join(artifactDir, "config")
+	configData, err := readArtifactConfig(artifactDir)
 	if err != nil {
 		return fmt.Errorf("read runtime JSON: %w", err)
 	}
@@ -709,7 +734,7 @@ func checkArtifactFiles(dir string, config runtimeConfig) error {
 	if err := pathcheck.CheckDirectory(dir); err != nil {
 		return fmt.Errorf("inspect Artifact directory %q: %w", dir, err)
 	}
-	expected := map[string]struct{}{"sing-box.runtime.template.json": {}}
+	expected := map[string]struct{}{runtimeFile: {}}
 	for _, ref := range config.Route.RuleSet {
 		name, err := validateRuleSetReference(ref)
 		if err != nil {
@@ -733,6 +758,9 @@ func checkArtifactFiles(dir string, config runtimeConfig) error {
 		}
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("unexpected non-regular output entry %q", entry.Name())
+		}
+		if info.Size() == 0 {
+			return fmt.Errorf("empty runtime artifact file %q", entry.Name())
 		}
 		actual[entry.Name()] = struct{}{}
 	}
