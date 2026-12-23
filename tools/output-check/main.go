@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -147,12 +148,12 @@ var matcherTypes = policy.MatcherTypes()
 
 func main() {
 	artifactDir := flag.String("artifact-dir", "dist", "Runtime artifact root containing only config/")
-	decompiledDir := flag.String("decompiled-dir", "work/decompiled", "Directory containing decompiled final SRS JSON files")
+	compiler := flag.String("sing-box", "work/sing-box/sing-box", "Verified sing-box compiler used for this build")
 	sourceDir := flag.String("source-dir", "work/rulesets", "Directory containing merged intermediate rule sources")
 	examplesPath := flag.String("examples", "", "Optional outbound example JSON to check for disabled TLS verification")
 	flag.Parse()
 
-	if err := check(*artifactDir, *decompiledDir, *sourceDir, *examplesPath); err != nil {
+	if err := check(*artifactDir, *compiler, *sourceDir, *examplesPath); err != nil {
 		fmt.Fprintln(os.Stderr, "output-check:", err)
 		os.Exit(1)
 	}
@@ -183,7 +184,7 @@ func readArtifactConfig(root string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-func check(artifactDir, decompiledDir, sourceDir, examplesPath string) error {
+func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 	rulesDir := filepath.Join(artifactDir, "config")
 	configData, err := readArtifactConfig(artifactDir)
 	if err != nil {
@@ -202,15 +203,19 @@ func check(artifactDir, decompiledDir, sourceDir, examplesPath string) error {
 		}
 	}
 
-	sets, err := loadFinalSets(decompiledDir)
+	if err := checkArtifactFiles(rulesDir, config); err != nil {
+		return err
+	}
+	sets, err := loadFinalSets(rulesDir, config.Route.RuleSet, func(input, output string) error {
+		cmd := exec.Command(compiler, "rule-set", "decompile", input, "-o", output)
+		cmd.Stderr = os.Stderr
+		return cmd.Run()
+	})
 	if err != nil {
 		return err
 	}
 	sources, err := loadSourceSets(sourceDir)
 	if err != nil {
-		return err
-	}
-	if err := checkReferences(config, rulesDir, sets); err != nil {
 		return err
 	}
 	if err := checkPriority(sources); err != nil {
@@ -220,9 +225,6 @@ func check(artifactDir, decompiledDir, sourceDir, examplesPath string) error {
 		return err
 	}
 	if err := checkDNSDomainRouting(config, sets); err != nil {
-		return err
-	}
-	if err := checkArtifactFiles(rulesDir, config); err != nil {
 		return err
 	}
 
@@ -418,22 +420,32 @@ func readMatchers(file string) (matcherSets, error) {
 	return set, nil
 }
 
-func loadFinalSets(dir string) (map[string]matcherSets, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+// Decode the validated artifact files in a fresh directory. A previous build's
+// JSON must never stand in for the SRS files being published.
+func loadFinalSets(dir string, refs []setReference, decompile func(input, output string) error) (map[string]matcherSets, error) {
+	if err := os.MkdirAll("work", 0700); err != nil {
+		return nil, err
+	}
+	scratch, err := os.MkdirTemp("work", "output-check-")
 	if err != nil {
 		return nil, err
 	}
-	sets := make(map[string]matcherSets)
-	for _, file := range files {
-		name := strings.TrimSuffix(filepath.Base(file), ".json")
-		set, err := readMatchers(file)
+	defer os.RemoveAll(scratch)
+	sets := make(map[string]matcherSets, len(refs))
+	for _, ref := range refs {
+		input := filepath.Join(dir, ref.Tag+".srs")
+		output := filepath.Join(scratch, ref.Tag+".json")
+		if err := decompile(input, output); err != nil {
+			return nil, fmt.Errorf("decompile %s: %w", input, err)
+		}
+		set, err := readMatchers(output)
 		if err != nil {
 			return nil, err
 		}
 		if set.count() == 0 {
-			return nil, fmt.Errorf("empty SRS output %q must not be published", name)
+			return nil, fmt.Errorf("empty SRS output %q must not be published", ref.Tag)
 		}
-		sets[name] = set
+		sets[ref.Tag] = set
 	}
 	return sets, nil
 }
@@ -456,54 +468,6 @@ func loadSourceSets(dir string) (map[string]matcherSets, error) {
 		}
 	}
 	return sets, nil
-}
-
-func checkReferences(config runtimeConfig, rulesDir string, sets map[string]matcherSets) error {
-	if err := pathcheck.CheckDirectory(rulesDir); err != nil {
-		return fmt.Errorf("inspect rule-set output directory %q: %w", rulesDir, err)
-	}
-
-	refs := make(map[string]setReference)
-	for _, ref := range config.Route.RuleSet {
-		if _, err := validateRuleSetReference(ref); err != nil {
-			return err
-		}
-		if _, duplicate := refs[ref.Tag]; duplicate {
-			return fmt.Errorf("duplicate rule-set tag %q", ref.Tag)
-		}
-		refs[ref.Tag] = ref
-		artifactPath := filepath.Join(filepath.Dir(filepath.Clean(rulesDir)), filepath.FromSlash(ref.Path))
-		fileInfo, err := os.Lstat(artifactPath)
-		if err != nil {
-			return fmt.Errorf("inspect rule-set %q output %s: %w", ref.Tag, artifactPath, err)
-		}
-		if !fileInfo.Mode().IsRegular() {
-			return fmt.Errorf("rule-set %q output %s is not a regular file", ref.Tag, artifactPath)
-		}
-		if _, ok := sets[ref.Tag]; !ok {
-			return fmt.Errorf("rule-set %q has no decompiled final SRS", ref.Tag)
-		}
-	}
-	for name := range sets {
-		if _, ok := refs[name]; !ok {
-			return fmt.Errorf("SRS output %q is not referenced by the runtime config", name)
-		}
-	}
-	for _, rule := range config.Route.Rules {
-		for _, tag := range rule.RuleSet {
-			if _, ok := refs[tag]; !ok {
-				return fmt.Errorf("route rule references missing set %q", tag)
-			}
-		}
-	}
-	for _, rule := range config.DNS.Rules {
-		for _, tag := range rule.RuleSet {
-			if _, ok := refs[tag]; !ok {
-				return fmt.Errorf("DNS rule references missing set %q", tag)
-			}
-		}
-	}
-	return nil
 }
 
 func checkPriority(sets map[string]matcherSets) error {
@@ -739,6 +703,9 @@ func checkArtifactFiles(dir string, config runtimeConfig) error {
 		name, err := validateRuleSetReference(ref)
 		if err != nil {
 			return err
+		}
+		if _, exists := expected[name]; exists {
+			return fmt.Errorf("duplicate rule-set tag %q", ref.Tag)
 		}
 		expected[name] = struct{}{}
 	}

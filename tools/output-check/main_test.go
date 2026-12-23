@@ -31,8 +31,8 @@ func TestCheckOutboundTLSRequiresCertificateVerification(t *testing.T) {
 	}
 }
 
-func TestCheckReferencesRejectsMismatchedRuleSetFiles(t *testing.T) {
-	config, rulesDir, sets := makeReferenceFixture(t)
+func TestCheckArtifactFilesRejectsMismatchedRuleSetFiles(t *testing.T) {
+	config, rulesDir := makeReferenceFixture(t)
 
 	var rejectIndex, directIndex = -1, -1
 	for index, ref := range config.Route.RuleSet {
@@ -49,13 +49,13 @@ func TestCheckReferencesRejectsMismatchedRuleSetFiles(t *testing.T) {
 	config.Route.RuleSet[rejectIndex].Path, config.Route.RuleSet[directIndex].Path =
 		config.Route.RuleSet[directIndex].Path, config.Route.RuleSet[rejectIndex].Path
 
-	if err := checkReferences(config, rulesDir, sets); err == nil {
-		t.Fatal("checkReferences() accepted reject and direct tags pointing to each other's SRS files")
+	if err := checkArtifactFiles(rulesDir, config); err == nil {
+		t.Fatal("checkArtifactFiles() accepted reject and direct tags pointing to each other's SRS files")
 	}
 }
 
-func TestCheckReferencesRejectsSymlinkedRuleSetFile(t *testing.T) {
-	config, rulesDir, sets := makeReferenceFixture(t)
+func TestCheckArtifactFilesRejectsSymlinkedRuleSetFile(t *testing.T) {
+	config, rulesDir := makeReferenceFixture(t)
 	const tag = "custom-reject-domain"
 	output := filepath.Join(rulesDir, tag+".srs")
 	if err := os.Remove(output); err != nil {
@@ -69,20 +69,20 @@ func TestCheckReferencesRejectsSymlinkedRuleSetFile(t *testing.T) {
 		t.Skipf("symlink creation is unavailable: %v", err)
 	}
 
-	if err := checkReferences(config, rulesDir, sets); err == nil {
-		t.Fatal("checkReferences() accepted a symlinked rule-set output")
+	if err := checkArtifactFiles(rulesDir, config); err == nil {
+		t.Fatal("checkArtifactFiles() accepted a symlinked rule-set output")
 	}
 }
 
-func TestCheckReferencesRejectsSymlinkedOutputDirectoryParent(t *testing.T) {
-	config, rulesDir, sets := makeReferenceFixture(t)
+func TestCheckArtifactFilesRejectsSymlinkedOutputDirectoryParent(t *testing.T) {
+	config, rulesDir := makeReferenceFixture(t)
 	linkedParent := filepath.Join(t.TempDir(), "linked-output")
 	if err := os.Symlink(filepath.Dir(rulesDir), linkedParent); err != nil {
 		t.Skipf("symlink creation is unavailable: %v", err)
 	}
 
-	if err := checkReferences(config, filepath.Join(linkedParent, "config"), sets); err == nil {
-		t.Fatal("checkReferences() accepted an output directory under a symlinked parent")
+	if err := checkArtifactFiles(filepath.Join(linkedParent, "config"), config); err == nil {
+		t.Fatal("checkArtifactFiles() accepted an output directory under a symlinked parent")
 	}
 }
 
@@ -159,31 +159,13 @@ func TestCheckArtifactFilesRejectsEmptySRS(t *testing.T) {
 	}
 }
 
-func TestCheckArtifactFilesRejectsSymlinks(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "sing-box.runtime.template.json"), []byte("{}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	outside := filepath.Join(t.TempDir(), "outside.srs")
-	if err := os.WriteFile(outside, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(outside, filepath.Join(dir, "custom-reject-domain.srs")); err != nil {
-		t.Skipf("symlink creation is unavailable: %v", err)
-	}
-
-	if err := checkArtifactFiles(dir, runtimeConfigWithRuleSet("custom-reject-domain")); err == nil {
-		t.Fatal("checkArtifactFiles() accepted a symlinked artifact")
-	}
-}
-
 func TestCheckArtifactFilesRejectsUnexpectedFiles(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "sing-box.runtime.template.json"), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"custom-reject-domain.srs", "stale-rules.srs"} {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("fixture"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -204,7 +186,7 @@ func runtimeConfigWithRuleSet(tag string) runtimeConfig {
 	return config
 }
 
-func makeReferenceFixture(t *testing.T) (runtimeConfig, string, map[string]matcherSets) {
+func makeReferenceFixture(t *testing.T) (runtimeConfig, string) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "config", "sing-box.runtime.template.json"))
 	if err != nil {
@@ -220,15 +202,16 @@ func makeReferenceFixture(t *testing.T) (runtimeConfig, string, map[string]match
 	if err := os.Mkdir(rulesDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sets := make(map[string]matcherSets)
+	if err := os.WriteFile(filepath.Join(rulesDir, runtimeFile), data, 0600); err != nil {
+		t.Fatal(err)
+	}
 	for _, ref := range config.Route.RuleSet {
 		path := filepath.Join(root, filepath.FromSlash(ref.Path))
-		if err := os.WriteFile(path, nil, 0o600); err != nil {
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		sets[ref.Tag] = newMatcherSets()
 	}
-	return config, rulesDir, sets
+	return config, rulesDir
 }
 
 func TestCheckOutboundExamplesRejectsDisabledVerification(t *testing.T) {
@@ -253,7 +236,7 @@ func TestCheckOutboundExamplesRejectsEmptyOutbounds(t *testing.T) {
 }
 
 func TestCheckDNSDomainRoutingEnforcesSourcePriorityAndPort123(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
 
 	if err := checkDNSDomainRouting(config, outputs); err != nil {
@@ -264,7 +247,7 @@ func TestCheckDNSDomainRoutingEnforcesSourcePriorityAndPort123(t *testing.T) {
 // Model simultaneous matches against the template independently of the
 // policy helpers used by the validator.
 func TestFirstMatchingRoute(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	for _, tc := range []struct {
 		name    string
 		matches []string
@@ -300,7 +283,7 @@ func TestFirstMatchingRoute(t *testing.T) {
 func TestRejectUpstreamBeforeCustomProxy(t *testing.T) {
 	for _, part := range []string{"dns", "route", "declarations"} {
 		t.Run(part, func(t *testing.T) {
-			c, _, _ := makeReferenceFixture(t)
+			c, _ := makeReferenceFixture(t)
 			outputs := makePolicyOutputFixture(c)
 			switch part {
 			case "dns":
@@ -332,7 +315,7 @@ func TestRejectShadowedUpstreamMatcher(t *testing.T) {
 }
 
 func TestPortOnlyCustomDirect(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
 	delete(outputs, "custom-direct-domain")
 	delete(outputs, "custom-direct-ip")
@@ -353,7 +336,7 @@ func TestPortOnlyCustomDirect(t *testing.T) {
 }
 
 func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
 	var directIndex, proxyIndex = -1, -1
 	for index, rule := range config.Route.Rules {
@@ -377,7 +360,7 @@ func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
 }
 
 func TestCheckDNSDomainRoutingRejectsDirectBeforeReject(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
 	var rejectIndex, directIndex = -1, -1
 	for index, rule := range config.Route.Rules {
@@ -402,7 +385,7 @@ func TestCheckDNSDomainRoutingRejectsDirectBeforeReject(t *testing.T) {
 
 func TestCheckDNSDomainRoutingRejectsUnclassifiedActions(t *testing.T) {
 	t.Run("DNS rule without a policy set", func(t *testing.T) {
-		config, _, _ := makeReferenceFixture(t)
+		config, _ := makeReferenceFixture(t)
 		outputs := makePolicyOutputFixture(config)
 		config.DNS.Rules = append(config.DNS.Rules, dnsRule{Action: "route", Server: "dns-alidns"})
 
@@ -412,7 +395,7 @@ func TestCheckDNSDomainRoutingRejectsUnclassifiedActions(t *testing.T) {
 	})
 
 	t.Run("DNS server", func(t *testing.T) {
-		config, _, _ := makeReferenceFixture(t)
+		config, _ := makeReferenceFixture(t)
 		outputs := makePolicyOutputFixture(config)
 		config.DNS.Rules = append(config.DNS.Rules, dnsRule{
 			RuleSet: []string{"custom-direct-domain"},
@@ -426,7 +409,7 @@ func TestCheckDNSDomainRoutingRejectsUnclassifiedActions(t *testing.T) {
 	})
 
 	t.Run("route outbound", func(t *testing.T) {
-		config, _, _ := makeReferenceFixture(t)
+		config, _ := makeReferenceFixture(t)
 		outputs := makePolicyOutputFixture(config)
 		config.Route.Rules = append(config.Route.Rules, routeRule{Action: "route", Outbound: "BYPASS"})
 
@@ -437,7 +420,7 @@ func TestCheckDNSDomainRoutingRejectsUnclassifiedActions(t *testing.T) {
 }
 
 func TestCheckDNSDomainRoutingRejectsRaceRules(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
 	config.DNS.Rules[1].Race = true
 
@@ -447,7 +430,7 @@ func TestCheckDNSDomainRoutingRejectsRaceRules(t *testing.T) {
 }
 
 func TestCheckDNSDomainRoutingRequiresPort123Matcher(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
 	delete(outputs["custom-direct-port"]["port"], "123")
 
@@ -457,7 +440,7 @@ func TestCheckDNSDomainRoutingRequiresPort123Matcher(t *testing.T) {
 }
 
 func TestOnlyCustomRejectMaySupersedePort123(t *testing.T) {
-	c, _, _ := makeReferenceFixture(t)
+	c, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(c)
 	delete(outputs["custom-direct-port"]["port"], "123")
 	outputs["custom-direct-port"]["port"]["456"] = struct{}{}
@@ -559,7 +542,7 @@ func TestRejectRuntimeDrift(t *testing.T) {
 		"direct route final":  func(c *runtimeConfig) { c.Route.Final = "DIRECT" },
 	} {
 		t.Run(name, func(t *testing.T) {
-			c, _, _ := makeReferenceFixture(t)
+			c, _ := makeReferenceFixture(t)
 			if err := checkRuntime(c); err != nil {
 				t.Fatal(err)
 			}
@@ -590,6 +573,8 @@ func TestRejectPolicyDrift(t *testing.T) {
 				}
 			}
 		},
+		"unknown DNS set":                   func(c *runtimeConfig) { c.DNS.Rules[1].RuleSet = []string{"removed-domain"} },
+		"unknown route set":                 func(c *runtimeConfig) { c.Route.Rules[3].RuleSet = []string{"removed-domain"} },
 		"IP set in DNS":                     func(c *runtimeConfig) { c.DNS.Rules[1].RuleSet = []string{"custom-reject-ip"} },
 		"port set in DNS":                   func(c *runtimeConfig) { c.DNS.Rules[2].RuleSet = []string{"custom-direct-port"} },
 		"IP before proxy domain":            func(c *runtimeConfig) { r := c.Route.Rules; r[8], r[10] = r[10], r[8] },
@@ -609,7 +594,7 @@ func TestRejectPolicyDrift(t *testing.T) {
 		"reordered declarations": func(c *runtimeConfig) { refs := c.Route.RuleSet; refs[0], refs[1] = refs[1], refs[0] },
 	} {
 		t.Run(name, func(t *testing.T) {
-			c, _, _ := makeReferenceFixture(t)
+			c, _ := makeReferenceFixture(t)
 			outs := makePolicyOutputFixture(c)
 			change(&c)
 			if checkDNSDomainRouting(c, outs) == nil {
@@ -641,7 +626,7 @@ func TestRejectUnmodeledConditions(t *testing.T) {
 }
 
 func TestMatchingPolicySourcesAndOutputs(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	for tag, set := range makePolicyOutputFixture(config) {
 		t.Run(tag, func(t *testing.T) {
 			source := map[string]matcherSets{tag: newMatcherSets()}
@@ -670,7 +655,7 @@ func TestMatchingPolicySourcesAndOutputs(t *testing.T) {
 }
 
 func TestRejectWrongMatcherFamily(t *testing.T) {
-	config, _, _ := makeReferenceFixture(t)
+	config, _ := makeReferenceFixture(t)
 	dir := t.TempDir()
 	write := func(tag, rules string) {
 		t.Helper()
@@ -729,5 +714,59 @@ func TestPriorityRequiresDisjointIPv4Sets(t *testing.T) {
 		if (err != nil) != tc.overlap {
 			t.Errorf("higher %s, lower %s: overlap=%v, err=%v", tc.higher, tc.lower, tc.overlap, err)
 		}
+	}
+}
+
+func TestRejectDuplicateArtifactTag(t *testing.T) {
+	config, dir := makeReferenceFixture(t)
+	if err := checkArtifactFiles(dir, config); err != nil {
+		t.Fatal(err)
+	}
+	config.Route.RuleSet = append(config.Route.RuleSet, config.Route.RuleSet[0])
+	if checkArtifactFiles(dir, config) == nil {
+		t.Fatal("accepted a duplicate declaration")
+	}
+}
+
+func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const tag = "custom-direct-port"
+	refs := runtimeConfigWithRuleSet(tag).Route.RuleSet
+	if err := os.MkdirAll("config", 0700); err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join("config", tag+".srs")
+	// Use a stand-in decoder so the test needs no downloaded executable.
+	decode := func(src, dst string) error {
+		if src != input {
+			t.Fatalf("unexpected input: %s", src)
+		}
+		b, err := os.ReadFile(src)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, b, 0600)
+	}
+	source := newMatcherSets()
+	source["port"]["123"] = struct{}{}
+	for _, port := range []string{"123", "456"} {
+		b := []byte(`{"version":2,"rules":[{"port":` + port + `}]}`)
+		if err := os.WriteFile(input, b, 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := loadFinalSets("config", refs, decode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = checkPolicySets(map[string]matcherSets{tag: source}, got)
+		if (err == nil) != (port == "123") {
+			t.Fatalf("port %s: %v", port, err)
+		}
+	}
+	if _, err := loadFinalSets("config", refs, func(string, string) error { return nil }); err == nil {
+		t.Fatal("accepted missing decoder output")
+	}
+	if entries, err := os.ReadDir("work"); err != nil || len(entries) != 0 {
+		t.Fatalf("temporary files remain: %v, %v", entries, err)
 	}
 }

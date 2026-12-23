@@ -495,14 +495,9 @@ jobs:
             cd dist
             "$compiler" check -c config/sing-box.runtime.template.json
           )
-          mkdir -p work/decompiled
-          for ruleset in dist/config/*.srs; do
-            name="$(basename "$ruleset" .srs)"
-            "$compiler" rule-set decompile "$ruleset" -o "work/decompiled/${name}.json"
-          done
           go run ./tools/output-check \
             -artifact-dir dist \
-            -decompiled-dir work/decompiled \
+            -sing-box "$compiler" \
             -source-dir work/rulesets \
             -examples config/sing-box-outbound-examples.json
 
