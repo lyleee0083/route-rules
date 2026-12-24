@@ -216,12 +216,12 @@ jobs:
           sing_box_version="$(jq -er .version <<<"$sing_box")"
           sing_box_asset="$(jq -er .asset <<<"$sing_box")"
           sing_box_sha256="$(jq -er .sha256 <<<"$sing_box")"
-          mkdir -p work/sing-box
+          mkdir -p work/sing_box
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v$sing_box_version/$sing_box_asset" \
             --output work/sing_box.tar.gz
           printf '%s  %s\n' "$sing_box_sha256" work/sing_box.tar.gz | sha256sum --check
-          tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing-box
+          tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing_box
           work/sing_box/sing-box version
 
           mihomo_version="$(jq -er .version <<<"$mihomo")"
@@ -449,12 +449,12 @@ jobs:
             jq -L tools/release_check -er --arg tag "v$version" --arg digest "$sha256" '
               include "release"; sing_box($tag) | select(.sha256 == $digest) | .asset')"
           unset GH_TOKEN
-          mkdir -p work/sing-box
+          mkdir -p work/sing_box
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}" \
             --output work/sing_box.tar.gz
           printf '%s  %s\n' "$sha256" work/sing_box.tar.gz | sha256sum --check
-          tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing-box
+          tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing_box
           work/sing_box/sing-box version
 
       - name: Merge rule sources
