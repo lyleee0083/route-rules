@@ -23,7 +23,7 @@
 
 例如，识别到 `github.com:22` 时，上游代理域名优先于上游直连 IP 和端口。只有前面的规则都未命中，才会用 `upstream-direct-port` 中的 `Custom_Port_Direct` 对非标端口做直连兜底。需要代理的冷门服务可在 [自定义规则](custom/rules.json) 中按域名或 IP 指定。
 
-DNS 先对 `AAAA` 查询返回空 `NOERROR`，其余查询只匹配与路由共享的纯域名 SRS，先自定义、后上游，各自按拒绝 > 直连 > 代理处理。IP 和端口规则只影响连接。详见[自定义路由规则](docs/custom-rules.md)和[运行配置说明](docs/runtime-configuration.md)。
+DNS 先对 `AAAA` 查询返回空 `NOERROR`，其余查询只匹配与路由共享的纯域名 SRS，先自定义、后上游，各自按拒绝 > 直连 > 代理处理。IP 和端口规则只影响连接。详见[自定义路由规则](docs/custom_rules.md)和[运行配置说明](docs/runtime_configuration.md)。
 
 ## 上游来源
 
@@ -34,9 +34,9 @@ DNS 先对 `AAAA` 查询返回空 `NOERROR`，其余查询只匹配与路由共�
 | [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | 固定映射的域名、IP、端口和服务分类 |
 | [Clang IPNetDB](https://ispip.clang.cn/all_cn.txt)、[Clang APNIC](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
 
-上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream-notice.md)。
+上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream_notice.md)。
 
-Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor-policy-map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按上述优先级分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看 `geodata-review` 报告和[审查说明](upstream/README.md)。
+Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor_policy_map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按上述优先级分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看 `geodata-review` 报告和[审查说明](upstream/README.md)。
 
 ## 构建与下载
 
@@ -68,11 +68,11 @@ Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准�
 运行模板使用 `native` TUN DNS，只把发往 `172.19.0.2:53` 的查询交给 sing-box DNS 模块，不会重定向其他 DNS 地址。`AAAA` 查询直接返回空 `NOERROR`；其余查询中，reject 域名返回 `REFUSED`；direct 域名使用 AliDNS DoH；proxy 和未分类域名使用经 `PROXY` 的 Cloudflare DoH。个人订阅、真实节点及认证信息只应放在本地副本中。
 
 - [项目架构](docs/architecture.md)
-- [运行配置说明](docs/runtime-configuration.md)
-- [自定义规则格式与优先级](docs/custom-rules.md)
-- [项目交接记录](docs/project-handoff.md)
-- [上游来源与许可](upstream-notice.md)
+- [运行配置说明](docs/runtime_configuration.md)
+- [自定义规则格式与优先级](docs/custom_rules.md)
+- [项目交接记录](docs/project_handoff.md)
+- [上游来源与许可](upstream_notice.md)
 
 ## 许可
 
-本仓库自编代码、配置、文档和 `custom/rules.json` 中由本项目编写的规则按 GPL-2.0 许可，详见 [`LICENSE`](LICENSE)。`upstream/data/`、`upstream/records/` 中的上游快照和派生记录，以及其他第三方材料不因此改变其原有许可；`licenses/` 保存上游项目的许可副本。使用、修改或再分发包含第三方规则数据的构建产物前，请阅读各上游项目的许可和[来源说明](upstream-notice.md)。
+本仓库自编代码、配置、文档和 `custom/rules.json` 中由本项目编写的规则按 GPL-2.0 许可，详见 [`LICENSE`](LICENSE)。`upstream/data/`、`upstream/records/` 中的上游快照和派生记录，以及其他第三方材料不因此改变其原有许可；`licenses/` 保存上游项目的许可副本。使用、修改或再分发包含第三方规则数据的构建产物前，请阅读各上游项目的许可和[来源说明](upstream_notice.md)。

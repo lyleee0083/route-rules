@@ -4,13 +4,13 @@
 
 ## Record layout
 
-- `217heidai/adblocksingbox.json`: Rule 13 SRS (rule-set version 3) decompiled by the sing-box version recorded in the manifest.
+- `217heidai/ad_block_sing_box.json`: Rule 13 SRS (rule-set version 3) decompiled by the sing-box version recorded in the manifest.
 - `clang/*.txt`: normalized, masked, sorted, deduplicated IPv4 CIDR lines.
-- `loyalsoldier/geosite.jsonl`: every GeoSite category matcher, one JSON object per line, including category, matcher type, value, and enabled attributes.
-- `loyalsoldier/geoip.jsonl`: every GeoIP category CIDR, one JSON object per line. IPv4 and IPv6 source entries are retained even though runtime policy may exclude IPv6.
-- `loyalsoldier/geodata-content-snapshot.json` records the release, category totals, effective selection fingerprints and exclusion counts. The [Geo review](../README.md) checks these values against the retained DAT files.
+- `loyalsoldier/geo_site.jsonl`: every GeoSite category matcher, one JSON object per line, including category, matcher type, value, and enabled attributes.
+- `loyalsoldier/geo_ip.jsonl`: every GeoIP category CIDR, one JSON object per line. IPv4 and IPv6 source entries are retained even though runtime policy may exclude IPv6.
+- `loyalsoldier/geo_data_content_snapshot.json` records the release, category totals, effective selection fingerprints and exclusion counts. The [Geo review](../README.md) checks these values against the retained DAT files.
 - `aethersailor/index.json`: canonical semantic index declarations; comments, ordering, formatting, and polling intervals are excluded.
-- `aethersailor/rules/*.json`: each mapped MRS/YAML source converted to canonical matcher records. Record filenames use lowercase kebab case derived from the source stem; raw snapshots keep their exact upstream filenames. These are source records; the separate `build/*.json` records apply the existing runtime exclusions, such as excluded destination ports and IPv6 policy.
+- `aethersailor/rules/*.json`: each mapped MRS/YAML source converted to canonical matcher records. Record filenames use lowercase underscore-separated words derived from the source stem; raw snapshot filenames are mapped to upstream names in the [snapshot provenance table](../data/README.md). These are source records; the separate `build/*.json` records apply the existing runtime exclusions, such as excluded destination ports and IPv6 policy.
 - `build/*.json`: normalized upstream matcher aggregates consumed by the final rule merge.
 
 JSONL rows are sorted and deduplicated. Each row is a complete source data record, so Git diffs show changed categories and matcher values instead of only a binary snapshot hash.
@@ -21,11 +21,11 @@ JSONL rows are sorted and deduplicated. Each row is a complete source data recor
 
 Git preserves the original line endings under each provider directory in `upstream/data/`. The workflow tests the Git filters with a CRLF sample before publishing snapshots.
 
-The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot-records -check` before compiling. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
+The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot_records -check` before compiling. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
 
 Both generation and verification replay the two Clang lists from raw snapshots and compare their normalized IPv4 records byte for byte. Each list must contain IPv4 prefixes. The adblock and mapped Aethersailor rule records must contain matchers, with exactly one matcher kind per rule. These checks apply to required inputs. A derived policy group can still be empty after filtering. Repository-generated rule and build records use rule-set version 2.
 
-The sync job selects the latest published sing-box `vX.Y.Z-beta.N` prerelease by publication time across all release pages. It records `X.Y.Z-beta.N`. The Mihomo `Prerelease-Alpha` tag is updated in place, so the manifest records the `alpha-<commit>` version from the Linux AMD64 compatible asset name. Missing, ambiguous or unverified assets stop the workflow. Run `jq -L tools/release-check -ne -f tools/release-check/test.jq` to check release selection offline.
+The sync job selects the latest published sing-box `vX.Y.Z-beta.N` prerelease by publication time across all release pages. It records `X.Y.Z-beta.N`. The Mihomo `Prerelease-Alpha` tag is updated in place, so the manifest records the `alpha-<commit>` version from the Linux AMD64 compatible asset name. Missing, ambiguous or unverified assets stop the workflow. Run `jq -L tools/release_check -ne -f tools/release_check/test.jq` to check release selection offline.
 
 Before extracting the final SRS compiler, the build checks the recorded sing-box version, asset name and digest against the corresponding GitHub release and verifies the archive against that digest. The Mihomo version and release-asset digest used to convert MRS are retained in the manifest for review.
 

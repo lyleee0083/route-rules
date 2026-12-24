@@ -1,0 +1,434 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
+	"errors"
+	"flag"
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/path_check"
+	"github.com/lyleee0083/route-rules/internal/policy"
+	"github.com/lyleee0083/route-rules/internal/record_path"
+	"github.com/lyleee0083/route-rules/internal/rule_set"
+)
+
+type fileDigest struct {
+	Path      string `json:"path"`
+	SizeBytes int64  `json:"size_bytes"`
+	SHA256    string `json:"sha256"`
+}
+
+type recordManifest struct {
+	SchemaVersion int                 `json:"schema_version"`
+	Tools         map[string]string   `json:"tools"`
+	ToolSHA256    map[string]string   `json:"tool_sha256"`
+	SourceRecords map[string][]string `json:"source_records"`
+	RawSnapshots  []fileDigest        `json:"raw_snapshots"`
+	Records       []fileDigest        `json:"records"`
+}
+
+var (
+	singBoxBeta = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$`)
+	mihomoAlpha = regexp.MustCompile(`^alpha-[a-f0-9]{7,40}$`)
+)
+
+func checkVersions(singBox, mihomo string) error {
+	if !singBoxBeta.MatchString(singBox) || !mihomoAlpha.MatchString(mihomo) {
+		return errors.New("expected a numbered sing-box Beta and a commit-specific Mihomo Alpha")
+	}
+	return nil
+}
+
+func main() {
+	dataDir := flag.String("data-dir", "upstream/data", "Directory containing retained upstream snapshots")
+	recordsDir := flag.String("records-dir", "upstream/records", "Directory containing normalized upstream data records")
+	adblockJSON := flag.String("adblock-json", "work/ad_block_sing_box.json", "Decompiled upstream adblock SRS JSON")
+	cnIPNetDB := flag.String("cn-ipnetdb", "upstream/data/clang/all_cn.txt", "Clang IPNetDB source")
+	cnAPNIC := flag.String("cn-apnic", "upstream/data/clang/all_cn_apnic.txt", "Clang APNIC source")
+	importDir := flag.String("import-dir", "work/rule_sets", "Directory with normalized Aethersailor/build matcher records")
+	singBoxVersion := flag.String("sing-box-version", "", "sing-box version used to decompile SRS and compile output")
+	mihomoVersion := flag.String("mihomo-version", "", "Mihomo version used to convert MRS")
+	singBoxSHA256 := flag.String("sing-box-sha256", "", "SHA-256 of the sing-box release asset used")
+	mihomoSHA256 := flag.String("mihomo-sha256", "", "SHA-256 of the Mihomo release asset used")
+	check := flag.Bool("check", false, "Verify raw snapshots and records against the committed manifest")
+	flag.Parse()
+
+	var err error
+	if *check {
+		err = checkManifest(*dataDir, *recordsDir)
+	} else if !validSHA256(*singBoxSHA256) || !validSHA256(*mihomoSHA256) {
+		err = errors.New("valid -sing-box-sha256/-mihomo-sha256 values are required when generating records")
+	} else {
+		err = generate(*dataDir, *recordsDir, *adblockJSON, *cnIPNetDB, *cnAPNIC, *importDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "snapshot-records:", err)
+		os.Exit(1)
+	}
+}
+
+func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string) error {
+	if err := checkVersions(singBoxVersion, mihomoVersion); err != nil {
+		return err
+	}
+	if err := writeCanonicalJSON(adblockJSON, filepath.Join(recordsDir, "217heidai", "ad_block_sing_box.json")); err != nil {
+		return fmt.Errorf("record adblock SRS: %w", err)
+	}
+	for _, input := range []struct{ source, output string }{
+		{cnIPNetDB, filepath.Join(recordsDir, "clang", "all_cn.txt")},
+		{cnAPNIC, filepath.Join(recordsDir, "clang", "all_cn_apnic.txt")},
+	} {
+		if err := normalizeCIDRs(input.source, input.output); err != nil {
+			return fmt.Errorf("record IPv4 prefixes: %w", err)
+		}
+	}
+	for _, name := range []string{
+		"route_upstream_direct_source.json",
+		"route_upstream_proxy_source.json",
+	} {
+		source := filepath.Join(importDir, name)
+		if _, err := os.Stat(source); err != nil {
+			return fmt.Errorf("missing normalized build record %s: %w", source, err)
+		}
+		if err := copyFile(source, filepath.Join(recordsDir, "build", name)); err != nil {
+			return err
+		}
+	}
+	raw, records, err := inspectRecords(dataDir, recordsDir)
+	if err != nil {
+		return err
+	}
+	manifest := recordManifest{
+		SchemaVersion: 2,
+		Tools:         map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion},
+		ToolSHA256:    map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256},
+		SourceRecords: sourceMapping(),
+		RawSnapshots:  raw,
+		Records:       records,
+	}
+	return writeJSON(filepath.Join(recordsDir, "manifest.json"), manifest)
+}
+
+func sourceMapping() map[string][]string {
+	sourceRecords := map[string][]string{
+		"upstream/data/217heidai/ad_block_sing_box.srs": {"upstream/records/217heidai/ad_block_sing_box.json"},
+		"upstream/data/clang/all_cn.txt":                {"upstream/records/clang/all_cn.txt"},
+		"upstream/data/clang/all_cn_apnic.txt":          {"upstream/records/clang/all_cn_apnic.txt"},
+		"upstream/data/loyalsoldier/geo_site.dat":       {"upstream/records/loyalsoldier/geo_site.jsonl"},
+		"upstream/data/loyalsoldier/geo_ip.dat":         {"upstream/records/loyalsoldier/geo_ip.jsonl"},
+		"upstream/data/loyalsoldier/release.json":       {"upstream/records/loyalsoldier/geo_data_content_snapshot.json"},
+		"upstream/data/aethersailor/custom_clash_full.ini": {
+			"upstream/records/aethersailor/index.json",
+		},
+	}
+	for _, name := range policy.PayloadNames() {
+		sourceRecords["upstream/data/aethersailor/rule/"+recordpath.PayloadSnapshotName(name)] = []string{
+			"upstream/records/aethersailor/rules/" + recordpath.ForSource(name),
+		}
+	}
+
+	return sourceRecords
+}
+
+func validateSources(raw, records []fileDigest) error {
+	paths := make(map[string]bool)
+	for _, list := range [][]fileDigest{raw, records} {
+		for _, entry := range list {
+			paths[entry.Path] = true
+		}
+	}
+	for _, name := range []string{"direct", "proxy"} {
+		path := "upstream/records/build/route_upstream_" + name + "_source.json"
+		if !paths[path] {
+			return fmt.Errorf("missing build record %s", path)
+		}
+		delete(paths, path)
+	}
+	delete(paths, "upstream/data/README.md")
+	for source, outputs := range sourceMapping() {
+		if !paths[source] {
+			return fmt.Errorf("missing snapshot %s", source)
+		}
+		delete(paths, source)
+		for _, output := range outputs {
+			if !paths[output] {
+				return fmt.Errorf("source %s has no record %s", source, output)
+			}
+			delete(paths, output)
+		}
+	}
+	for path := range paths {
+		return fmt.Errorf("unexpected upstream file %s", path)
+	}
+	return nil
+}
+
+// Run the same content checks before writing and before accepting a manifest.
+func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, error) {
+	raw, err := digestTree(dataDir, "upstream/data", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	records, err := digestTree(recordsDir, "upstream/records", map[string]bool{"manifest.json": true, "README.md": true})
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := validateSources(raw, records); err != nil {
+		return nil, nil, err
+	}
+
+	for _, entry := range records {
+		name := strings.TrimPrefix(entry.Path, "upstream/records/")
+		switch {
+		case strings.HasPrefix(name, "clang/"):
+			if err := checkCIDRRecord(filepath.Join(dataDir, name), filepath.Join(recordsDir, name)); err != nil {
+				return nil, nil, err
+			}
+		case strings.HasPrefix(name, "217heidai/"):
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.AdblockVersion, true); err != nil {
+				return nil, nil, err
+			}
+		case strings.HasPrefix(name, "aethersailor/rules/"):
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.GeneratedVersion, true); err != nil {
+				return nil, nil, err
+			}
+		case strings.HasPrefix(name, "build/"):
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.GeneratedVersion, false); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return raw, records, nil
+}
+
+func checkCIDRRecord(input, record string) error {
+	want, err := normalizedCIDRs(input)
+	if err != nil {
+		return err
+	}
+	got, err := os.ReadFile(record)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(got, want) {
+		return fmt.Errorf("%s differs from normalized snapshot %s", record, input)
+	}
+	return nil
+}
+
+// Required provider inputs must contain matchers. Derived policy groups may be empty.
+// Repository-generated records always use rule-set version 2.
+func checkRuleRecord(path string, version int, requireNonEmpty bool) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	source, err := ruleset.Decode(data, version)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if requireNonEmpty && len(source.Rules) == 0 {
+		return fmt.Errorf("%s: empty provider rule set", path)
+	}
+	for i, rule := range source.Rules {
+		if _, _, err := rule.Matcher(); err != nil {
+			return fmt.Errorf("%s: rule %d: %w", path, i+1, err)
+		}
+	}
+	return nil
+}
+
+func checkManifest(dataDir, recordsDir string) error {
+	if err := pathcheck.CheckDirectory(recordsDir); err != nil {
+		return err
+	}
+	path := filepath.Join(recordsDir, "manifest.json")
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("manifest must be a regular file")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read manifest: %w", err)
+	}
+	var expected recordManifest
+	if err := jsonv2.Unmarshal(data, &expected, jsonv2.RejectUnknownMembers(true)); err != nil {
+		return fmt.Errorf("parse manifest: %w", err)
+	}
+	if expected.SchemaVersion != 2 || len(expected.SourceRecords) == 0 {
+		return fmt.Errorf("unsupported or incomplete manifest schema %d", expected.SchemaVersion)
+	}
+	if len(expected.Tools) != 2 || len(expected.ToolSHA256) != 2 {
+		return errors.New("manifest must list exactly sing-box and mihomo with their digests")
+	}
+	if err := checkVersions(expected.Tools["sing-box"], expected.Tools["mihomo"]); err != nil {
+		return err
+	}
+	for _, name := range []string{"sing-box", "mihomo"} {
+		if !validSHA256(expected.ToolSHA256[name]) {
+			return fmt.Errorf("manifest is missing a valid %s SHA-256 digest", name)
+		}
+	}
+	if !reflect.DeepEqual(expected.SourceRecords, sourceMapping()) {
+		return errors.New("manifest source mapping differs from canonical input and record paths")
+	}
+	raw, records, err := inspectRecords(dataDir, recordsDir)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(raw, expected.RawSnapshots) {
+		return errors.New("raw upstream snapshots do not match records manifest; regenerate data records")
+	}
+	if !slices.Equal(records, expected.Records) {
+		return errors.New("upstream data records do not match records manifest")
+	}
+	return nil
+}
+
+func normalizedCIDRs(input string) ([]byte, error) {
+	file, err := os.Open(input)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	values := make(map[string]struct{})
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	for line := 1; scanner.Scan(); line++ {
+		value := strings.TrimSpace(scanner.Text())
+		if value == "" || strings.HasPrefix(value, "#") {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(value)
+		if err != nil || !prefix.Addr().Is4() {
+			return nil, fmt.Errorf("%s:%d: expected IPv4 CIDR, got %q", input, line, value)
+		}
+		values[prefix.Masked().String()] = struct{}{}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if len(values) == 0 {
+		return nil, fmt.Errorf("%s: no IPv4 prefixes", input)
+	}
+	normalized := make([]string, 0, len(values))
+	for value := range values {
+		normalized = append(normalized, value)
+	}
+	sort.Strings(normalized)
+	return []byte(strings.Join(normalized, "\n") + "\n"), nil
+}
+
+func normalizeCIDRs(input, output string) error {
+	data, err := normalizedCIDRs(input)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(output, data, 0o644)
+}
+
+func writeCanonicalJSON(input, output string) error {
+	data, err := os.ReadFile(input)
+	if err != nil {
+		return err
+	}
+	var value any
+	if err := jsonv2.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	return writeJSON(output, value)
+}
+
+func writeJSON(path string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
+}
+
+func copyFile(input, output string) error {
+	data, err := os.ReadFile(input)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(output, data, 0o644)
+}
+
+func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, error) {
+	if err := pathcheck.CheckDirectory(root); err != nil {
+		return nil, err
+	}
+	var result []fileDigest
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("unexpected non-regular file %q", path)
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if exclude != nil && exclude[rel] {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if len(data) == 0 && rel != "README.md" {
+			return fmt.Errorf("empty upstream file %s", path)
+		}
+		sum := sha256.Sum256(data)
+		result = append(result, fileDigest{
+			Path:      filepath.ToSlash(filepath.Join(prefix, rel)),
+			SizeBytes: int64(len(data)),
+			SHA256:    hex.EncodeToString(sum[:]),
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Path < result[j].Path })
+	return result, nil
+}
+
+func validSHA256(value string) bool {
+	if len(value) != sha256.Size*2 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
+}

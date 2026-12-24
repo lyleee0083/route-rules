@@ -15,7 +15,7 @@ on:
       - "config/**"
       - "docs/**"
       - "README.md"
-      - "upstream-notice.md"
+      - "upstream_notice.md"
       - "licenses/**"
       - "go.mod"
       - "go.sum"
@@ -34,7 +34,7 @@ on:
       - "config/**"
       - "docs/**"
       - "README.md"
-      - "upstream-notice.md"
+      - "upstream_notice.md"
       - "licenses/**"
       - "go.mod"
       - "go.sum"
@@ -69,7 +69,7 @@ jobs:
           cache: false
 
       - name: Test prerelease selection and asset checks
-        run: jq -L tools/release-check -ne -f tools/release-check/test.jq
+        run: jq -L tools/release_check -ne -f tools/release_check/test.jq
 
       - name: Run Go tests
         run: go test ./...
@@ -91,8 +91,8 @@ jobs:
 
       - name: Validate JSON configuration inputs
         run: |
-          python3 -m json.tool config/sing-box.runtime.template.json >/dev/null
-          python3 -m json.tool config/sing-box-outbound-examples.json >/dev/null
+          python3 -m json.tool config/sing_box_runtime.template.json >/dev/null
+          python3 -m json.tool config/sing_box_outbound_examples.json >/dev/null
           python3 -m json.tool custom/rules.json >/dev/null
 
   sync-upstream:
@@ -129,10 +129,10 @@ jobs:
           mkdir -p work/upstream
           download \
             https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini \
-            --output work/aethersailor-index.ini
+            --output work/aethersailor_index.ini
           download \
             https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs \
-            --output work/adblocksingbox.srs
+            --output work/ad_block_sing_box.srs
           download \
             https://ispip.clang.cn/all_cn.txt \
             --output work/all_cn.txt
@@ -161,7 +161,7 @@ jobs:
             printf '%s  %s\n' "$digest" "work/$name" | sha256sum --check
           done
           while IFS='|' read -r name url; do
-            download "$url" --output "work/upstream/$name"
+            download "$url" --output "work/upstream/${name,,}"
           done <<'EOF'
           Custom_Direct_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Domain.mrs
           Custom_Direct_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Classical_IP.yaml
@@ -175,19 +175,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p upstream/data/217heidai upstream/data/clang upstream/data/loyalsoldier upstream/data/aethersailor/rule
-          cp work/adblocksingbox.srs upstream/data/217heidai/adblocksingbox.srs
+          cp work/ad_block_sing_box.srs upstream/data/217heidai/ad_block_sing_box.srs
           cp work/all_cn.txt upstream/data/clang/all_cn.txt
           cp work/all_cn_apnic.txt upstream/data/clang/all_cn_apnic.txt
-          cp work/geosite.dat upstream/data/loyalsoldier/geosite.dat
-          cp work/geoip.dat upstream/data/loyalsoldier/geoip.dat
+          cp work/geosite.dat upstream/data/loyalsoldier/geo_site.dat
+          cp work/geoip.dat upstream/data/loyalsoldier/geo_ip.dat
           cp work/release.json upstream/data/loyalsoldier/release.json
-          cp work/aethersailor-index.ini upstream/data/aethersailor/Custom_Clash_Full.ini
-          cp work/upstream/Custom_Direct_Domain.mrs upstream/data/aethersailor/rule/
-          cp work/upstream/Custom_Direct_Classical_IP.yaml upstream/data/aethersailor/rule/
-          cp work/upstream/Custom_Proxy_Domain.mrs upstream/data/aethersailor/rule/
-          cp work/upstream/Custom_Proxy_Classical_IP.yaml upstream/data/aethersailor/rule/
-          cp work/upstream/Steam_CDN_Classical.yaml upstream/data/aethersailor/rule/
-          cp work/upstream/Custom_Port_Direct.yaml upstream/data/aethersailor/rule/
+          cp work/aethersailor_index.ini upstream/data/aethersailor/custom_clash_full.ini
+          cp work/upstream/custom_direct_domain.mrs upstream/data/aethersailor/rule/custom_direct_domain.mrs
+          cp work/upstream/custom_proxy_domain.mrs upstream/data/aethersailor/rule/custom_proxy_domain.mrs
+          cp work/upstream/custom_port_direct.yaml upstream/data/aethersailor/rule/custom_port_direct.yaml
+          cp work/upstream/custom_proxy_classical_ip.yaml upstream/data/aethersailor/rule/custom_proxy_classical_ip.yaml
+          cp work/upstream/custom_direct_classical_ip.yaml upstream/data/aethersailor/rule/custom_direct_classical_ip.yaml
+          cp work/upstream/steam_cdn_classical.yaml upstream/data/aethersailor/rule/steam_cdn_classical.yaml
 
       - name: Download the latest sing-box Beta and Mihomo Alpha
         env:
@@ -207,11 +207,11 @@ jobs:
                   pageInfo { hasNextPage endCursor }
                 }
               }
-            }' | jq -L tools/release-check -ser 'include "release"; latest_beta')"
+            }' | jq -L tools/release_check -ser 'include "release"; latest_beta')"
           sing_box="$(gh api "repos/SagerNet/sing-box/releases/tags/$sing_box_tag" |
-            jq -L tools/release-check -e --arg tag "$sing_box_tag" 'include "release"; sing_box($tag)')"
+            jq -L tools/release_check -e --arg tag "$sing_box_tag" 'include "release"; sing_box($tag)')"
           mihomo="$(gh api repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha |
-            jq -L tools/release-check -e 'include "release"; mihomo')"
+            jq -L tools/release_check -e 'include "release"; mihomo')"
           unset GH_TOKEN
           sing_box_version="$(jq -er .version <<<"$sing_box")"
           sing_box_asset="$(jq -er .asset <<<"$sing_box")"
@@ -219,10 +219,10 @@ jobs:
           mkdir -p work/sing-box
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v$sing_box_version/$sing_box_asset" \
-            --output work/sing-box.tar.gz
-          printf '%s  %s\n' "$sing_box_sha256" work/sing-box.tar.gz | sha256sum --check
-          tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
-          work/sing-box/sing-box version
+            --output work/sing_box.tar.gz
+          printf '%s  %s\n' "$sing_box_sha256" work/sing_box.tar.gz | sha256sum --check
+          tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing-box
+          work/sing_box/sing-box version
 
           mihomo_version="$(jq -er .version <<<"$mihomo")"
           mihomo_asset="$(jq -er .asset <<<"$mihomo")"
@@ -242,26 +242,26 @@ jobs:
       - name: Transform snapshots into committed data records
         run: |
           set -euo pipefail
-          mkdir -p upstream/records work/rulesets
-          work/sing-box/sing-box rule-set decompile work/adblocksingbox.srs -o work/adblocksingbox.json
+          mkdir -p upstream/records work/rule_sets
+          work/sing_box/sing-box rule-set decompile work/ad_block_sing_box.srs -o work/ad_block_sing_box.json
           for name in Custom_Direct_Domain Custom_Proxy_Domain; do
             work/mihomo convert-ruleset domain mrs \
-              "work/upstream/$name.mrs" "work/upstream/$name.mrs.txt"
+              "work/upstream/${name,,}.mrs" "work/upstream/${name,,}.mrs.txt"
           done
-          go run ./tools/index-check -export-current
-          go run ./cmd/upstream-import \
+          go run ./tools/index_check -export-current
+          go run ./cmd/upstream_import \
             -data-dir work/upstream \
-            -policy upstream/aethersailor-policy-map.json \
+            -policy upstream/aethersailor_policy_map.json \
             -geo-dir upstream/data/loyalsoldier \
-            -output-dir work/rulesets \
+            -output-dir work/rule_sets \
             -records-dir upstream/records
-          go run ./cmd/snapshot-records \
+          go run ./cmd/snapshot_records \
             -data-dir upstream/data \
             -records-dir upstream/records \
-            -adblock-json work/adblocksingbox.json \
+            -adblock-json work/ad_block_sing_box.json \
             -cn-ipnetdb upstream/data/clang/all_cn.txt \
             -cn-apnic upstream/data/clang/all_cn_apnic.txt \
-            -import-dir work/rulesets \
+            -import-dir work/rule_sets \
             -sing-box-version "$SING_BOX_VERSION" \
             -mihomo-version "$MIHOMO_VERSION" \
             -sing-box-sha256 "$SING_BOX_SHA256" \
@@ -310,18 +310,18 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.sync-upstream.outputs.artifact_name }}
-          path: work/upstream-artifact
+          path: work/upstream_artifact
 
       - name: Validate and stage upstream snapshots and records
         run: |
           set -euo pipefail
-          go run ./tools/upstream-artifact-check -root work/upstream-artifact
+          go run ./tools/upstream_artifact_check -root work/upstream_artifact
 
           rm -rf upstream/data upstream/records
           mkdir -p upstream/data upstream/records
-          cp -a work/upstream-artifact/data/. upstream/data/
-          cp -a work/upstream-artifact/records/. upstream/records/
-          go run ./cmd/snapshot-records -check
+          cp -a work/upstream_artifact/data/. upstream/data/
+          cp -a work/upstream_artifact/records/. upstream/records/
+          go run ./cmd/snapshot_records -check
           git add -A -- upstream/data upstream/records
           python3 - <<'PY'
           import subprocess
@@ -394,33 +394,33 @@ jobs:
           cache: false
 
       - name: Verify committed data records
-        run: go run ./cmd/snapshot-records -check
+        run: go run ./cmd/snapshot_records -check
 
       - name: Audit Loyalsoldier data, category coverage and provider ports
         id: geodata-check
         continue-on-error: true
-        run: go run ./tools/geodata-check
+        run: go run ./tools/geo_data_check
 
       - name: Upload Loyalsoldier GeoSite and GeoIP change report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-geodata-review-${{ github.run_id }}-${{ github.run_attempt }}
-          path: work/geodata-review.md
+          path: work/geo_data_review.md
           if-no-files-found: warn
           retention-days: 30
 
       - name: Compare upstream index with fixed manual mapping
         id: index-check
         continue-on-error: true
-        run: go run ./tools/index-check
+        run: go run ./tools/index_check
 
       - name: Upload upstream index change report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-upstream-index-review-${{ github.run_id }}-${{ github.run_attempt }}
-          path: work/index-change-report.md
+          path: work/index_change_report.md
           if-no-files-found: warn
           retention-days: 30
 
@@ -446,28 +446,28 @@ jobs:
           sha256="$(jq -er '.tool_sha256["sing-box"]' upstream/records/manifest.json)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
           asset="$(gh api "repos/SagerNet/sing-box/releases/tags/v$version" |
-            jq -L tools/release-check -er --arg tag "v$version" --arg digest "$sha256" '
+            jq -L tools/release_check -er --arg tag "v$version" --arg digest "$sha256" '
               include "release"; sing_box($tag) | select(.sha256 == $digest) | .asset')"
           unset GH_TOKEN
           mkdir -p work/sing-box
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}" \
-            --output work/sing-box.tar.gz
-          printf '%s  %s\n' "$sha256" work/sing-box.tar.gz | sha256sum --check
-          tar -xzf work/sing-box.tar.gz --strip-components=1 -C work/sing-box
-          work/sing-box/sing-box version
+            --output work/sing_box.tar.gz
+          printf '%s  %s\n' "$sha256" work/sing_box.tar.gz | sha256sum --check
+          tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing-box
+          work/sing_box/sing-box version
 
       - name: Merge rule sources
-        run: go run ./cmd/route-rules
+        run: go run ./cmd/route_rules
 
       - name: Compile and validate final JSON and SRS outputs
         run: |
           set -euo pipefail
-          compiler="$GITHUB_WORKSPACE/work/sing-box/sing-box"
+          compiler="$GITHUB_WORKSPACE/work/sing_box/sing-box"
           mkdir -p dist/config
-          cp config/sing-box.runtime.template.json work/sing-box.runtime.json
+          cp config/sing_box_runtime.template.json work/sing_box_runtime.json
           for tag in {custom,upstream}-{reject,direct,proxy}-{domain,ip,port}; do
-            source="work/rulesets/$tag.json"
+            source="work/rule_sets/$tag.json"
             count="$(jq '.rules | length' "$source")"
             if [ "$count" -eq 0 ]; then
               jq --arg tag "$tag" '
@@ -478,28 +478,28 @@ jobs:
                 .route.rule_set |= map(select(.tag != $tag)) |
                 .route.rules |= drop_empty_set |
                 .dns.rules |= drop_empty_set
-              ' work/sing-box.runtime.json > work/sing-box.runtime.json.tmp
-              mv work/sing-box.runtime.json.tmp work/sing-box.runtime.json
+              ' work/sing_box_runtime.json > work/sing_box_runtime.json.tmp
+              mv work/sing_box_runtime.json.tmp work/sing_box_runtime.json
               echo "Skipping empty ruleset: $tag"
               continue
             fi
-            if ! jq -e --arg tag "$tag" '(.route.rule_set | any(.tag == $tag)) and ((.route.rules | any((.rule_set // []) | index($tag))) or (.dns.rules | any((.rule_set // []) | index($tag))))' work/sing-box.runtime.json >/dev/null; then
+            if ! jq -e --arg tag "$tag" '(.route.rule_set | any(.tag == $tag)) and ((.route.rules | any((.rule_set // []) | index($tag))) or (.dns.rules | any((.rule_set // []) | index($tag))))' work/sing_box_runtime.json >/dev/null; then
               echo "Error: non-empty ruleset '$tag' has no runtime route or DNS action."
               exit 1
             fi
             "$compiler" rule-set compile --output "dist/config/$tag.srs" "$source"
           done
-          "$compiler" check -c config/sing-box-outbound-examples.json
-          cp work/sing-box.runtime.json dist/config/sing-box.runtime.template.json
+          "$compiler" check -c config/sing_box_outbound_examples.json
+          cp work/sing_box_runtime.json dist/config/sing_box_runtime.template.json
           (
             cd dist
-            "$compiler" check -c config/sing-box.runtime.template.json
+            "$compiler" check -c config/sing_box_runtime.template.json
           )
-          go run ./tools/output-check \
+          go run ./tools/output_check \
             -artifact-dir dist \
             -sing-box "$compiler" \
-            -source-dir work/rulesets \
-            -examples config/sing-box-outbound-examples.json
+            -source-dir work/rule_sets \
+            -examples config/sing_box_outbound_examples.json
 
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

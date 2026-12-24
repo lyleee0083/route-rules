@@ -64,7 +64,7 @@ func TestDownloadMappings(t *testing.T) {
 		{"wrong fallback", func(p *Map) { p.Fallback = []string{src} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := Read(filepath.Join("..", "..", "upstream", "aethersailor-policy-map.json"))
+			p, err := Read(filepath.Join("..", "..", "upstream", "aethersailor_policy_map.json"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -77,7 +77,7 @@ func TestDownloadMappings(t *testing.T) {
 }
 
 func TestReadStrictPolicy(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "upstream", "aethersailor-policy-map.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "upstream", "aethersailor_policy_map.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

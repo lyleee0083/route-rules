@@ -11,8 +11,8 @@ This repository combines maintained policy and reviewed upstream rule data into 
 | [`go.mod`](../go.mod) | Go module identity and language version. |
 | [`.gitignore`](../.gitignore) and [`.gitattributes`](../.gitattributes) | Generated/local file exclusions and repository text/binary handling. |
 | [`custom/rules.json`](../custom/rules.json) | Maintainer-owned rule input and action choices. |
-| [`config/sing-box.runtime.template.json`](../config/sing-box.runtime.template.json) | Manually maintained runtime configuration and SRS references. |
-| [`config/sing-box-outbound-examples.json`](../config/sing-box-outbound-examples.json) | Sanitized outbound examples for reference. |
+| [`config/sing_box_runtime.template.json`](../config/sing_box_runtime.template.json) | Manually maintained runtime configuration and SRS references. |
+| [`config/sing_box_outbound_examples.json`](../config/sing_box_outbound_examples.json) | Sanitized outbound examples for reference. |
 | [`docs/`](./) | Architecture, runtime configuration, custom rules, and the current handoff. |
 | [`upstream/data/`](../upstream/data/) | Retained source snapshots, including original upstream files. |
 | [`upstream/records/`](../upstream/records/) | Normalized, readable records and build inputs derived from snapshots. |
@@ -22,11 +22,11 @@ This repository combines maintained policy and reviewed upstream rule data into 
 | [`tools/`](../tools/) | Review and artifact validation commands. |
 | [`.github/workflows/build.yml`](../.github/workflows/build.yml) | Snapshot synchronization, review gates, SRS compilation, and artifact checks. |
 | [`LICENSE`](../LICENSE) | GPL-2.0 terms for project-authored material. |
-| [`licenses/`](../licenses/) and [`upstream-notice.md`](../upstream-notice.md) | Upstream license copies, source attribution, and redistribution notes. |
+| [`licenses/`](../licenses/) and [`upstream_notice.md`](../upstream_notice.md) | Upstream license copies, source attribution, and redistribution notes. |
 
-The exact upstream URLs, revisions, transformations, and license information are maintained in the [upstream notice](../upstream-notice.md). The data and record directory contracts are documented in [`upstream/README.md`](../upstream/README.md) and [`upstream/records/README.md`](../upstream/records/README.md).
+The exact upstream URLs, revisions, transformations, and license information are maintained in the [upstream notice](../upstream_notice.md). The data and record directory contracts are documented in [`upstream/README.md`](../upstream/README.md) and [`upstream/records/README.md`](../upstream/records/README.md).
 
-Project-authored code, configuration, documentation and custom rules are licensed under GPL-2.0 as described in [`LICENSE`](../LICENSE). This does not change the terms for upstream snapshots, derived records or other third-party material; see the [upstream notice](../upstream-notice.md).
+Project-authored code, configuration, documentation and custom rules are licensed under GPL-2.0 as described in [`LICENSE`](../LICENSE). This does not change the terms for upstream snapshots, derived records or other third-party material; see the [upstream notice](../upstream_notice.md).
 
 ## Data flow
 
@@ -48,18 +48,18 @@ flowchart LR
 
 The sync job downloads the canonical source snapshots and required converter tools. It verifies executable release assets and checksum-bearing downloads against the matching upstream SHA-256 metadata, retains the raw snapshots, and generates normalized records. When snapshots or records change, a separate write-enabled job validates and commits those paths. Pull requests run the build against the candidate's committed records with read-only repository permissions; they do not sync or commit upstream updates. The build verifies the committed record manifest and policy baselines, replays both Loyalsoldier DAT files to verify the normalized records and domain/IP aggregates, then reads upstream matcher data from committed records.
 
-The build merges custom input with upstream records using the fixed mappings under `upstream/`. Changes to monitored indexes, Geo category boundaries or proven coverage stop the build for review. A rule-data refresh with unchanged accepted mappings can proceed automatically. The sync/build workflow and detailed source policy are documented in the [upstream notice](../upstream-notice.md).
+The build merges custom input with upstream records using the fixed mappings under `upstream/`. Changes to monitored indexes, Geo category boundaries or proven coverage stop the build for review. A rule-data refresh with unchanged accepted mappings can proceed automatically. The sync/build workflow and detailed source policy are documented in the [upstream notice](../upstream_notice.md).
 
 ## Local checks against the committed snapshot
 
-From the repository root, run `go run ./cmd/snapshot-records -check`, `go run ./tools/index-check`, and `go run ./tools/geodata-check` before running `go run ./cmd/route-rules`. These commands use the committed snapshot and normalized records. The generator writes temporary JSON sources to `work/rulesets/` by default. The build workflow compiles the nonempty sources and validates the rendered runtime package.
+From the repository root, run `go run ./cmd/snapshot_records -check`, `go run ./tools/index_check`, and `go run ./tools/geo_data_check` before running `go run ./cmd/route_rules`. These commands use the committed snapshot and normalized records. The generator writes temporary JSON sources to `work/rule_sets/` by default. The build workflow compiles the nonempty sources and validates the rendered runtime package.
 
 ## Outputs and boundaries
 
 The generator and validator share the [policy order and matcher families](../internal/policy/order.go). The generator splits each source and action into domain, IPv4 and port sets. It removes covered matchers within a family, where the order is always custom before upstream and reject > direct > proxy within each source. The two China IPv4 lists feed `upstream-direct-ip`. The validator checks that IPv4 sets for different policy groups are disjoint, including when an earlier host falls inside a later subnet. Source and destination port coverage is checked separately.
 
-The [runtime template](runtime-configuration.md) assigns actions and resolves intersections between families. It groups custom sets by action, then checks upstream domains, IPs and ports in order. DNS shares the same domain sets. The build compiles each non-empty set once, removes empty references from both policies, validates the result and uploads the `config/` tree. See [Custom routing rules](custom-rules.md) for the input schema and the destination port 123 policy.
+The [runtime template](runtime_configuration.md) assigns actions and resolves intersections between families. It groups custom sets by action, then checks upstream domains, IPs and ports in order. DNS shares the same domain sets. The build compiles each non-empty set once, removes empty references from both policies, validates the result and uploads the `config/` tree. See [Custom routing rules](custom_rules.md) for the input schema and the destination port 123 policy.
 
-Before upload, `go run ./tools/output-check -artifact-dir dist` checks the entire runtime artifact. The root must contain only the `config/` directory. The validator reads the rendered template from that directory and requires exactly the template and its referenced SRS files, all regular and nonempty. The checker uses the verified compiler from the same build (`-sing-box`, default `work/sing-box/sing-box`) to decompile each packaged SRS into a fresh temporary directory under `work/`. It compares the resulting matchers with the compiler inputs and removes the temporary directory on return.
+Before upload, `go run ./tools/output_check -artifact-dir dist` checks the entire runtime artifact. The root must contain only the `config/` directory. The validator reads the rendered template from that directory and requires exactly the template and its referenced SRS files, all regular and nonempty. The checker uses the verified compiler from the same build (`-sing-box`, default `work/sing_box/sing-box`) to decompile each packaged SRS into a fresh temporary directory under `work/`. It compares the resulting matchers with the compiler inputs and removes the temporary directory on return.
 
-Raw snapshots, normalized records, and build inputs have separate roles and are not interchangeable. Keep source snapshots at their canonical names and keep generated build files under the ignored `work/` or `dist/` directories. Do not add personal settings to any of these public inputs.
+Raw snapshots, normalized records, and build inputs have separate roles and are not interchangeable. Preserve source bytes and record original filenames in the [snapshot provenance table](../upstream/data/README.md). Keep generated build files under the ignored `work/` or `dist/` directories. Do not add personal settings to any of these public inputs.

@@ -9,29 +9,29 @@
     "sing-box": "7dc15f82b55ee52898286873e67fa8b32247a5f4de872ab4f7ab0cab79c54d90"
   },
   "source_records": {
-    "upstream/data/217heidai/adblocksingbox.srs": [
-      "upstream/records/217heidai/adblocksingbox.json"
+    "upstream/data/217heidai/ad_block_sing_box.srs": [
+      "upstream/records/217heidai/ad_block_sing_box.json"
     ],
-    "upstream/data/aethersailor/Custom_Clash_Full.ini": [
+    "upstream/data/aethersailor/custom_clash_full.ini": [
       "upstream/records/aethersailor/index.json"
     ],
-    "upstream/data/aethersailor/rule/Custom_Direct_Classical_IP.yaml": [
-      "upstream/records/aethersailor/rules/custom-direct-classical-ip.json"
+    "upstream/data/aethersailor/rule/custom_direct_classical_ip.yaml": [
+      "upstream/records/aethersailor/rules/custom_direct_classical_ip.json"
     ],
-    "upstream/data/aethersailor/rule/Custom_Direct_Domain.mrs": [
-      "upstream/records/aethersailor/rules/custom-direct-domain.json"
+    "upstream/data/aethersailor/rule/custom_direct_domain.mrs": [
+      "upstream/records/aethersailor/rules/custom_direct_domain.json"
     ],
-    "upstream/data/aethersailor/rule/Custom_Port_Direct.yaml": [
-      "upstream/records/aethersailor/rules/custom-port-direct.json"
+    "upstream/data/aethersailor/rule/custom_port_direct.yaml": [
+      "upstream/records/aethersailor/rules/custom_port_direct.json"
     ],
-    "upstream/data/aethersailor/rule/Custom_Proxy_Classical_IP.yaml": [
-      "upstream/records/aethersailor/rules/custom-proxy-classical-ip.json"
+    "upstream/data/aethersailor/rule/custom_proxy_classical_ip.yaml": [
+      "upstream/records/aethersailor/rules/custom_proxy_classical_ip.json"
     ],
-    "upstream/data/aethersailor/rule/Custom_Proxy_Domain.mrs": [
-      "upstream/records/aethersailor/rules/custom-proxy-domain.json"
+    "upstream/data/aethersailor/rule/custom_proxy_domain.mrs": [
+      "upstream/records/aethersailor/rules/custom_proxy_domain.json"
     ],
-    "upstream/data/aethersailor/rule/Steam_CDN_Classical.yaml": [
-      "upstream/records/aethersailor/rules/steam-cdn-classical.json"
+    "upstream/data/aethersailor/rule/steam_cdn_classical.yaml": [
+      "upstream/records/aethersailor/rules/steam_cdn_classical.json"
     ],
     "upstream/data/clang/all_cn.txt": [
       "upstream/records/clang/all_cn.txt"
@@ -39,59 +39,59 @@
     "upstream/data/clang/all_cn_apnic.txt": [
       "upstream/records/clang/all_cn_apnic.txt"
     ],
-    "upstream/data/loyalsoldier/geoip.dat": [
-      "upstream/records/loyalsoldier/geoip.jsonl"
+    "upstream/data/loyalsoldier/geo_ip.dat": [
+      "upstream/records/loyalsoldier/geo_ip.jsonl"
     ],
-    "upstream/data/loyalsoldier/geosite.dat": [
-      "upstream/records/loyalsoldier/geosite.jsonl"
+    "upstream/data/loyalsoldier/geo_site.dat": [
+      "upstream/records/loyalsoldier/geo_site.jsonl"
     ],
     "upstream/data/loyalsoldier/release.json": [
-      "upstream/records/loyalsoldier/geodata-content-snapshot.json"
+      "upstream/records/loyalsoldier/geo_data_content_snapshot.json"
     ]
   },
   "raw_snapshots": [
     {
-      "path": "upstream/data/217heidai/adblocksingbox.srs",
+      "path": "upstream/data/217heidai/ad_block_sing_box.srs",
       "size_bytes": 2439259,
       "sha256": "da4f3057a8079b03de66a00bdd8a9b273d15c8da79f553d1518758de30768337"
     },
     {
       "path": "upstream/data/README.md",
-      "size_bytes": 2152,
-      "sha256": "c21e02ba9ca3ceceb87a7769a7e043fbcd66cbe027ad64f995b9d34e6d2dcb68"
+      "size_bytes": 3102,
+      "sha256": "c1911fe739f2fd5932fd0849dd4df5c76771dc9ce592061e61d1418afa2250fc"
     },
     {
-      "path": "upstream/data/aethersailor/Custom_Clash_Full.ini",
+      "path": "upstream/data/aethersailor/custom_clash_full.ini",
       "size_bytes": 33943,
       "sha256": "3f61425e77301f712061e658de8c11c8fea7de89b0bc6cc1495b8061b3687624"
     },
     {
-      "path": "upstream/data/aethersailor/rule/Custom_Direct_Classical_IP.yaml",
+      "path": "upstream/data/aethersailor/rule/custom_direct_classical_ip.yaml",
       "size_bytes": 9084,
       "sha256": "a31620c3a5f7e82a9389e525cad8a3d2506b5d6905af7e3a7e393d2265adf02d"
     },
     {
-      "path": "upstream/data/aethersailor/rule/Custom_Direct_Domain.mrs",
+      "path": "upstream/data/aethersailor/rule/custom_direct_domain.mrs",
       "size_bytes": 11822,
       "sha256": "3f4d7c7ac5e13f73d37ecd60878bb914eded525c6b485f3bd303e5b0d9e13b3d"
     },
     {
-      "path": "upstream/data/aethersailor/rule/Custom_Port_Direct.yaml",
+      "path": "upstream/data/aethersailor/rule/custom_port_direct.yaml",
       "size_bytes": 176,
       "sha256": "379778da1e41a1abd4092dc03a9706831e23513f591da82d2e38503da2b18db9"
     },
     {
-      "path": "upstream/data/aethersailor/rule/Custom_Proxy_Classical_IP.yaml",
+      "path": "upstream/data/aethersailor/rule/custom_proxy_classical_ip.yaml",
       "size_bytes": 262,
       "sha256": "7521fe7b8ecf538f7dbd13ea69acf9149d0e5598741c05285c120419e109e216"
     },
     {
-      "path": "upstream/data/aethersailor/rule/Custom_Proxy_Domain.mrs",
+      "path": "upstream/data/aethersailor/rule/custom_proxy_domain.mrs",
       "size_bytes": 327,
       "sha256": "88b4cc7f11dce58d754783b6ca3a8633e69225d6e94f6dfb6135910f4d8d0957"
     },
     {
-      "path": "upstream/data/aethersailor/rule/Steam_CDN_Classical.yaml",
+      "path": "upstream/data/aethersailor/rule/steam_cdn_classical.yaml",
       "size_bytes": 1236,
       "sha256": "8886d52d6d7c595d49694ef9db818d0ca0017b1b7b19a1040430e7b7e1b5a1b0"
     },
@@ -106,12 +106,12 @@
       "sha256": "ccd42133c1fb4c972808b530978d88b40e7ee4438797e2d62502a0668b45d02b"
     },
     {
-      "path": "upstream/data/loyalsoldier/geoip.dat",
+      "path": "upstream/data/loyalsoldier/geo_ip.dat",
       "size_bytes": 16694876,
       "sha256": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef"
     },
     {
-      "path": "upstream/data/loyalsoldier/geosite.dat",
+      "path": "upstream/data/loyalsoldier/geo_site.dat",
       "size_bytes": 11888975,
       "sha256": "8cd40042c258df361c026216ec8a953ac06f6f01be1adcf433f2100882828886"
     },
@@ -123,7 +123,7 @@
   ],
   "records": [
     {
-      "path": "upstream/records/217heidai/adblocksingbox.json",
+      "path": "upstream/records/217heidai/ad_block_sing_box.json",
       "size_bytes": 9089753,
       "sha256": "06bc6e9071fac255ef52a90cb3610a09d2f9f320de33688b903d31826f100eb6"
     },
@@ -133,42 +133,42 @@
       "sha256": "8272f6b8398d339129f22601890a1d1fe812f18beeda8b1483e4a1ef94ab4f25"
     },
     {
-      "path": "upstream/records/aethersailor/rules/custom-direct-classical-ip.json",
+      "path": "upstream/records/aethersailor/rules/custom_direct_classical_ip.json",
       "size_bytes": 6534,
       "sha256": "677d57396988afd4f8f3eff0e9261c587336abff3e2f1f28c07e877460f75bf2"
     },
     {
-      "path": "upstream/records/aethersailor/rules/custom-direct-domain.json",
+      "path": "upstream/records/aethersailor/rules/custom_direct_domain.json",
       "size_bytes": 38471,
       "sha256": "e7ea478d2dfc59cf81b99796e2ec50d4adbb0545148c1cbfc9882083e67862b4"
     },
     {
-      "path": "upstream/records/aethersailor/rules/custom-port-direct.json",
+      "path": "upstream/records/aethersailor/rules/custom_port_direct.json",
       "size_bytes": 133,
       "sha256": "d0f0e0a251888d996ff5166701783b6187fef56587a33286cb5b3a876f723e75"
     },
     {
-      "path": "upstream/records/aethersailor/rules/custom-proxy-classical-ip.json",
+      "path": "upstream/records/aethersailor/rules/custom_proxy_classical_ip.json",
       "size_bytes": 103,
       "sha256": "4ba09d4f81959c2683b2bcf70627710f35af0c7110dbb395089809425bee9d82"
     },
     {
-      "path": "upstream/records/aethersailor/rules/custom-proxy-domain.json",
+      "path": "upstream/records/aethersailor/rules/custom_proxy_domain.json",
       "size_bytes": 661,
       "sha256": "fb8844826729a7196708edde55d5423ec472f684b57b6baf109faef15315b7d9"
     },
     {
-      "path": "upstream/records/aethersailor/rules/steam-cdn-classical.json",
+      "path": "upstream/records/aethersailor/rules/steam_cdn_classical.json",
       "size_bytes": 842,
       "sha256": "67d4ecac3508d45dca848d8a82eada5c5b57a97b9bbf20a90bdebca16fdce69b"
     },
     {
-      "path": "upstream/records/build/route-upstream-direct-source.json",
+      "path": "upstream/records/build/route_upstream_direct_source.json",
       "size_bytes": 2782126,
       "sha256": "fe55fe7a541beab32d21d89cf1160aa3cdc667cb0c5e40d1325d8692f3410363"
     },
     {
-      "path": "upstream/records/build/route-upstream-proxy-source.json",
+      "path": "upstream/records/build/route_upstream_proxy_source.json",
       "size_bytes": 778124,
       "sha256": "67e3e35723c0f228c517219a131c0e2cc0b423168449c5b4b05333adc63695ff"
     },
@@ -183,17 +183,17 @@
       "sha256": "0080c2a606b87bffa4a9b39801422147f4182c3407d6aebf8d006a3f1d92a731"
     },
     {
-      "path": "upstream/records/loyalsoldier/geodata-content-snapshot.json",
+      "path": "upstream/records/loyalsoldier/geo_data_content_snapshot.json",
       "size_bytes": 12990,
       "sha256": "a49f25816b61c934002a34d16f0119a09a2ee9fb1f90d6c80081758d3a05856c"
     },
     {
-      "path": "upstream/records/loyalsoldier/geoip.jsonl",
+      "path": "upstream/records/loyalsoldier/geo_ip.jsonl",
       "size_bytes": 49036849,
       "sha256": "3b422f77b5d9dffd4b56d7e9c80b69a0dc1f569479c9e7c567656370041f2beb"
     },
     {
-      "path": "upstream/records/loyalsoldier/geosite.jsonl",
+      "path": "upstream/records/loyalsoldier/geo_site.jsonl",
       "size_bytes": 42345604,
       "sha256": "8251b20ee3bdf4140da8701bfa6599738ebeb0edc07a16bf521e2c86165bf3bc"
     }

@@ -14,12 +14,12 @@ Before changing the project, inspect the branch, commit, and complete working tr
 
 1. [`README.md`](README.md)
 2. [`docs/architecture.md`](docs/architecture.md)
-3. [`docs/runtime-configuration.md`](docs/runtime-configuration.md)
-4. [`docs/custom-rules.md`](docs/custom-rules.md)
-5. [`upstream-notice.md`](upstream-notice.md)
+3. [`docs/runtime_configuration.md`](docs/runtime_configuration.md)
+4. [`docs/custom_rules.md`](docs/custom_rules.md)
+5. [`upstream_notice.md`](upstream_notice.md)
 6. [`upstream/README.md`](upstream/README.md) and [`upstream/records/README.md`](upstream/records/README.md)
 
-Also reconcile the [project handoff](docs/project-handoff.md) with the checkout. For changes to automation, read [`.github/workflows/build.yml`](.github/workflows/build.yml).
+Also reconcile the [project handoff](docs/project_handoff.md) with the checkout. For changes to automation, read [`.github/workflows/build.yml`](.github/workflows/build.yml).
 
 Put data transformation and import commands under `cmd/`; put review, validation, and artifact-check commands under `tools/`.
 
@@ -27,7 +27,7 @@ Put data transformation and import commands under `cmd/`; put review, validation
 
 - `go.mod` declares the Go language version. Format Go changes with `gofmt`.
 - Run `go vet ./...` and `go test ./...` for Go changes.
-- Run `go run ./cmd/snapshot-records -check` when changing upstream snapshots, normalized records, or their manifest.
+- Run `go run ./cmd/snapshot_records -check` when changing upstream snapshots, normalized records, or their manifest.
 - The GitHub Actions workflow is the authoritative end-to-end build. It synchronizes source snapshots, validates the fixed mappings, compiles the runtime SRS files, and verifies the Artifact.
 
 Keep fixes with their documentation and regression coverage. Review staged, unstaged, and untracked files before committing.
