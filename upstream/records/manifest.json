@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
   "tools": {
-    "mihomo": "alpha-6256b43",
-    "sing-box": "1.15.0-beta.5"
+    "mihomo": "alpha-6de5b6e",
+    "sing-box": "1.15.0-beta.6"
   },
   "tool_sha256": {
-    "mihomo": "737988459b8c032437ee976863d1c1811a8c72e8c18c42300ca3999a735e8596",
-    "sing-box": "7dc15f82b55ee52898286873e67fa8b32247a5f4de872ab4f7ab0cab79c54d90"
+    "mihomo": "c140439e1f73e76896244b7e8772ea57bd40d3182326fc86bf6a90a1c052679b",
+    "sing-box": "740f5378fe1b4c31385755837ebfbd3a87aed2c70dbbd6fd43331202e7d0d340"
   },
   "source_records": {
     "upstream/data/217heidai/ad_block_sing_box.srs": [
@@ -52,8 +52,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217heidai/ad_block_sing_box.srs",
-      "size_bytes": 2439259,
-      "sha256": "da4f3057a8079b03de66a00bdd8a9b273d15c8da79f553d1518758de30768337"
+      "size_bytes": 2439608,
+      "sha256": "9eae2f3e53a2033d2fb95b29ec5b7d884ac14374fce1b2aa8224c42db0e6bb94"
     },
     {
       "path": "upstream/data/README.md",
@@ -124,8 +124,8 @@
   "records": [
     {
       "path": "upstream/records/217heidai/ad_block_sing_box.json",
-      "size_bytes": 9089753,
-      "sha256": "06bc6e9071fac255ef52a90cb3610a09d2f9f320de33688b903d31826f100eb6"
+      "size_bytes": 9090836,
+      "sha256": "a18f18d8d6df7a7b87a5ddbb2d1f0a17dfcebd9fc638d6759ffb0b557a896bb8"
     },
     {
       "path": "upstream/records/aethersailor/index.json",
