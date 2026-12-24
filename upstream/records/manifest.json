@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "tools": {
-    "mihomo": "alpha-6de5b6e",
+    "mihomo": "alpha-d3dadab",
     "sing-box": "1.15.0-beta.6"
   },
   "tool_sha256": {
-    "mihomo": "c140439e1f73e76896244b7e8772ea57bd40d3182326fc86bf6a90a1c052679b",
+    "mihomo": "63cc2035e1e2311c5174727963a9074263ac1cabf83b4a4a5179204aa834356c",
     "sing-box": "740f5378fe1b4c31385755837ebfbd3a87aed2c70dbbd6fd43331202e7d0d340"
   },
   "source_records": {
@@ -52,8 +52,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217heidai/ad_block_sing_box.srs",
-      "size_bytes": 2439608,
-      "sha256": "9eae2f3e53a2033d2fb95b29ec5b7d884ac14374fce1b2aa8224c42db0e6bb94"
+      "size_bytes": 2436888,
+      "sha256": "2dff12fe91795889eca9c2b7eb38f400197252d69ee105b4198aaee6ed27ebfd"
     },
     {
       "path": "upstream/data/README.md",
@@ -62,8 +62,8 @@
     },
     {
       "path": "upstream/data/aethersailor/custom_clash_full.ini",
-      "size_bytes": 33943,
-      "sha256": "3f61425e77301f712061e658de8c11c8fea7de89b0bc6cc1495b8061b3687624"
+      "size_bytes": 33566,
+      "sha256": "ffc1644302bb661337e62274d4c58a24169695e4133f291e9ff8cca8cfda6e63"
     },
     {
       "path": "upstream/data/aethersailor/rule/custom_direct_classical_ip.yaml",
@@ -97,8 +97,8 @@
     },
     {
       "path": "upstream/data/clang/all_cn.txt",
-      "size_bytes": 66858,
-      "sha256": "103b93fc0684ca1ddd8cbc5a5a4d59a5de0ddcfb7599df45eaf03c7526329afc"
+      "size_bytes": 66874,
+      "sha256": "4672e909d4eca7f2976d77ed5cb6ab23d157f5022f4ca6afc035e5fbaf0ccd75"
     },
     {
       "path": "upstream/data/clang/all_cn_apnic.txt",
@@ -124,8 +124,8 @@
   "records": [
     {
       "path": "upstream/records/217heidai/ad_block_sing_box.json",
-      "size_bytes": 9090836,
-      "sha256": "a18f18d8d6df7a7b87a5ddbb2d1f0a17dfcebd9fc638d6759ffb0b557a896bb8"
+      "size_bytes": 9076623,
+      "sha256": "7ee97cfcf05f494a4440ea5def0b336eaddf62f6c9601604585206f3de7de0af"
     },
     {
       "path": "upstream/records/aethersailor/index.json",
@@ -174,8 +174,8 @@
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
-      "size_bytes": 66859,
-      "sha256": "4b59593ea0ccb55588ea949d9d6d559480ec401cb917d49d9ae926caa81cfc52"
+      "size_bytes": 66875,
+      "sha256": "d3feac42d4d17a06deaeb84a89fad0dfdc71c1623e6abac90e5f68092f59e3ba"
     },
     {
       "path": "upstream/records/clang/all_cn_apnic.txt",
