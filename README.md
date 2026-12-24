@@ -60,6 +60,7 @@ Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准�
 | `upstream/` | 上游固定策略映射和已接受基线 |
 | `docs/` | 架构、运行配置和自定义规则说明 |
 | `.github/workflows/` | 自动同步、检查和构建流程 |
+| `LICENSE` | 项目自编材料的 GPL-2.0 许可文本 |
 | `licenses/` | 随仓库保存的上游许可副本 |
 
 ## 配置说明
@@ -74,4 +75,4 @@ Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准�
 
 ## 许可
 
-本仓库尚未为项目自编代码、配置和自定义规则指定许可证；`licenses/` 只保存上游项目的许可副本。使用、修改或再分发包含第三方规则数据的构建产物前，请阅读各上游项目的许可和[来源说明](upstream-notice.md)。
+本仓库自编代码、配置、文档和 `custom/rules.json` 中由本项目编写的规则按 GPL-2.0 许可，详见 [`LICENSE`](LICENSE)。`upstream/data/`、`upstream/records/` 中的上游快照和派生记录，以及其他第三方材料不因此改变其原有许可；`licenses/` 保存上游项目的许可副本。使用、修改或再分发包含第三方规则数据的构建产物前，请阅读各上游项目的许可和[来源说明](upstream-notice.md)。

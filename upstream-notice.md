@@ -1,5 +1,9 @@
 # Upstream rule data notice
 
+## Project-authored material
+
+Project-authored code, configuration, documentation and the rules written in [`custom/rules.json`](custom/rules.json) are licensed under GPL-2.0; see the repository [`LICENSE`](LICENSE). This license does not replace or change the terms of upstream snapshots, normalized or derived records, imported rule data, or other third-party material described below. Each third-party component retains its applicable terms.
+
 GitHub-hosted projects are fetched from GitHub's official raw or release URLs. Non-GitHub publishers are fetched from their own official source domains. The Aethersailor index retains its declared CDN URL for change monitoring, while its six payload downloads use the mapped GitHub raw URLs below.
 
 ## Reject source

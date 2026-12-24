@@ -21,9 +21,12 @@ This repository combines maintained policy and reviewed upstream rule data into 
 | [`cmd/`](../cmd/) | Data import, snapshot conversion, and rule merging commands. |
 | [`tools/`](../tools/) | Review and artifact validation commands. |
 | [`.github/workflows/build.yml`](../.github/workflows/build.yml) | Snapshot synchronization, review gates, SRS compilation, and artifact checks. |
+| [`LICENSE`](../LICENSE) | GPL-2.0 terms for project-authored material. |
 | [`licenses/`](../licenses/) and [`upstream-notice.md`](../upstream-notice.md) | Upstream license copies, source attribution, and redistribution notes. |
 
 The exact upstream URLs, revisions, transformations, and license information are maintained in the [upstream notice](../upstream-notice.md). The data and record directory contracts are documented in [`upstream/README.md`](../upstream/README.md) and [`upstream/records/README.md`](../upstream/records/README.md).
+
+Project-authored code, configuration, documentation and custom rules are licensed under GPL-2.0 as described in [`LICENSE`](../LICENSE). This does not change the terms for upstream snapshots, derived records or other third-party material; see the [upstream notice](../upstream-notice.md).
 
 ## Data flow
 
