@@ -2,11 +2,13 @@
 
 ## Checkout and verification
 
-The review started on `sing-box` at `2ec160875f30a1ebbc99e8bd549aa4e25ece2765`. [Actions run 178](https://github.com/lyleee0083/route-rules/actions/runs/51707302046) successfully built that baseline after syncing snapshots from a push at `8405b35cd987310c7e88c11fe239e4ea6e61240c`. Its runtime artifact contained 11 SRS files, one configuration and three notice files. The artifact SHA-256 was `f0361c3c057f2dacb44bb5c57d6246a237da11668cbada7c8f31e804c210f264`.
+The latest verified code revision is `ddb6f8bcdeaf0e71167369fd5e14e1af5c370c0c` on `sing-box`. [Actions run 179](https://github.com/lyleee0083/route-rules/actions/runs/51722168035) completed all four jobs successfully and built that revision without a new snapshot commit.
 
-The current changes verify pinned GitHub blobs and release digests, replay MRS records, reject unsupported subdomain-only patterns, derive destination port exclusions from policy, and check snapshots for common credentials. Candidate snapshots must pass the same runtime build and artifact checks as the committed build before the write-enabled job can publish them. Provider paths use underscore-separated names. The notices identify Clang as the source for this project's non-commercial public distribution and retain the IPNetDB and APNIC provenance notes.
+The [runtime artifact](https://github.com/lyleee0083/route-rules/actions/runs/51722168035/artifacts/17824120737) is named `route_rules_ddb6f8bcdeaf0e71167369fd5e14e1af5c370c0c_build_51722168035_1`. Its ZIP SHA-256 is `15cdaa28f40e11bce1f8faac2a0c5b508cc05bde31fe5e9a246fc59a09aad64f`. The archive contains 11 nonempty SRS files, one configuration and three notice files. The configuration references match the SRS files. The Geo and index review artifacts were also downloaded and their SHA-256 digests verified. The index report found no semantic changes.
 
-The current fixes validate Clang snapshots as IPv4 CIDR lines, enforce the public outbound placeholders and options, and verify both tool release assets against GitHub metadata. Regression tests cover private text, modified outbound options and release mismatches. Run the checks in the build workflow and review the resulting artifact for the published revision. Local outputs are for testing only. Device operation and recovery remain unverified.
+The current changes validate Clang snapshots as IPv4 CIDR lines, enforce the public outbound placeholders and options, and verify both tool release assets against GitHub metadata. Regression tests cover private text, modified outbound options and release mismatches. Candidate snapshots must pass the same runtime build and artifact checks as the committed build before the write-enabled job can publish them. The notices identify Clang as the source for this project's non-commercial public distribution and retain the IPNetDB and APNIC provenance notes.
+
+Go tests, vet, snapshot and policy checks, and a temporary integration build passed locally. The source check also passed against live GitHub release metadata. Local outputs are for testing only. Device operation and recovery remain unverified.
 
 ## Build and review
 
