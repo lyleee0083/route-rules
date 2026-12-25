@@ -1,16 +1,16 @@
 {
   "schema_version": 3,
   "tools": {
-    "mihomo": "alpha-500a0d7",
+    "mihomo": "alpha-9549255",
     "sing-box": "1.15.0-beta.6"
   },
   "tool_sha256": {
-    "mihomo": "45aee298771cfc2293e96c2697d8e246e1120906dfb4a7ab2399a7ebd266dd5b",
+    "mihomo": "598c1122b14d5832f0bbc9e012bc9aaf3243805748ce39c7d282ed469e09bf10",
     "sing-box": "740f5378fe1b4c31385755837ebfbd3a87aed2c70dbbd6fd43331202e7d0d340"
   },
   "source_revisions": {
-    "217_heidai": "7117bfd30500f7c9607fc74e5aa191ee6b5f1399",
-    "aether_sailor": "3402f181b3909537e73686c7658a3152a4352656"
+    "217_heidai": "15c032095ca98779d5fe70487d4b77b4257c1671",
+    "aether_sailor": "d9ff3f02a9b70062a1751a67efab39594d75de0f"
   },
   "source_records": {
     "upstream/data/217_heidai/ad_block_sing_box.srs": [
@@ -56,8 +56,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217_heidai/ad_block_sing_box.srs",
-      "size_bytes": 2438525,
-      "sha256": "56d71fb214be333962922e75f2bb8b4e2f628e615c012d9bfda48b320aefcf49"
+      "size_bytes": 2442465,
+      "sha256": "20838d8a8d11fa05293473302a1f9d42c96293f69bb88f9ff946f236c641c76f"
     },
     {
       "path": "upstream/data/aether_sailor/custom_clash_full.ini",
@@ -71,8 +71,8 @@
     },
     {
       "path": "upstream/data/aether_sailor/rule/custom_direct_domain.mrs",
-      "size_bytes": 11822,
-      "sha256": "3f4d7c7ac5e13f73d37ecd60878bb914eded525c6b485f3bd303e5b0d9e13b3d"
+      "size_bytes": 11706,
+      "sha256": "f83186e8153284b6fbd84e64d9b75051416187cca4c0f22546f557a04636c2bd"
     },
     {
       "path": "upstream/data/aether_sailor/rule/custom_port_direct.yaml",
@@ -111,20 +111,20 @@
     },
     {
       "path": "upstream/data/loyal_soldier/geo_site.dat",
-      "size_bytes": 12652020,
-      "sha256": "900a15a65b2ad76ca394c39cae624cfe7d53e9fb81e2f5d7b7259d61fd565a2a"
+      "size_bytes": 12654482,
+      "sha256": "6e1aba1934b5871b3279639f865c25cfbbb7948391620a43eccaa74130dbef99"
     },
     {
       "path": "upstream/data/loyal_soldier/release.json",
       "size_bytes": 218,
-      "sha256": "41e83d3d2e1a56e457f6b736153d1c53d262881867163d7fe89ca324d0bbbc76"
+      "sha256": "f9285a9bc144cd233e27640bdc72efa620d6e540c3d765f36ba8fbcb13a4c3cc"
     }
   ],
   "records": [
     {
       "path": "upstream/records/217_heidai/ad_block_sing_box.json",
-      "size_bytes": 9083392,
-      "sha256": "75ed5f2c5ba522af496b71d3580e3ee78e43033f3ea17a5f951489cf15938e53"
+      "size_bytes": 9106471,
+      "sha256": "ef2e64346a4790569dc2910b42fc403845c533ce17f9dad885215093316dec67"
     },
     {
       "path": "upstream/records/aether_sailor/index.json",
@@ -138,8 +138,8 @@
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_direct_domain.json",
-      "size_bytes": 38471,
-      "sha256": "e7ea478d2dfc59cf81b99796e2ec50d4adbb0545148c1cbfc9882083e67862b4"
+      "size_bytes": 38586,
+      "sha256": "37796a8e57a01e4cf6e2b934216462a69228ff88bbf4afff89bafa976c2318dc"
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_port_direct.json",
@@ -163,8 +163,8 @@
     },
     {
       "path": "upstream/records/build/route_upstream_direct_source.json",
-      "size_bytes": 2780033,
-      "sha256": "362044909e70fa5919b2936c3386c8cd84dcba4a2dfbf5900454cef3574cc072"
+      "size_bytes": 2780123,
+      "sha256": "b420475dec295f7f36aa7228a3782127d67a2f5aab7f5ce3017f2bdfd09385da"
     },
     {
       "path": "upstream/records/build/route_upstream_proxy_source.json",
@@ -184,7 +184,7 @@
     {
       "path": "upstream/records/loyal_soldier/geo_data_content_snapshot.json",
       "size_bytes": 12990,
-      "sha256": "0d314de34b5fbeff47bc1de65bd712128e9553e3568ff2d327073c48f63875df"
+      "sha256": "6c93f1632e779edd82ea91ca891161379c19d992f11572f5ced1e84fac155bf7"
     },
     {
       "path": "upstream/records/loyal_soldier/geo_ip.jsonl",
@@ -193,8 +193,8 @@
     },
     {
       "path": "upstream/records/loyal_soldier/geo_site.jsonl",
-      "size_bytes": 45481780,
-      "sha256": "2f5396bd71f5bb208d23bd943ca7274fc76b48f43c3614cf4c3987287945fd50"
+      "size_bytes": 45490302,
+      "sha256": "d8914f73535d65c84f9871a0d637b6b0a846ce5be99bb4dfd774a89a01a67dd8"
     }
   ]
 }
