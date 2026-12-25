@@ -45,4 +45,4 @@ A destination-port rule cannot select a DNS resolver because the destination por
 
 ## Outbound examples
 
-The build runs `sing-box check` on the [outbound examples](../config/sing_box_outbound_examples.json) as well as the rendered template. The build requires TLS with certificate verification for the public AnyTLS and VLESS examples. The VLESS example uses XUDP packet encoding. The public template and standalone examples must retain the approved example endpoints, placeholder credentials and TLS names. Replace them in a local copy before use.
+The build runs `sing-box check` on the [outbound examples](../config/sing_box_outbound_examples.json) as well as the rendered template. The build requires TLS with certificate verification for the public AnyTLS and VLESS examples. The VLESS example uses XUDP packet encoding. The public template and standalone examples must retain the approved placeholder endpoints, credentials, TLS settings and other outbound options. The selector may reorder the public examples and choose any of them as its default. Replace settings in a local copy before use.

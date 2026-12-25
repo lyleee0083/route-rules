@@ -129,7 +129,7 @@ func TestCIDRRecordReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(raw, "# test\n198.51.100.1/24\n192.0.2.0/24\n198.51.100.0/24\n")
+	write(raw, "\n198.51.100.1/24\n192.0.2.0/24\n198.51.100.0/24\n")
 	if err := normalizeCIDRs(raw, record); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestCIDRRecordReplay(t *testing.T) {
 	if checkCIDRRecord(raw, record) == nil {
 		t.Fatal("accepted partial record")
 	}
-	for _, empty := range []string{"", "# no IPv4 data\n", "2001:db8::/32\n"} {
+	for _, empty := range []string{"", "# no IPv4 data\n", "2001:db8::/32\n", "192.0.2.0/24\n# private text\n"} {
 		write(raw, empty)
 		if normalizeCIDRs(raw, record) == nil || checkCIDRRecord(raw, record) == nil {
 			t.Fatal("accepted missing IPv4 data")

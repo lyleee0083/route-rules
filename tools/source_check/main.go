@@ -1,4 +1,4 @@
-// Verify that pinned GitHub snapshots match the Git blobs at their recorded commits.
+// Verify pinned GitHub snapshots and recorded release assets against upstream metadata.
 package main
 
 import (
@@ -25,6 +25,9 @@ var (
 	commitPattern  = regexp.MustCompile(`^[a-f0-9]{40}$`)
 	releasePattern = regexp.MustCompile(`^[0-9]{12}$`)
 	digestPattern  = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	singBoxVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$`)
+	mihomoVersion  = regexp.MustCompile(`^alpha-[a-f0-9]{7,40}$`)
+	mihomoAsset    = regexp.MustCompile(`^mihomo-linux-amd64-compatible-alpha-[a-f0-9]{7,40}\.gz$`)
 )
 
 type source struct {
@@ -56,7 +59,9 @@ func run(dataDir, manifest string) error {
 		return err
 	}
 	var m struct {
-		Revisions map[string]string `json:"source_revisions"`
+		Revisions  map[string]string `json:"source_revisions"`
+		Tools      map[string]string `json:"tools"`
+		ToolSHA256 map[string]string `json:"tool_sha256"`
 	}
 	if err := json.Unmarshal(data, &m); err != nil {
 		return err
@@ -81,6 +86,9 @@ func run(dataDir, manifest string) error {
 			return http.ErrUseLastResponse
 		},
 	}
+	if err := verifyToolReleases(client, "https://api.github.com", os.Getenv("GH_TOKEN"), m.Tools, m.ToolSHA256); err != nil {
+		return err
+	}
 	for _, src := range sources {
 		if err := verify(client, "https://api.github.com", os.Getenv("GH_TOKEN"), dataDir, src); err != nil {
 			return fmt.Errorf("%s at %s: %w", src.repository+"/"+src.upstream, src.revision, err)
@@ -89,7 +97,60 @@ func run(dataDir, manifest string) error {
 	if err := verifyRelease(client, "https://api.github.com", os.Getenv("GH_TOKEN"), dataDir); err != nil {
 		return fmt.Errorf("Loyalsoldier release: %w", err)
 	}
-	fmt.Printf("Verified %d snapshots against their pinned GitHub commits and both DAT files against their release.\n", len(sources))
+	fmt.Printf("Verified %d pinned GitHub snapshots, both DAT files, and both tool release assets.\n", len(sources))
+	return nil
+}
+
+// Prerelease-Alpha is a moving tag. Require its current asset to match the
+// recorded version and digest, so a rotated release must be synced again.
+func verifyToolReleases(client *http.Client, base, token string, versions, digests map[string]string) error {
+	if len(versions) != 2 || len(digests) != 2 ||
+		!singBoxVersion.MatchString(versions["sing-box"]) || !mihomoVersion.MatchString(versions["mihomo"]) ||
+		!digestPattern.MatchString(digests["sing-box"]) || !digestPattern.MatchString(digests["mihomo"]) {
+		return fmt.Errorf("invalid tool versions or digests")
+	}
+	for _, tool := range []struct {
+		name, repo, tag, asset string
+	}{
+		{"sing-box", "SagerNet/sing-box", "v" + versions["sing-box"], "sing-box-" + versions["sing-box"] + "-linux-amd64.tar.gz"},
+		{"mihomo", "MetaCubeX/mihomo", "Prerelease-Alpha", "mihomo-linux-amd64-compatible-" + versions["mihomo"] + ".gz"},
+	} {
+		var release struct {
+			Tag        string `json:"tag_name"`
+			Draft      bool   `json:"draft"`
+			Prerelease bool   `json:"prerelease"`
+			Assets     []struct {
+				Name   string `json:"name"`
+				State  string `json:"state"`
+				Digest string `json:"digest"`
+			} `json:"assets"`
+		}
+		endpoint := strings.TrimSuffix(base, "/") + "/repos/" + tool.repo + "/releases/tags/" + tool.tag
+		if err := getMetadata(client, endpoint, token, &release); err != nil {
+			return fmt.Errorf("%s release: %w", tool.name, err)
+		}
+		if release.Tag != tool.tag || release.Draft || !release.Prerelease {
+			return fmt.Errorf("%s: unexpected release", tool.name)
+		}
+		count, alphaCandidates := 0, 0
+		for _, asset := range release.Assets {
+			if tool.name == "mihomo" && mihomoAsset.MatchString(asset.Name) {
+				alphaCandidates++
+			}
+			if asset.Name == tool.asset {
+				count++
+				if asset.State != "uploaded" || asset.Digest != "sha256:"+digests[tool.name] {
+					return fmt.Errorf("%s: release asset digest or state differs", tool.name)
+				}
+			}
+		}
+		if count != 1 {
+			return fmt.Errorf("%s: recorded release asset is unavailable or ambiguous; refresh the snapshot", tool.name)
+		}
+		if tool.name == "mihomo" && alphaCandidates != 1 {
+			return fmt.Errorf("mihomo: ambiguous compatible Alpha assets")
+		}
+	}
 	return nil
 }
 

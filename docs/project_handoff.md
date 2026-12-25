@@ -6,7 +6,7 @@ The review started on `sing-box` at `2ec160875f30a1ebbc99e8bd549aa4e25ece2765`. 
 
 The current changes verify pinned GitHub blobs and release digests, replay MRS records, reject unsupported subdomain-only patterns, derive destination port exclusions from policy, and check snapshots for common credentials. Candidate snapshots must pass the same runtime build and artifact checks as the committed build before the write-enabled job can publish them. Provider paths use underscore-separated names. The notices identify Clang as the source for this project's non-commercial public distribution and retain the IPNetDB and APNIC provenance notes.
 
-Local tests and static checks passed with Go 1.27.5. A temporary integration test used the recorded, digest-verified sing-box release and validated 11 SRS files. Local outputs are for testing only. The commit containing this handoff still needs a successful GitHub Actions run. Review the Geo and index reports and verify the artifact name and digest from that run. Clang redistribution rights remain independently unverified. Device operation and recovery remain unverified.
+The current fixes validate Clang snapshots as IPv4 CIDR lines, enforce the public outbound placeholders and options, and verify both tool release assets against GitHub metadata. Regression tests cover private text, modified outbound options and release mismatches. Run the checks in the build workflow and review the resulting artifact for the published revision. Local outputs are for testing only. Device operation and recovery remain unverified.
 
 ## Build and review
 

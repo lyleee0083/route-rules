@@ -396,18 +396,36 @@ func checkPublicOutbounds(outbounds []outboundSecurity, runtime bool) error {
 	}
 	for i, ob := range outbounds {
 		if runtime && (ob.Tag == "PROXY" || ob.Tag == "DIRECT") {
-			if ob.exampleEndpoint != (exampleEndpoint{}) || ob.TLS.ServerName != "" || ob.Detour != "" {
-				return fmt.Errorf("unexpected endpoint or detour on %s", ob.Tag)
+			if !isPublicGroup(ob) {
+				return fmt.Errorf("outbound %d differs from the public group", i+1)
 			}
 			continue
 		}
-		want, ok := expected[ob.Type]
-		serverName := ""
-		if ob.TLS.Enabled {
-			serverName = want.Server
+		endpoint, ok := expected[ob.Type]
+		if !ok {
+			return fmt.Errorf("outbound %d differs from the public placeholder", i+1)
 		}
-		if !ok || ob.Tag != "example-"+ob.Type || ob.Detour != "" ||
-			ob.exampleEndpoint != want || ob.TLS.ServerName != serverName {
+		want := outboundSecurity{exampleEndpoint: endpoint, Type: ob.Type, Tag: "example-" + ob.Type}
+		switch ob.Type {
+		case "anytls":
+			want.TLS.Enabled = true
+			want.TLS.ServerName = endpoint.Server
+			want.TLS.ALPN = []string{"h2", "http/1.1"}
+			want.TLS.UTLS.Enabled = true
+			want.TLS.UTLS.Fingerprint = "chrome"
+			if !runtime {
+				want.IdleInterval, want.IdleTimeout = "30s", "30s"
+			}
+		case "vless":
+			want.TLS.Enabled = true
+			want.TLS.ServerName = endpoint.Server
+			want.TLS.ALPN = []string{"h2"}
+			if !runtime {
+				want.TLS.UTLS.Enabled = true
+				want.TLS.UTLS.Fingerprint = "chrome"
+			}
+		}
+		if !reflect.DeepEqual(ob, want) {
 			return fmt.Errorf("outbound %d differs from the public placeholder", i+1)
 		}
 		delete(expected, ob.Type)
@@ -416,6 +434,29 @@ func checkPublicOutbounds(outbounds []outboundSecurity, runtime bool) error {
 		return errors.New("missing public outbound example")
 	}
 	return nil
+}
+
+func isPublicGroup(ob outboundSecurity) bool {
+	want := outboundSecurity{Tag: ob.Tag}
+	switch ob.Tag {
+	case "DIRECT":
+		want.Type = "direct"
+	case "PROXY":
+		want.Type = "selector"
+		allowed := []string{"example-anytls", "example-shadowsocks", "example-vless"}
+		if len(ob.Members) != len(allowed) || !slices.Contains(ob.Members, ob.Default) {
+			return false
+		}
+		for _, tag := range allowed {
+			if !slices.Contains(ob.Members, tag) {
+				return false
+			}
+		}
+		want.Members, want.Default = ob.Members, ob.Default
+	default:
+		return false
+	}
+	return reflect.DeepEqual(ob, want)
 }
 
 func checkOutboundTLS(outbounds []outboundSecurity) error {

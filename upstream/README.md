@@ -27,4 +27,4 @@ Review the report and record diff before running `go run ./tools/geo_data_check 
 Do not put credentials, subscriptions or personal node data here. Put project-specific rules under [custom](../custom/).
 
 
-Index reports redact arbitrary target groups, URLs and unrecognized declarations using stable SHA-256 fingerprints. Review the retained index and fixed mapping locally to identify a fingerprint. The privacy check rejects common private keys, GitHub tokens, URL credentials and sensitive URL parameters before publishing snapshots or reports. It cannot recognize every possible secret.
+Index reports redact arbitrary target groups, URLs and unrecognized declarations using stable SHA-256 fingerprints. Review the retained index and fixed mapping locally to identify a fingerprint. The privacy check rejects common private keys, GitHub tokens, URL credentials and sensitive URL parameters before publishing snapshots or reports. Clang snapshots may contain only IPv4 CIDRs and blank lines. The check cannot recognize every possible secret in other input formats.

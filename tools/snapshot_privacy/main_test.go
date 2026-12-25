@@ -42,3 +42,49 @@ func TestCheckAcceptsOrdinaryDataAndRejectsLinks(t *testing.T) {
 		t.Fatal("accepted a symbolic link")
 	}
 }
+
+func TestCheckRejectsPrivateTextInClangSnapshots(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		ok   bool
+	}{
+		{"prefixes", "192.0.2.0/24\n198.51.100.0/24\n", true},
+		{"signed URL in comment", "192.0.2.0/24\n# https://example.org/sub?sig=synthetic_private_value\n", false},
+		{"private text in comment", "192.0.2.0/24\n# synthetic private text\n", false},
+		{"IPv6", "2001:db8::/32\n", false},
+		{"empty", "\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "clang")
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "all_cn.txt"), []byte(tc.body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			err := check(root)
+			if (err == nil) != tc.ok || (err != nil && strings.Contains(err.Error(), "synthetic")) {
+				t.Fatalf("unexpected redacted result: %v", err)
+			}
+		})
+	}
+}
+
+func TestCheckRejectsSignedURLParameters(t *testing.T) {
+	for _, input := range []string{
+		"https://example.org/sub?sig=synthetic_private_value",
+		"https://example.org/sub?X-Amz-Signature=synthetic_private_value",
+		`{"url":"https://example.org/sub\u003fsignature\u003dsynthetic_private_value"}`,
+		`{"url":"https://example.org/sub?x=1\u0026sig=synthetic_private_value"}`,
+	} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "source.txt"), []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := check(root); err == nil || strings.Contains(err.Error(), "synthetic_private_value") {
+			t.Fatalf("expected redacted failure, got %v", err)
+		}
+	}
+}

@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/lyleee0083/route-rules/internal/clang_cidr"
 	"github.com/lyleee0083/route-rules/internal/path_check"
 )
 
@@ -19,7 +21,7 @@ var patterns = []struct {
 	{"private key", regexp.MustCompile(`-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----`)},
 	{"GitHub token", regexp.MustCompile(`(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,})`)},
 	{"URL credentials", regexp.MustCompile(`(?i)https?://[^/[:space:]"'<>@]+@`)},
-	{"sensitive URL parameter", regexp.MustCompile(`(?i)(?:[?&]|\\u0026)(?:token|access_token|auth|authorization|password|passwd|secret|api_key|apikey|key|uuid)=([^&#[:space:]"']+)`)},
+	{"sensitive URL parameter", regexp.MustCompile(`(?i)(?:[?&]|\\u0026|\\u003f)(?:token|access_token|auth|authorization|password|passwd|secret|api_key|apikey|key|uuid|sig|signature|x-amz-credential|x-amz-signature|x-goog-signature)(?:=|\\u003d)([^&#[:space:]"']+)`)},
 }
 
 func main() {
@@ -55,6 +57,11 @@ func check(root string) error {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
+		}
+		if filepath.Base(filepath.Dir(path)) == "clang" {
+			if _, err := clangcidr.Normalize(bytes.NewReader(data)); err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
 		}
 		for _, pattern := range patterns {
 			if pattern.re.Match(data) {

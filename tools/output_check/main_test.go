@@ -11,6 +11,78 @@ import (
 	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
+func TestPublicOutboundsRejectPrivateOptions(t *testing.T) {
+	const private = "https://example.org/sub?sig=synthetic_private_value"
+	for _, fixture := range []struct {
+		name    string
+		path    string
+		runtime bool
+	}{
+		{"runtime", "../../config/sing_box_runtime.template.json", true},
+		{"examples", "../../config/sing_box_outbound_examples.json", false},
+	} {
+		data, err := os.ReadFile(fixture.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			name   string
+			mutate func([]outboundSecurity)
+		}{
+			{"ALPN", func(obs []outboundSecurity) { obs[0].TLS.ALPN = []string{private} }},
+			{"uTLS fingerprint", func(obs []outboundSecurity) { obs[0].TLS.UTLS.Fingerprint = private }},
+			{"idle interval", func(obs []outboundSecurity) { obs[0].IdleInterval = private }},
+			{"idle timeout", func(obs []outboundSecurity) { obs[0].IdleTimeout = private }},
+			{"members", func(obs []outboundSecurity) { obs[0].Members = []string{private} }},
+			{"default", func(obs []outboundSecurity) { obs[0].Default = private }},
+		} {
+			t.Run(fixture.name+"/"+tc.name, func(t *testing.T) {
+				var config struct {
+					Outbounds []outboundSecurity `json:"outbounds"`
+				}
+				if fixture.runtime {
+					var runtime runtimeConfig
+					if err := decodeFields(data, &runtime); err != nil {
+						t.Fatal(err)
+					}
+					config.Outbounds = runtime.Outbounds
+				} else if err := decodeFields(data, &config); err != nil {
+					t.Fatal(err)
+				}
+				if err := checkPublicOutbounds(config.Outbounds, fixture.runtime); err != nil {
+					t.Fatalf("valid fixture: %v", err)
+				}
+				tc.mutate(config.Outbounds)
+				err := checkPublicOutbounds(config.Outbounds, fixture.runtime)
+				if err == nil || strings.Contains(err.Error(), private) {
+					t.Fatalf("expected redacted failure, got %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestRuntimeDirectAndSelectorRejectPrivateOptions(t *testing.T) {
+	data, err := os.ReadFile("../../config/sing_box_runtime.template.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{"DIRECT", "PROXY"} {
+		var config runtimeConfig
+		if err := decodeFields(data, &config); err != nil {
+			t.Fatal(err)
+		}
+		for i := range config.Outbounds {
+			if config.Outbounds[i].Tag == tag {
+				config.Outbounds[i].TLS.ALPN = []string{"synthetic-private-value"}
+			}
+		}
+		if err := checkPublicOutbounds(config.Outbounds, true); err == nil {
+			t.Errorf("accepted private ALPN on %s", tag)
+		}
+	}
+}
+
 func TestCheckOutboundTLSRequiresCertificateVerification(t *testing.T) {
 	var insecure outboundSecurity
 	insecure.Type = "anytls"

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,7 +9,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,6 +17,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/lyleee0083/route-rules/internal/clang_cidr"
 	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/record_path"
@@ -335,32 +334,11 @@ func normalizedCIDRs(input string) ([]byte, error) {
 		return nil, err
 	}
 	defer file.Close()
-	values := make(map[string]struct{})
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	for line := 1; scanner.Scan(); line++ {
-		value := strings.TrimSpace(scanner.Text())
-		if value == "" || strings.HasPrefix(value, "#") {
-			continue
-		}
-		prefix, err := netip.ParsePrefix(value)
-		if err != nil || !prefix.Addr().Is4() {
-			return nil, fmt.Errorf("%s:%d: expected IPv4 CIDR, got %q", input, line, value)
-		}
-		values[prefix.Masked().String()] = struct{}{}
+	data, err := clangcidr.Normalize(file)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", input, err)
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	if len(values) == 0 {
-		return nil, fmt.Errorf("%s: no IPv4 prefixes", input)
-	}
-	normalized := make([]string, 0, len(values))
-	for value := range values {
-		normalized = append(normalized, value)
-	}
-	sort.Strings(normalized)
-	return []byte(strings.Join(normalized, "\n") + "\n"), nil
+	return data, nil
 }
 
 func normalizeCIDRs(input, output string) error {
