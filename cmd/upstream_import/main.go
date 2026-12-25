@@ -23,8 +23,8 @@ type sets map[string]map[string]struct{}
 
 func main() {
 	dataDir := flag.String("data-dir", "work/upstream", "Directory containing downloaded upstream data")
-	policyPath := flag.String("policy", "upstream/aethersailor_policy_map.json", "Fixed action mapping")
-	geoDir := flag.String("geo-dir", "upstream/data/loyalsoldier", "Verified release metadata and DAT files")
+	policyPath := flag.String("policy", "upstream/aether_sailor_policy_map.json", "Fixed action mapping")
+	geoDir := flag.String("geo-dir", "upstream/data/loyal_soldier", "Verified release metadata and DAT files")
 	outputDir := flag.String("output-dir", "work/rule_sets", "Temporary rule-set source directory")
 	recordsDir := flag.String("records-dir", "", "Directory for normalized per-source data records")
 	flag.Parse()
@@ -44,8 +44,12 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 	if err != nil {
 		return err
 	}
+	excludedPorts, err := policy.DirectPortExclusions(mapping.DirectPortRanges)
+	if err != nil {
+		return err
+	}
 	if recordsDir != "" {
-		if err := geo.WriteRecords(filepath.Join(recordsDir, "loyalsoldier")); err != nil {
+		if err := geo.WriteRecords(filepath.Join(recordsDir, "loyal_soldier")); err != nil {
 			return err
 		}
 	}
@@ -86,7 +90,10 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 				}
 				mergeSets(buildMatchers, sourceMatchers)
 			case ".yaml", ".yml":
-				excludedDestinationPorts := customPortDirectExcludedPorts(name)
+				var excludedDestinationPorts []int
+				if name == "Custom_Port_Direct.yaml" {
+					excludedDestinationPorts = excludedPorts
+				}
 				if err := addClassicalYAML(path, sourceMatchers, nil, true); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
 				}
@@ -99,7 +106,7 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 			mergeSets(action.set, buildMatchers)
 			if recordsDir != "" {
 				recordName := recordpath.ForSource(name)
-				if err := writeRuleSet(filepath.Join(recordsDir, "aethersailor", "rules", recordName), sourceMatchers); err != nil {
+				if err := writeRuleSet(filepath.Join(recordsDir, "aether_sailor", "rules", recordName), sourceMatchers); err != nil {
 					return fmt.Errorf("write Aethersailor record %s: %w", name, err)
 				}
 			}
@@ -151,7 +158,7 @@ func addMihomoDomainText(path string, destination sets) error {
 		case strings.HasPrefix(value, "+."):
 			typeName, value = "domain_suffix", value[2:]
 		case strings.HasPrefix(value, "."):
-			typeName, value = "domain_suffix", value[1:]
+			return fmt.Errorf("line %d: unsupported subdomain-only pattern %q", lineNumber+1, value)
 		case strings.HasPrefix(value, "full:"):
 			typeName, value = "domain", value[len("full:"):]
 		case strings.HasPrefix(value, "keyword:"):
@@ -163,7 +170,7 @@ func addMihomoDomainText(path string, destination sets) error {
 			case "DOMAIN":
 				value = rest
 			case "DOMAIN-SUFFIX":
-				typeName, value = "domain_suffix", strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(rest), "+."), ".")
+				typeName, value = "domain_suffix", strings.TrimPrefix(strings.TrimSpace(rest), "+.")
 			case "DOMAIN-KEYWORD":
 				typeName, value = "domain_keyword", rest
 			case "DOMAIN-REGEX":
@@ -274,7 +281,7 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 			if _, option, hasOption := strings.Cut(value, ","); hasOption {
 				return fmt.Errorf("line %d: unsupported DOMAIN-SUFFIX options %q", lineNumber+1, option)
 			}
-			suffix := strings.TrimPrefix(strings.TrimPrefix(value, "+."), ".")
+			suffix := strings.TrimPrefix(value, "+.")
 			if err := addDomainMatcher(destination, "domain_suffix", suffix); err != nil {
 				return fmt.Errorf("line %d: %w", lineNumber+1, err)
 			}
@@ -337,13 +344,6 @@ func addPortValue(destination sets, kind, value string, excludedDestinationPorts
 		if kind != "port" || !containsInt(excludedDestinationPorts, port) {
 			destination.add(kind, strconv.Itoa(port))
 		}
-	}
-	return nil
-}
-
-func customPortDirectExcludedPorts(name string) []int {
-	if name == "Custom_Port_Direct.yaml" {
-		return []int{53, 80, 443, 3478, 19302}
 	}
 	return nil
 }

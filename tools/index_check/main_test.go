@@ -18,7 +18,7 @@ func TestMappingDifferences(t *testing.T) {
 		t.Fatalf("got %v, %v", unmapped, stale)
 	}
 	report := renderReport(nil, nil, nil, stale)
-	if !strings.Contains(report, "`old`") || strings.Contains(report, "No semantic changes") {
+	if !strings.Contains(report, reportFingerprint("old")) || strings.Contains(report, "No semantic changes") {
 		t.Fatal(report)
 	}
 }
@@ -26,8 +26,8 @@ func TestMappingDifferences(t *testing.T) {
 func TestStaleMappingCannotEnterBaseline(t *testing.T) {
 	root := t.TempDir()
 	baseline := filepath.Join(root, "baseline.json")
-	p := filepath.Join("..", "..", "upstream", "aethersailor_policy_map.json")
-	index := filepath.Join("..", "..", "upstream", "records", "aethersailor", "index.json")
+	p := filepath.Join("..", "..", "upstream", "aether_sailor_policy_map.json")
+	index := filepath.Join("..", "..", "upstream", "records", "aether_sailor", "index.json")
 	entries, err := loadManifest(index)
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +39,7 @@ func TestStaleMappingCannotEnterBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := filepath.Join(root, "current.ini")
-	ini, err := os.ReadFile(filepath.Join("..", "..", "upstream", "data", "aethersailor", "custom_clash_full.ini"))
+	ini, err := os.ReadFile(filepath.Join("..", "..", "upstream", "data", "aether_sailor", "custom_clash_full.ini"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,5 +116,16 @@ func TestSourceFormatChanges(t *testing.T) {
 		if normalizeSource(normalized) == normalized {
 			t.Errorf("accepted raw %q", normalized)
 		}
+	}
+}
+
+func TestReportRedactsUntrustedValues(t *testing.T) {
+	secret := "https://user:secret@example.org/list.yaml?token=private"
+	report := renderReport([]entry{{Target: secret, Source: "URL:" + secret}}, nil, []string{"RAW:" + secret}, []string{secret})
+	if strings.Contains(report, secret) || strings.Contains(report, "private") {
+		t.Fatal("report contains upstream credentials")
+	}
+	if !strings.Contains(report, reportFingerprint("URL:"+secret)) || reportSource("GEOSITE:cn") != "GEOSITE:cn" {
+		t.Fatal("report lacks stable identifiers")
 	}
 }

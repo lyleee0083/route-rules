@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -28,11 +30,11 @@ type manifest struct {
 }
 
 func main() {
-	currentPath := flag.String("current", "upstream/data/aethersailor/custom_clash_full.ini", "Raw upstream index")
-	baselinePath := flag.String("baseline", "upstream/aethersailor_index_manifest.json", "Last accepted semantic index")
-	policyPath := flag.String("policy", "upstream/aethersailor_policy_map.json", "Maintainer-controlled action mapping")
+	currentPath := flag.String("current", "upstream/data/aether_sailor/custom_clash_full.ini", "Raw upstream index")
+	baselinePath := flag.String("baseline", "upstream/aether_sailor_index_manifest.json", "Last accepted semantic index")
+	policyPath := flag.String("policy", "upstream/aether_sailor_policy_map.json", "Maintainer-controlled action mapping")
 	reportPath := flag.String("report", "work/index_change_report.md", "Review report output")
-	recordPath := flag.String("record", "upstream/records/aethersailor/index.json", "Normalized index to verify or export")
+	recordPath := flag.String("record", "upstream/records/aether_sailor/index.json", "Normalized index to verify or export")
 	initBaseline := flag.Bool("init-baseline", false, "Write the current semantic index as the accepted baseline")
 	exportCurrent := flag.Bool("export-current", false, "Write the current semantic index record without comparing it")
 	flag.Parse()
@@ -251,6 +253,22 @@ func sortEntries(entries []entry) {
 	})
 }
 
+// Reports may be uploaded to public Actions logs. Keep arbitrary upstream
+// strings out of them, including URLs, target groups and malformed sources.
+var reportCategory = regexp.MustCompile(`^(GEOSITE|GEOIP):[a-z0-9][a-z0-9_-]{0,31}$`)
+
+func reportFingerprint(value string) string {
+	digest := sha256.Sum256([]byte(value))
+	return fmt.Sprintf("sha256:%x", digest[:8])
+}
+
+func reportSource(value string) string {
+	if value == "FINAL" || reportCategory.MatchString(value) {
+		return value
+	}
+	return reportFingerprint(value)
+}
+
 func renderReport(added, removed []entry, unmapped, stale []string) string {
 	if len(added) == 0 && len(removed) == 0 && len(unmapped) == 0 && len(stale) == 0 {
 		return "# Upstream index change report\n\nNo semantic changes in source categories or target groups. The fixed manual mapping remains in effect.\n"
@@ -267,7 +285,7 @@ func renderReport(added, removed []entry, unmapped, stale []string) string {
 		}
 		builder.WriteString("| Upstream target group | Source/category |\n| --- | --- |\n")
 		for _, item := range entries {
-			builder.WriteString(fmt.Sprintf("| `%s` | `%s` |\n", item.Target, item.Source))
+			builder.WriteString(fmt.Sprintf("| `%s` | `%s` |\n", reportFingerprint(item.Target), reportSource(item.Source)))
 		}
 		builder.WriteString("\n")
 	}
@@ -276,14 +294,14 @@ func renderReport(added, removed []entry, unmapped, stale []string) string {
 	if len(unmapped) > 0 {
 		builder.WriteString("## Sources needing a manual action\n\n")
 		for _, source := range unmapped {
-			builder.WriteString("- `" + source + "`\n")
+			builder.WriteString("- `" + reportSource(source) + "`\n")
 		}
 		builder.WriteString("\n")
 	}
 	if len(stale) > 0 {
 		builder.WriteString("## Mappings absent from the upstream index\n\n")
 		for _, source := range stale {
-			fmt.Fprintf(&builder, "- `%s`\n", source)
+			fmt.Fprintf(&builder, "- `%s`\n", reportSource(source))
 		}
 		builder.WriteString("\n")
 	}

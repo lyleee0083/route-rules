@@ -18,8 +18,8 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 - Clang IPNetDB list: [`https://ispip.clang.cn/all_cn.txt`](https://ispip.clang.cn/all_cn.txt)
 - Clang APNIC list: [`https://ispip.clang.cn/all_cn_apnic.txt`](https://ispip.clang.cn/all_cn_apnic.txt)
 - Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by custom rules or upstream reject IPs, then include them in `upstream_direct_ip.srs`.
-- Non-commercial use: this repository uses Clang-derived data and its derived records and SRS outputs for non-commercial purposes only. This statement does not grant third-party rights or change the GPL-2.0 license for project-authored material.
-- Provenance: [Clang](https://ispip.clang.cn/) states that it generates the lists from IPNetDB and APNIC data. Its page does not state separate licensing terms. The exact APNIC input channel and permission for public redistribution of transformed data have not been independently verified.
+- Non-commercial use: this project uses the Clang lists to produce publicly distributed, non-commercial IPv4 routing rules. This statement does not grant third-party rights or change the GPL-2.0 license for project-authored material.
+- Provenance: [Clang](https://ispip.clang.cn/) publishes both lists. It states that the lists are generated from IPNetDB and APNIC databases. Its page does not state separate licensing terms. Permission to redistribute the lists or transformed outputs has not been independently verified.
 
 Clang publishes the following warning.
 
@@ -39,10 +39,10 @@ APNIC is identified as a source by Clang. See the [APNIC RIR statistics specific
 
 - Index: [`Custom_Clash_Full.ini`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini)
 - Purpose: identify upstream rule categories, source references, and original target groups for change review. The index does not determine this repository's actions.
-- Fixed action map: [`upstream/aethersailor_policy_map.json`](upstream/aethersailor_policy_map.json). It preserves the maintainer's explicit DIRECT/PROXY choices. Custom actions run before upstream domains, IPs and ports. Each upstream family uses reject > direct > proxy.
+- Fixed action map: [`upstream/aether_sailor_policy_map.json`](upstream/aether_sailor_policy_map.json). It preserves the maintainer's explicit DIRECT/PROXY choices. Custom actions run before upstream domains, IPs and ports. Each upstream family uses reject > direct > proxy.
 - License and attribution: GitHub identifies this project as [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The Aethersailor rule data imported below is attributed to [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules); this repository converts and merges the selected data into sing-box matchers. Adapted Aethersailor rule data remains subject to CC BY-SA 4.0.
 - The index declares jsDelivr mirrors for Aethersailor payloads. `downloads` in the fixed map points those declarations to the same files on GitHub's `raw.githubusercontent.com` origin; the monitor still compares the index's original declarations.
-- Accepted semantic baseline: [`upstream/aethersailor_index_manifest.json`](upstream/aethersailor_index_manifest.json). Formatting, comments, ordering, and polling intervals are ignored. Changes to categories, URLs, or target groups produce a report and hold the build for review.
+- Accepted semantic baseline: [`upstream/aether_sailor_index_manifest.json`](upstream/aether_sailor_index_manifest.json). Formatting, comments, ordering, and polling intervals are ignored. Changes to categories, URLs, or target groups produce a report and hold the build for review.
 - Imported payloads:
   - DIRECT domain: [`Custom_Direct_Domain.mrs`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Domain.mrs)
   - DIRECT classical IP/ports: [`Custom_Direct_Classical_IP.yaml`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Classical_IP.yaml)
@@ -59,7 +59,7 @@ APNIC is identified as a source by Clang. See the [APNIC RIR statistics specific
 - GeoSite data: [`geosite.dat`](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat)
 - GeoIP data: [`geoip.dat`](https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat)
 - Use: retain all categories and import the selections listed in the fixed Aethersailor action map. GeoSite domain types become `domain`, `domain_suffix`, `domain_keyword`, or `domain_regex`; GeoIP entries become IPv4 CIDRs. IPv6 CIDRs are discarded by policy.
-- Both files come from [one release](upstream/data/loyalsoldier/release.json). The workflow verifies their published checksums and release asset digests. The [Geo audit](upstream/README.md) checks all source records, mapped content, exclusions, actual coverage and build inputs against those files.
+- Both files come from [one release](upstream/data/loyal_soldier/release.json). The workflow verifies their published checksums and release asset digests. The [Geo audit](upstream/README.md) checks all source records, mapped content, exclusions, actual coverage and build inputs against those files.
 - License: upstream identifies GPL-3.0; see the shared [`licenses/gpl_3.0.txt`](licenses/gpl_3.0.txt) copy.
 
 ## Transformation tools
@@ -67,6 +67,8 @@ APNIC is identified as a source by Clang. See the [APNIC RIR statistics specific
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box/releases): the CLI decompiles the 217heidai SRS input and compiles the final SRS files.
 - [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo/releases): the CLI converts the mapped Aethersailor MRS files to text.
 - The sync job selects the most recently published numbered sing-box Beta and the current commit-specific build from [Mihomo Prerelease-Alpha](https://github.com/MetaCubeX/mihomo/releases/tag/Prerelease-Alpha) for Linux AMD64, verifies their SHA-256 digests from the matching GitHub release metadata before execution, and records the versions and digests in [`upstream/records/manifest.json`](upstream/records/manifest.json). These tools are build inputs and are not included in the downloadable Artifact.
+- The Go MRS reader uses [klauspost/compress](https://github.com/klauspost/compress) for Zstandard decoding. The dependency version and checksums are recorded in `go.mod` and `go.sum`. The dependency is licensed under [BSD-3-Clause](https://github.com/klauspost/compress/blob/v1.21.0/LICENSE).
+- The sync resolves the adblock and Aethersailor branches to full commits before fetching snapshots. The [record manifest](upstream/records/manifest.json) records those revisions.
 
 ## Build and outputs
 

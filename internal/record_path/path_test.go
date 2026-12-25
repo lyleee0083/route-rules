@@ -11,11 +11,11 @@ func TestForSourceUsesLowercaseUnderscoreRecordNames(t *testing.T) {
 		want   string
 	}{
 		{
-			source: "aethersailor/rule/Custom_Direct_Classical_IP.yaml",
+			source: "aether_sailor/rule/Custom_Direct_Classical_IP.yaml",
 			want:   "custom_direct_classical_ip.json",
 		},
 		{
-			source: "aethersailor/rule/Steam_CDN_Classical.yaml",
+			source: "aether_sailor/rule/Steam_CDN_Classical.yaml",
 			want:   "steam_cdn_classical.json",
 		},
 	}

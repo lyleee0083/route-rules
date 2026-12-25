@@ -52,7 +52,7 @@ func TestRejectAmbiguousManifest(t *testing.T) {
 
 func TestManifestRejectsStaleToolMetadata(t *testing.T) {
 	dir := t.TempDir()
-	m := recordManifest{SchemaVersion: 2, SourceRecords: sourceMapping(), Tools: map[string]string{"sing-box": "1.15.0-beta.4", "mihomo": "alpha-9417623"}, ToolSHA256: map[string]string{"sing-box": strings.Repeat("1", 64), "mihomo": strings.Repeat("2", 64)}}
+	m := recordManifest{SchemaVersion: 3, SourceRecords: sourceMapping(), Tools: map[string]string{"sing-box": "1.15.0-beta.4", "mihomo": "alpha-9417623"}, ToolSHA256: map[string]string{"sing-box": strings.Repeat("1", 64), "mihomo": strings.Repeat("2", 64)}, SourceRevisions: map[string]string{"217_heidai": strings.Repeat("1", 40), "aether_sailor": strings.Repeat("2", 40)}}
 	for _, fields := range []map[string]string{m.Tools, m.ToolSHA256} {
 		fields["obsolete"] = "old"
 		if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
@@ -62,6 +62,14 @@ func TestManifestRejectsStaleToolMetadata(t *testing.T) {
 			t.Fatalf("expected tool metadata error, got %v", err)
 		}
 		delete(fields, "obsolete")
+	}
+}
+
+func TestSourceRevisionsRequireFullCommits(t *testing.T) {
+	for _, revisions := range []map[string]string{nil, {"217_heidai": "dist", "aether_sailor": strings.Repeat("a", 40)}, {"217_heidai": strings.Repeat("a", 40), "aether_sailor": strings.Repeat("b", 7)}} {
+		if checkSourceRevisions(revisions) == nil {
+			t.Fatal("accepted an incomplete source revision")
+		}
 	}
 }
 
@@ -96,6 +104,19 @@ func TestDigestTreeRejectsLinks(t *testing.T) {
 	}
 	if _, err := digestTree(root, "records", nil); err == nil {
 		t.Fatal("accepted symlink")
+	}
+}
+
+func TestSnapshotDigestsExcludeDirectoryDocumentation(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"README.md", "source.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := snapshotDigests(dir)
+	if err != nil || len(entries) != 1 || entries[0].Path != "upstream/data/source.txt" {
+		t.Fatalf("unexpected snapshot digests: %v, %v", entries, err)
 	}
 }
 

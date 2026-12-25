@@ -15,6 +15,7 @@ on:
       - "config/**"
       - "docs/**"
       - "README.md"
+      - "LICENSE"
       - "upstream_notice.md"
       - "licenses/**"
       - "go.mod"
@@ -34,6 +35,7 @@ on:
       - "config/**"
       - "docs/**"
       - "README.md"
+      - "LICENSE"
       - "upstream_notice.md"
       - "licenses/**"
       - "go.mod"
@@ -127,11 +129,17 @@ jobs:
               --fail --location --silent --show-error "$@"
           }
           mkdir -p work/upstream
+          aether_sailor_revision="$(gh api repos/Aethersailor/Custom_OpenClash_Rules/commits/main --jq .sha)"
+          adblock_revision="$(gh api repos/217heidai/adblockfilters/commits/dist --jq .sha)"
+          [[ "$aether_sailor_revision" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$adblock_revision" =~ ^[a-f0-9]{40}$ ]]
+          echo "AETHERSAILOR_REVISION=$aether_sailor_revision" >> "$GITHUB_ENV"
+          echo "ADBLOCK_REVISION=$adblock_revision" >> "$GITHUB_ENV"
           download \
-            https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/cfg/Custom_Clash_Full.ini \
-            --output work/aethersailor_index.ini
+            "https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/cfg/Custom_Clash_Full.ini" \
+            --output work/aether_sailor_index.ini
           download \
-            https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs \
+            "https://raw.githubusercontent.com/217heidai/adblockfilters/$adblock_revision/adblocksingbox.srs" \
             --output work/ad_block_sing_box.srs
           download \
             https://ispip.clang.cn/all_cn.txt \
@@ -162,32 +170,35 @@ jobs:
           done
           while IFS='|' read -r name url; do
             download "$url" --output "work/upstream/${name,,}"
-          done <<'EOF'
-          Custom_Direct_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Domain.mrs
-          Custom_Direct_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct_Classical_IP.yaml
-          Custom_Proxy_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Domain.mrs
-          Custom_Proxy_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Classical_IP.yaml
-          Steam_CDN_Classical.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Steam_CDN_Classical.yaml
-          Custom_Port_Direct.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Port_Direct.yaml
+          done <<EOF
+          Custom_Direct_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Direct_Domain.mrs
+          Custom_Direct_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Direct_Classical_IP.yaml
+          Custom_Proxy_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Proxy_Domain.mrs
+          Custom_Proxy_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Proxy_Classical_IP.yaml
+          Steam_CDN_Classical.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Steam_CDN_Classical.yaml
+          Custom_Port_Direct.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Port_Direct.yaml
           EOF
 
       - name: Stage downloaded upstream snapshots
         run: |
           set -euo pipefail
-          mkdir -p upstream/data/217heidai upstream/data/clang upstream/data/loyalsoldier upstream/data/aethersailor/rule
-          cp work/ad_block_sing_box.srs upstream/data/217heidai/ad_block_sing_box.srs
+          mkdir -p upstream/data/217_heidai upstream/data/clang upstream/data/loyal_soldier upstream/data/aether_sailor/rule
+          cp work/ad_block_sing_box.srs upstream/data/217_heidai/ad_block_sing_box.srs
           cp work/all_cn.txt upstream/data/clang/all_cn.txt
           cp work/all_cn_apnic.txt upstream/data/clang/all_cn_apnic.txt
-          cp work/geosite.dat upstream/data/loyalsoldier/geo_site.dat
-          cp work/geoip.dat upstream/data/loyalsoldier/geo_ip.dat
-          cp work/release.json upstream/data/loyalsoldier/release.json
-          cp work/aethersailor_index.ini upstream/data/aethersailor/custom_clash_full.ini
-          cp work/upstream/custom_direct_domain.mrs upstream/data/aethersailor/rule/custom_direct_domain.mrs
-          cp work/upstream/custom_proxy_domain.mrs upstream/data/aethersailor/rule/custom_proxy_domain.mrs
-          cp work/upstream/custom_port_direct.yaml upstream/data/aethersailor/rule/custom_port_direct.yaml
-          cp work/upstream/custom_proxy_classical_ip.yaml upstream/data/aethersailor/rule/custom_proxy_classical_ip.yaml
-          cp work/upstream/custom_direct_classical_ip.yaml upstream/data/aethersailor/rule/custom_direct_classical_ip.yaml
-          cp work/upstream/steam_cdn_classical.yaml upstream/data/aethersailor/rule/steam_cdn_classical.yaml
+          cp work/geosite.dat upstream/data/loyal_soldier/geo_site.dat
+          cp work/geoip.dat upstream/data/loyal_soldier/geo_ip.dat
+          cp work/release.json upstream/data/loyal_soldier/release.json
+          cp work/aether_sailor_index.ini upstream/data/aether_sailor/custom_clash_full.ini
+          cp work/upstream/custom_direct_domain.mrs upstream/data/aether_sailor/rule/custom_direct_domain.mrs
+          cp work/upstream/custom_proxy_domain.mrs upstream/data/aether_sailor/rule/custom_proxy_domain.mrs
+          cp work/upstream/custom_port_direct.yaml upstream/data/aether_sailor/rule/custom_port_direct.yaml
+          cp work/upstream/custom_proxy_classical_ip.yaml upstream/data/aether_sailor/rule/custom_proxy_classical_ip.yaml
+          cp work/upstream/custom_direct_classical_ip.yaml upstream/data/aether_sailor/rule/custom_direct_classical_ip.yaml
+          cp work/upstream/steam_cdn_classical.yaml upstream/data/aether_sailor/rule/steam_cdn_classical.yaml
+
+      - name: Check downloaded snapshots for credentials
+        run: go run ./tools/snapshot_privacy -root upstream/data
 
       - name: Download the latest sing-box Beta and Mihomo Alpha
         env:
@@ -251,27 +262,35 @@ jobs:
           go run ./tools/index_check -export-current
           go run ./cmd/upstream_import \
             -data-dir work/upstream \
-            -policy upstream/aethersailor_policy_map.json \
-            -geo-dir upstream/data/loyalsoldier \
+            -policy upstream/aether_sailor_policy_map.json \
+            -geo-dir upstream/data/loyal_soldier \
             -output-dir work/rule_sets \
             -records-dir upstream/records
           go run ./cmd/snapshot_records \
             -data-dir upstream/data \
             -records-dir upstream/records \
             -adblock-json work/ad_block_sing_box.json \
-            -cn-ipnetdb upstream/data/clang/all_cn.txt \
-            -cn-apnic upstream/data/clang/all_cn_apnic.txt \
+            -clang-primary upstream/data/clang/all_cn.txt \
+            -clang-secondary upstream/data/clang/all_cn_apnic.txt \
             -import-dir work/rule_sets \
             -sing-box-version "$SING_BOX_VERSION" \
             -mihomo-version "$MIHOMO_VERSION" \
+            -aether-sailor-revision "$AETHERSAILOR_REVISION" \
+            -adblock-revision "$ADBLOCK_REVISION" \
             -sing-box-sha256 "$SING_BOX_SHA256" \
             -mihomo-sha256 "$MIHOMO_SHA256"
           go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json
+
+      - name: Check candidate records for credentials
+        run: go run ./tools/snapshot_privacy -root upstream/records
 
       - name: Review candidate Geo data before publication
         id: candidate-geo
         continue-on-error: true
         run: go run ./tools/geo_data_check
+
+      - name: Verify candidate MRS records
+        run: go run ./tools/provider_check
 
       - name: Review candidate index before publication
         id: candidate-index
@@ -294,6 +313,18 @@ jobs:
         run: |
           echo "Review the candidate Geo data and index reports before updating the branch."
           exit 1
+
+      - name: Verify candidate GitHub source revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: go run ./tools/source_check
+
+      - name: Build and validate candidate runtime artifact
+        env:
+          SING_BOX_COMPILER: ${{ github.workspace }}/work/sing_box/sing-box
+          BUILD_WORK_DIR: work/candidate_runtime
+          ARTIFACT_DIR: work/candidate_runtime/artifact
+        run: bash tools/build_runtime.sh
 
       - name: Name upstream snapshot artifact
         id: artifact
@@ -424,6 +455,19 @@ jobs:
       - name: Verify committed data records
         run: go run ./cmd/snapshot_records -check
 
+      - name: Check committed snapshots and records for credentials
+        run: |
+          go run ./tools/snapshot_privacy -root upstream/data
+          go run ./tools/snapshot_privacy -root upstream/records
+
+      - name: Verify committed GitHub source revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: go run ./tools/source_check
+
+      - name: Verify committed MRS records
+        run: go run ./tools/provider_check
+
       - name: Audit Loyalsoldier data, category coverage and provider ports
         id: geodata-check
         continue-on-error: true
@@ -489,56 +533,13 @@ jobs:
         run: |
           set -euo pipefail
           work/sing_box/sing-box rule-set decompile \
-            upstream/data/217heidai/ad_block_sing_box.srs -o work/ad_block_sing_box.json
+            upstream/data/217_heidai/ad_block_sing_box.srs -o work/ad_block_sing_box.json
           go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json
 
-      - name: Merge rule sources
-        run: go run ./cmd/route_rules
-
-      - name: Compile and validate final JSON and SRS outputs
-        run: |
-          set -euo pipefail
-          compiler="$GITHUB_WORKSPACE/work/sing_box/sing-box"
-          mkdir -p dist/config dist/notices
-          cp licenses/artifact_notice.md dist/notices/notice.md
-          cp LICENSE dist/notices/project_gpl_2.0.txt
-          cp licenses/gpl_3.0.txt dist/notices/gpl_3.0.txt
-          cp config/sing_box_runtime.template.json work/sing_box_runtime.json
-          for tag in {custom,upstream}-{reject,direct,proxy}-{domain,ip,port}; do
-            stem="${tag//-/_}"
-            source="work/rule_sets/$stem.json"
-            count="$(jq '.rules | length' "$source")"
-            if [ "$count" -eq 0 ]; then
-              jq --arg tag "$tag" '
-                def drop_empty_set:
-                  map(if has("rule_set") then
-                    .rule_set -= [$tag] | select(.rule_set | length > 0)
-                  else . end);
-                .route.rule_set |= map(select(.tag != $tag)) |
-                .route.rules |= drop_empty_set |
-                .dns.rules |= drop_empty_set
-              ' work/sing_box_runtime.json > work/sing_box_runtime.json.tmp
-              mv work/sing_box_runtime.json.tmp work/sing_box_runtime.json
-              echo "Skipping empty ruleset: $tag"
-              continue
-            fi
-            if ! jq -e --arg tag "$tag" '(.route.rule_set | any(.tag == $tag)) and ((.route.rules | any((.rule_set // []) | index($tag))) or (.dns.rules | any((.rule_set // []) | index($tag))))' work/sing_box_runtime.json >/dev/null; then
-              echo "Error: non-empty ruleset '$tag' has no runtime route or DNS action."
-              exit 1
-            fi
-            "$compiler" rule-set compile --output "dist/config/$stem.srs" "$source"
-          done
-          "$compiler" check -c config/sing_box_outbound_examples.json
-          cp work/sing_box_runtime.json dist/config/sing_box_runtime.template.json
-          (
-            cd dist
-            "$compiler" check -c config/sing_box_runtime.template.json
-          )
-          go run ./tools/output_check \
-            -artifact-dir dist \
-            -sing-box "$compiler" \
-            -source-dir work/rule_sets \
-            -examples config/sing_box_outbound_examples.json
+      - name: Build and validate runtime artifact
+        env:
+          SING_BOX_COMPILER: ${{ github.workspace }}/work/sing_box/sing-box
+        run: bash tools/build_runtime.sh
 
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -33,15 +33,15 @@ type matcherSets map[string]map[string]struct{}
 
 func main() {
 	inputPath := flag.String("input", "custom/rules.json", "Path to custom rules JSON")
-	upstreamPath := flag.String("upstream", "upstream/records/217heidai/ad_block_sing_box.json", "Path to upstream sing-box source rules JSON")
+	upstreamPath := flag.String("upstream", "upstream/records/217_heidai/ad_block_sing_box.json", "Path to upstream sing-box source rules JSON")
 	rulesOutputDir := flag.String("rules-output-dir", "work/rule_sets", "Directory for temporary rule-set source JSON files")
-	cnIPNetDBPath := flag.String("cn-ipnetdb", "upstream/records/clang/all_cn.txt", "IPNetDB China IPv4 CIDR source")
-	cnAPNICPath := flag.String("cn-apnic", "upstream/records/clang/all_cn_apnic.txt", "APNIC China IPv4 CIDR source")
+	clangPrimaryPath := flag.String("clang-primary", "upstream/records/clang/all_cn.txt", "Clang primary China IPv4 CIDR source")
+	clangSecondaryPath := flag.String("clang-secondary", "upstream/records/clang/all_cn_apnic.txt", "Clang secondary China IPv4 CIDR source")
 	directUpstreamPath := flag.String("direct-upstream", "upstream/records/build/route_upstream_direct_source.json", "Merged upstream direct matcher JSON")
 	proxyUpstreamPath := flag.String("proxy-upstream", "upstream/records/build/route_upstream_proxy_source.json", "Merged upstream proxy matcher JSON")
 	flag.Parse()
 
-	stats, err := generate(*inputPath, *upstreamPath, *rulesOutputDir, *cnIPNetDBPath, *cnAPNICPath, *directUpstreamPath, *proxyUpstreamPath)
+	stats, err := generate(*inputPath, *upstreamPath, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
@@ -58,7 +58,7 @@ type generationStats struct {
 	proxyValues         int
 }
 
-func generate(inputPath, upstreamPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
+func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -89,7 +89,7 @@ func generate(inputPath, upstreamPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPat
 	if err != nil {
 		return stats, fmt.Errorf("read upstream proxy rules: %w", err)
 	}
-	directCN, err := readDirectCN([]string{cnIPNetDBPath, cnAPNICPath})
+	directCN, err := readDirectCN([]string{clangPrimaryPath, clangSecondaryPath})
 	if err != nil {
 		return stats, err
 	}

@@ -6,12 +6,20 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/record_path"
 )
 
 func TestCustomPortDirectExcludesPolicyPorts(t *testing.T) {
 	destination := newSets()
-	excluded := customPortDirectExcludedPorts("Custom_Port_Direct.yaml")
+	mapping, err := policy.Read("../../upstream/aether_sailor_policy_map.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	excluded, err := policy.DirectPortExclusions(mapping.DirectPortRanges)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := addPortValue(destination, "port", "1-65535", excluded); err != nil {
 		t.Fatal(err)
 	}
@@ -40,8 +48,7 @@ func TestCustomPortDirectExcludesPolicyPorts(t *testing.T) {
 
 func TestOtherRuleFilesKeepExplicitDestinationPorts(t *testing.T) {
 	destination := newSets()
-	excluded := customPortDirectExcludedPorts("Custom_Direct_Classical_IP.yaml")
-	if err := addPortValue(destination, "port", "53,80,443", excluded); err != nil {
+	if err := addPortValue(destination, "port", "53,80,443", nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(destination["port"]) != 3 {
@@ -87,6 +94,8 @@ func TestExplicitDomainKindsPreservePunctuation(t *testing.T) {
 	}
 
 	for _, bad := range []string{
+		"payload:\n  - DOMAIN-SUFFIX,.example.org\n",
+		"payload:\n  - DOMAIN-SUFFIX,+..example.org\n",
 		"# missing payload\n",
 		"payload:\n",
 		"  - DOMAIN,example.org\n",
@@ -116,7 +125,7 @@ func TestCommittedClassicalYAMLRecords(t *testing.T) {
 		"Steam_CDN_Classical.yaml",
 	} {
 		got := newSets()
-		source := filepath.Join("..", "..", "upstream", "data", "aethersailor", "rule", recordpath.PayloadSnapshotName(name))
+		source := filepath.Join("..", "..", "upstream", "data", "aether_sailor", "rule", recordpath.PayloadSnapshotName(name))
 		if err := addClassicalYAML(source, got, nil, true); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -128,13 +137,25 @@ func TestCommittedClassicalYAMLRecords(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantPath := filepath.Join("..", "..", "upstream", "records", "aethersailor", "rules", recordpath.ForSource(name))
+		wantPath := filepath.Join("..", "..", "upstream", "records", "aether_sailor", "rules", recordpath.ForSource(name))
 		wantBytes, err := os.ReadFile(wantPath)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if string(gotBytes) != string(wantBytes) {
 			t.Fatalf("%s output differs from committed record", name)
+		}
+	}
+}
+
+func TestMihomoDomainRejectsSubdomainOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "domains.txt")
+	for _, pattern := range []string{".example.org", "DOMAIN-SUFFIX,.example.org", "DOMAIN-SUFFIX,+..example.org"} {
+		if err := os.WriteFile(path, []byte(pattern+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := addMihomoDomainText(path, newSets()); err == nil {
+			t.Fatalf("accepted %q", pattern)
 		}
 	}
 }

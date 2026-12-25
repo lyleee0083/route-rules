@@ -47,16 +47,16 @@ func main() {
 }
 
 func run(path string, init bool, report *strings.Builder) error {
-	p, err := policy.Read("upstream/aethersailor_policy_map.json")
+	p, err := policy.Read("upstream/aether_sailor_policy_map.json")
 	if err != nil {
 		return err
 	}
-	d, err := geodata.Load("upstream/data/loyalsoldier", p)
+	d, err := geodata.Load("upstream/data/loyal_soldier", p)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(report, "Release %s contains %d GeoSite and %d GeoIP categories.\n", d.Release.Tag, d.Categories["geosite"], d.Categories["geoip"])
-	if err := d.CheckRecords("upstream/records/loyalsoldier"); err != nil {
+	if err := d.CheckRecords("upstream/records/loyal_soldier"); err != nil {
 		return err
 	}
 	if err := checkBuild("upstream/records", p, d.Selections); err != nil {
@@ -156,7 +156,7 @@ func checkBuild(dir string, p policy.Map, selected []*geodata.Selection) error {
 			}
 			name := recordpath.ForSource(p.Downloads[ref])
 			var ports portCoverage
-			if err := readRules(filepath.Join(dir, "aethersailor", "rules", name), want, &ports, true); err != nil {
+			if err := readRules(filepath.Join(dir, "aether_sailor", "rules", name), want, &ports, true); err != nil {
 				return err
 			}
 			if name == "custom_port_direct.json" {

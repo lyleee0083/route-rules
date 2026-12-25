@@ -22,8 +22,11 @@ func TestUpstreamReviewPrecedesPublication(t *testing.T) {
 	for _, step := range []string{
 		"Transform snapshots into committed data records",
 		"Review candidate Geo data before publication",
+		"Verify candidate MRS records",
 		"Review candidate index before publication",
 		"Require candidate reviews before publishing snapshots",
+		"Verify candidate GitHub source revisions",
+		"Build and validate candidate runtime artifact",
 		"Upload generated upstream snapshots and records",
 	} {
 		at := strings.Index(sync, "      - name: "+step+"\n")
@@ -41,5 +44,41 @@ func TestUpstreamReviewPrecedesPublication(t *testing.T) {
 	commit := workflow[end:]
 	if !strings.Contains(commit, "    needs: [validate, sync-upstream]") {
 		t.Fatal("write-enabled job must depend on successful upstream review")
+	}
+}
+
+func TestSnapshotWorkflowUsesClangFlags(t *testing.T) {
+	data, err := os.ReadFile("../../.github/workflows/build.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(data)
+	for _, flag := range []string{"-clang-primary ", "-clang-secondary "} {
+		if !strings.Contains(workflow, flag) {
+			t.Errorf("snapshot workflow lacks %q", flag)
+		}
+	}
+}
+
+func TestRuntimeValidationAndPrivacyGates(t *testing.T) {
+	data, err := os.ReadFile("../../.github/workflows/build.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(data)
+	for _, pair := range [][2]string{
+		{"Check downloaded snapshots for credentials", "Transform snapshots into committed data records"},
+		{"Check candidate records for credentials", "Review candidate Geo data before publication"},
+		{"Check committed snapshots and records for credentials", "Verify committed MRS records"},
+		{"Verify committed GitHub source revisions", "Build and validate runtime artifact"},
+	} {
+		first := strings.Index(workflow, "      - name: "+pair[0]+"\n")
+		second := strings.Index(workflow, "      - name: "+pair[1]+"\n")
+		if first < 0 || second <= first {
+			t.Errorf("missing or out-of-order steps %q and %q", pair[0], pair[1])
+		}
+	}
+	if got := strings.Count(workflow, "run: bash tools/build_runtime.sh"); got != 2 {
+		t.Fatalf("candidate and committed builds must use the same validator, found %d", got)
 	}
 }

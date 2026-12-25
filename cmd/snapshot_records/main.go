@@ -32,18 +32,27 @@ type fileDigest struct {
 }
 
 type recordManifest struct {
-	SchemaVersion int                 `json:"schema_version"`
-	Tools         map[string]string   `json:"tools"`
-	ToolSHA256    map[string]string   `json:"tool_sha256"`
-	SourceRecords map[string][]string `json:"source_records"`
-	RawSnapshots  []fileDigest        `json:"raw_snapshots"`
-	Records       []fileDigest        `json:"records"`
+	SchemaVersion   int                 `json:"schema_version"`
+	Tools           map[string]string   `json:"tools"`
+	ToolSHA256      map[string]string   `json:"tool_sha256"`
+	SourceRevisions map[string]string   `json:"source_revisions"`
+	SourceRecords   map[string][]string `json:"source_records"`
+	RawSnapshots    []fileDigest        `json:"raw_snapshots"`
+	Records         []fileDigest        `json:"records"`
 }
 
 var (
 	singBoxBeta = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$`)
 	mihomoAlpha = regexp.MustCompile(`^alpha-[a-f0-9]{7,40}$`)
+	commitSHA   = regexp.MustCompile(`^[a-f0-9]{40}$`)
 )
+
+func checkSourceRevisions(revisions map[string]string) error {
+	if len(revisions) != 2 || !commitSHA.MatchString(revisions["217_heidai"]) || !commitSHA.MatchString(revisions["aether_sailor"]) {
+		return errors.New("expected full GitHub commits for 217_heidai and aether_sailor")
+	}
+	return nil
+}
 
 func checkVersions(singBox, mihomo string) error {
 	if !singBoxBeta.MatchString(singBox) || !mihomoAlpha.MatchString(mihomo) {
@@ -56,13 +65,15 @@ func main() {
 	dataDir := flag.String("data-dir", "upstream/data", "Directory containing retained upstream snapshots")
 	recordsDir := flag.String("records-dir", "upstream/records", "Directory containing normalized upstream data records")
 	adblockJSON := flag.String("adblock-json", "work/ad_block_sing_box.json", "Decompiled upstream adblock SRS JSON")
-	cnIPNetDB := flag.String("cn-ipnetdb", "upstream/data/clang/all_cn.txt", "Clang IPNetDB source")
-	cnAPNIC := flag.String("cn-apnic", "upstream/data/clang/all_cn_apnic.txt", "Clang APNIC source")
+	clangPrimary := flag.String("clang-primary", "upstream/data/clang/all_cn.txt", "Clang primary source")
+	clangSecondary := flag.String("clang-secondary", "upstream/data/clang/all_cn_apnic.txt", "Clang secondary source")
 	importDir := flag.String("import-dir", "work/rule_sets", "Directory with normalized Aethersailor/build matcher records")
 	singBoxVersion := flag.String("sing-box-version", "", "sing-box version used to decompile SRS and compile output")
 	mihomoVersion := flag.String("mihomo-version", "", "Mihomo version used to convert MRS")
 	singBoxSHA256 := flag.String("sing-box-sha256", "", "SHA-256 of the sing-box release asset used")
 	mihomoSHA256 := flag.String("mihomo-sha256", "", "SHA-256 of the Mihomo release asset used")
+	aetherSailorRevision := flag.String("aether-sailor-revision", "", "Full commit of the Aethersailor snapshots")
+	adblockRevision := flag.String("adblock-revision", "", "Full commit of the adblock snapshot")
 	check := flag.Bool("check", false, "Verify raw snapshots and records against the committed manifest")
 	checkAdblock := flag.String("check-adblock-json", "", "Also compare the adblock record with a verified sing-box decompilation")
 	flag.Parse()
@@ -71,14 +82,14 @@ func main() {
 	if *check {
 		err = checkManifest(*dataDir, *recordsDir)
 		if err == nil && *checkAdblock != "" {
-			err = checkAdblockRecord(*checkAdblock, filepath.Join(*recordsDir, "217heidai", "ad_block_sing_box.json"))
+			err = checkAdblockRecord(*checkAdblock, filepath.Join(*recordsDir, "217_heidai", "ad_block_sing_box.json"))
 		}
 	} else if *checkAdblock != "" {
 		err = errors.New("-check-adblock-json requires -check")
 	} else if !validSHA256(*singBoxSHA256) || !validSHA256(*mihomoSHA256) {
 		err = errors.New("valid -sing-box-sha256/-mihomo-sha256 values are required when generating records")
 	} else {
-		err = generate(*dataDir, *recordsDir, *adblockJSON, *cnIPNetDB, *cnAPNIC, *importDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256)
+		err = generate(*dataDir, *recordsDir, *adblockJSON, *clangPrimary, *clangSecondary, *importDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256, map[string]string{"217_heidai": *adblockRevision, "aether_sailor": *aetherSailorRevision})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "snapshot-records:", err)
@@ -86,16 +97,19 @@ func main() {
 	}
 }
 
-func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string) error {
+func generate(dataDir, recordsDir, adblockJSON, clangPrimary, clangSecondary, importDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string, revisions map[string]string) error {
 	if err := checkVersions(singBoxVersion, mihomoVersion); err != nil {
 		return err
 	}
-	if err := writeCanonicalJSON(adblockJSON, filepath.Join(recordsDir, "217heidai", "ad_block_sing_box.json")); err != nil {
+	if err := checkSourceRevisions(revisions); err != nil {
+		return err
+	}
+	if err := writeCanonicalJSON(adblockJSON, filepath.Join(recordsDir, "217_heidai", "ad_block_sing_box.json")); err != nil {
 		return fmt.Errorf("record adblock SRS: %w", err)
 	}
 	for _, input := range []struct{ source, output string }{
-		{cnIPNetDB, filepath.Join(recordsDir, "clang", "all_cn.txt")},
-		{cnAPNIC, filepath.Join(recordsDir, "clang", "all_cn_apnic.txt")},
+		{clangPrimary, filepath.Join(recordsDir, "clang", "all_cn.txt")},
+		{clangSecondary, filepath.Join(recordsDir, "clang", "all_cn_apnic.txt")},
 	} {
 		if err := normalizeCIDRs(input.source, input.output); err != nil {
 			return fmt.Errorf("record IPv4 prefixes: %w", err)
@@ -118,31 +132,32 @@ func generate(dataDir, recordsDir, adblockJSON, cnIPNetDB, cnAPNIC, importDir, s
 		return err
 	}
 	manifest := recordManifest{
-		SchemaVersion: 2,
-		Tools:         map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion},
-		ToolSHA256:    map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256},
-		SourceRecords: sourceMapping(),
-		RawSnapshots:  raw,
-		Records:       records,
+		SchemaVersion:   3,
+		Tools:           map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion},
+		ToolSHA256:      map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256},
+		SourceRevisions: revisions,
+		SourceRecords:   sourceMapping(),
+		RawSnapshots:    raw,
+		Records:         records,
 	}
 	return writeJSON(filepath.Join(recordsDir, "manifest.json"), manifest)
 }
 
 func sourceMapping() map[string][]string {
 	sourceRecords := map[string][]string{
-		"upstream/data/217heidai/ad_block_sing_box.srs": {"upstream/records/217heidai/ad_block_sing_box.json"},
-		"upstream/data/clang/all_cn.txt":                {"upstream/records/clang/all_cn.txt"},
-		"upstream/data/clang/all_cn_apnic.txt":          {"upstream/records/clang/all_cn_apnic.txt"},
-		"upstream/data/loyalsoldier/geo_site.dat":       {"upstream/records/loyalsoldier/geo_site.jsonl"},
-		"upstream/data/loyalsoldier/geo_ip.dat":         {"upstream/records/loyalsoldier/geo_ip.jsonl"},
-		"upstream/data/loyalsoldier/release.json":       {"upstream/records/loyalsoldier/geo_data_content_snapshot.json"},
-		"upstream/data/aethersailor/custom_clash_full.ini": {
-			"upstream/records/aethersailor/index.json",
+		"upstream/data/217_heidai/ad_block_sing_box.srs": {"upstream/records/217_heidai/ad_block_sing_box.json"},
+		"upstream/data/clang/all_cn.txt":                 {"upstream/records/clang/all_cn.txt"},
+		"upstream/data/clang/all_cn_apnic.txt":           {"upstream/records/clang/all_cn_apnic.txt"},
+		"upstream/data/loyal_soldier/geo_site.dat":       {"upstream/records/loyal_soldier/geo_site.jsonl"},
+		"upstream/data/loyal_soldier/geo_ip.dat":         {"upstream/records/loyal_soldier/geo_ip.jsonl"},
+		"upstream/data/loyal_soldier/release.json":       {"upstream/records/loyal_soldier/geo_data_content_snapshot.json"},
+		"upstream/data/aether_sailor/custom_clash_full.ini": {
+			"upstream/records/aether_sailor/index.json",
 		},
 	}
 	for _, name := range policy.PayloadNames() {
-		sourceRecords["upstream/data/aethersailor/rule/"+recordpath.PayloadSnapshotName(name)] = []string{
-			"upstream/records/aethersailor/rules/" + recordpath.ForSource(name),
+		sourceRecords["upstream/data/aether_sailor/rule/"+recordpath.PayloadSnapshotName(name)] = []string{
+			"upstream/records/aether_sailor/rules/" + recordpath.ForSource(name),
 		}
 	}
 
@@ -163,7 +178,6 @@ func validateSources(raw, records []fileDigest) error {
 		}
 		delete(paths, path)
 	}
-	delete(paths, "upstream/data/README.md")
 	for source, outputs := range sourceMapping() {
 		if !paths[source] {
 			return fmt.Errorf("missing snapshot %s", source)
@@ -184,7 +198,7 @@ func validateSources(raw, records []fileDigest) error {
 
 // Run the same content checks before writing and before accepting a manifest.
 func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, error) {
-	raw, err := digestTree(dataDir, "upstream/data", nil)
+	raw, err := snapshotDigests(dataDir)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -203,11 +217,11 @@ func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, err
 			if err := checkCIDRRecord(filepath.Join(dataDir, name), filepath.Join(recordsDir, name)); err != nil {
 				return nil, nil, err
 			}
-		case strings.HasPrefix(name, "217heidai/"):
+		case strings.HasPrefix(name, "217_heidai/"):
 			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.AdblockVersion, true); err != nil {
 				return nil, nil, err
 			}
-		case strings.HasPrefix(name, "aethersailor/rules/"):
+		case strings.HasPrefix(name, "aether_sailor/rules/"):
 			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.GeneratedVersion, true); err != nil {
 				return nil, nil, err
 			}
@@ -218,6 +232,11 @@ func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, err
 		}
 	}
 	return raw, records, nil
+}
+
+// The directory README is maintained documentation, not an upstream snapshot.
+func snapshotDigests(dataDir string) ([]fileDigest, error) {
+	return digestTree(dataDir, "upstream/data", map[string]bool{"README.md": true})
 }
 
 func checkCIDRRecord(input, record string) error {
@@ -277,13 +296,16 @@ func checkManifest(dataDir, recordsDir string) error {
 	if err := jsonv2.Unmarshal(data, &expected, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("parse manifest: %w", err)
 	}
-	if expected.SchemaVersion != 2 || len(expected.SourceRecords) == 0 {
+	if expected.SchemaVersion != 3 || len(expected.SourceRecords) == 0 {
 		return fmt.Errorf("unsupported or incomplete manifest schema %d", expected.SchemaVersion)
 	}
 	if len(expected.Tools) != 2 || len(expected.ToolSHA256) != 2 {
 		return errors.New("manifest must list exactly sing-box and mihomo with their digests")
 	}
 	if err := checkVersions(expected.Tools["sing-box"], expected.Tools["mihomo"]); err != nil {
+		return err
+	}
+	if err := checkSourceRevisions(expected.SourceRevisions); err != nil {
 		return err
 	}
 	for _, name := range []string{"sing-box", "mihomo"} {

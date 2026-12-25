@@ -87,7 +87,7 @@ func TestProviderPortCoverage(t *testing.T) {
 	}
 	const ref = "URL:ports"
 	p := policy.Map{Direct: []string{ref}, Downloads: map[string]string{ref: "Custom_Port_Direct.yaml"}, DirectPortRanges: []string{"1-52", "54-65535"}}
-	write("aethersailor/rules/custom_port_direct", `{"port_range":["1:65535"]},{"source_port":[53]}`)
+	write("aether_sailor/rules/custom_port_direct", `{"port_range":["1:65535"]},{"source_port":[53]}`)
 	write("build/route_upstream_proxy_source", "")
 	const target = "build/route_upstream_direct_source"
 	const valid = `{"port_range":["1:52","54:65535"]},{"source_port":[53]}`

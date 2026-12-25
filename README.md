@@ -32,11 +32,11 @@ DNS 先对 `AAAA` 查询返回空 `NOERROR`，其余查询只匹配与路由共�
 | [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) | sing-box SRS reject 规则 |
 | [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | 按固定映射导入 GeoSite/GeoIP DAT 分类 |
 | [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | 固定映射的域名、IP、端口和服务分类 |
-| [Clang IPNetDB](https://ispip.clang.cn/all_cn.txt)、[Clang APNIC](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
+| [Clang 列表 1](https://ispip.clang.cn/all_cn.txt)、[Clang 列表 2](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
 
-上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream_notice.md)。
+本项目使用 Clang 列表生成并公开分发非商业用途的 IPv4 路由规则。上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream_notice.md)。
 
-Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor_policy_map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按上述优先级分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看同步审查或构建 Geo 审查工件中的报告和[审查说明](upstream/README.md)。
+Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aether_sailor_policy_map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按上述优先级分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看同步审查或构建 Geo 审查工件中的报告和[审查说明](upstream/README.md)。
 
 ## 构建与下载
 
@@ -49,6 +49,9 @@ go test ./...
 go vet ./...
 go run ./cmd/snapshot_records -check
 go run ./tools/index_check
+go run ./tools/provider_check
+go run ./tools/snapshot_privacy -root upstream/data
+go run ./tools/snapshot_privacy -root upstream/records
 go run ./tools/geo_data_check
 ```
 
@@ -85,4 +88,4 @@ go run ./tools/geo_data_check
 
 ## 许可
 
-本仓库自编代码、配置、文档和 `custom/rules.json` 中由本项目编写的规则按 GPL-2.0 许可，详见 [`LICENSE`](LICENSE)。`upstream/data/`、`upstream/records/` 中的上游快照和派生记录，以及其他第三方材料不因此改变其原有许可；`licenses/` 保存上游项目的许可副本。本仓库对 Clang 来源数据及其派生输出仅作非商业用途使用。Clang 的准确性警告、IPNetDB 和 APNIC 的署名及许可说明见[来源说明](upstream_notice.md#china-ipv4-direct-sources)。非商业用途声明不代表已取得改编或再分发授权。使用、修改或再分发第三方规则数据前，请核对适用条款。
+本仓库自编代码、配置、文档和 `custom/rules.json` 中由本项目编写的规则按 GPL-2.0 许可，详见 [`LICENSE`](LICENSE)。`upstream/data/`、`upstream/records/` 中的上游快照和派生记录，以及其他第三方材料不因此改变其原有许可；`licenses/` 保存上游项目的许可副本。本项目引用 Clang 数据，生成并公开分发非商业用途的 IPv4 路由规则。Clang 的准确性警告及许可说明见[来源说明](upstream_notice.md#china-ipv4-direct-sources)。非商业用途声明不代表已取得改编或再分发授权。使用、修改或再分发第三方规则数据前，请核对适用条款。

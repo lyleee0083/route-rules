@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -38,10 +39,38 @@ func Read(path string) (Map, error) {
 	if err := validatePolicyPriority(value); err != nil {
 		return Map{}, fmt.Errorf("%s: %w", path, err)
 	}
+	if _, err := DirectPortExclusions(value.DirectPortRanges); err != nil {
+		return Map{}, fmt.Errorf("%s: %w", path, err)
+	}
 	if err := validateDownloadOrigins(value); err != nil {
 		return Map{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return value, nil
+}
+
+// DirectPortExclusions returns the complement of the allowed destination ranges.
+func DirectPortExclusions(ranges []string) ([]int, error) {
+	if len(ranges) == 0 {
+		return nil, errors.New("direct port ranges must not be empty")
+	}
+	var excluded []int
+	next := 1
+	for _, value := range ranges {
+		low, high, ok := strings.Cut(value, "-")
+		start, e1 := strconv.Atoi(low)
+		end, e2 := strconv.Atoi(high)
+		if !ok || e1 != nil || e2 != nil || start < next || end < start || end > 65535 {
+			return nil, fmt.Errorf("invalid or overlapping direct port range %q", value)
+		}
+		for ; next < start; next++ {
+			excluded = append(excluded, next)
+		}
+		next = end + 1
+	}
+	for ; next <= 65535; next++ {
+		excluded = append(excluded, next)
+	}
+	return excluded, nil
 }
 
 func validatePolicyPriority(mapping Map) error {

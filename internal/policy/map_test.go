@@ -9,6 +9,18 @@ import (
 	"testing"
 )
 
+func TestDirectPortExclusions(t *testing.T) {
+	got, err := DirectPortExclusions([]string{"1-52", "54-65535"})
+	if err != nil || len(got) != 1 || got[0] != 53 {
+		t.Fatalf("exclusions = %v, %v", got, err)
+	}
+	for _, ranges := range [][]string{nil, {"0-1"}, {"2-1"}, {"1-65536"}, {"1-9", "9-12"}, {"12-20", "1-2"}, {"bad"}} {
+		if _, err := DirectPortExclusions(ranges); err == nil {
+			t.Fatalf("accepted invalid ranges %v", ranges)
+		}
+	}
+}
+
 func TestFileStemSeparatesTagsFromPaths(t *testing.T) {
 	if got := FileStem("upstream-direct-domain"); got != "upstream_direct_domain" {
 		t.Fatalf("FileStem() = %q", got)
@@ -70,7 +82,7 @@ func TestDownloadMappings(t *testing.T) {
 		{"wrong fallback", func(p *Map) { p.Fallback = []string{src} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := Read(filepath.Join("..", "..", "upstream", "aethersailor_policy_map.json"))
+			p, err := Read(filepath.Join("..", "..", "upstream", "aether_sailor_policy_map.json"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +95,7 @@ func TestDownloadMappings(t *testing.T) {
 }
 
 func TestReadStrictPolicy(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "upstream", "aethersailor_policy_map.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "upstream", "aether_sailor_policy_map.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
