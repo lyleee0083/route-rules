@@ -36,15 +36,25 @@ DNS 先对 `AAAA` 查询返回空 `NOERROR`，其余查询只匹配与路由共�
 
 上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream_notice.md)。
 
-Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor_policy_map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按上述优先级分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看 `geodata-review` 报告和[审查说明](upstream/README.md)。
+Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aethersailor_policy_map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按上述优先级分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看同步审查或构建 Geo 审查工件中的报告和[审查说明](upstream/README.md)。
 
 ## 构建与下载
 
-工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验；不会同步或提交上游更新。同步 job 保留原始快照并生成可读记录；分支构建 job 校验记录清单后从已提交的记录构建。
+工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验，不同步或提交上游更新。同步任务保留原始快照并生成可读记录，先通过 Geo 和索引审查，再由独立任务提交。分支构建任务校验记录清单后从已提交的记录构建。
+
+本地检查需要 `go.mod` 指定的 Go 1.27。以下命令可在仓库根目录运行，正式的 Linux AMD64 构建由 GitHub Actions 执行。
+
+```sh
+go test ./...
+go vet ./...
+go run ./cmd/snapshot_records -check
+go run ./tools/index_check
+go run ./tools/geo_data_check
+```
 
 同步时按发布时间选择 sing-box 最新官方 Beta，并使用 Mihomo 官方 `Prerelease-Alpha` 下的当前构建。两者均在解压前按对应发布元数据校验 SHA-256，校验失败会停止构建。最终编译固定使用本次同步记录的 sing-box Beta。具体版本与摘要记入 `upstream/records/manifest.json`。
 
-从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 中选择 `sing-box` 分支最近一次成功的发布构建，下载 `route-rules-<构建提交>-build-<运行 ID>-<尝试次数>`。名称带 `review` 的文件是审查报告。工件保留 30 天，包含渲染后的运行配置和非空 SRS 文件；下载后保留 `config/` 目录结构。规则集按“来源-动作-类型”命名，请使用同一次构建的配置和规则集。
+从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 中选择 `sing-box` 分支最近一次成功的发布构建，下载 `route_rules_<构建提交>_build_<运行 ID>_<尝试次数>`。名称带 `review` 的文件是审查报告。工件保留 30 天，包含 `config/` 下的运行配置和非空 SRS 文件，以及 `notices/` 下的许可和署名。规则文件按 `来源_动作_类型` 命名，请保留目录结构并使用同一次构建的配置和规则集。旧版工件使用连字符文件名，升级时请一并替换配置和 SRS。
 
 ## 仓库结构
 
@@ -75,4 +85,4 @@ Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准�
 
 ## 许可
 
-本仓库自编代码、配置、文档和 `custom/rules.json` 中由本项目编写的规则按 GPL-2.0 许可，详见 [`LICENSE`](LICENSE)。`upstream/data/`、`upstream/records/` 中的上游快照和派生记录，以及其他第三方材料不因此改变其原有许可；`licenses/` 保存上游项目的许可副本。使用、修改或再分发包含第三方规则数据的构建产物前，请阅读各上游项目的许可和[来源说明](upstream_notice.md)。
+本仓库自编代码、配置、文档和 `custom/rules.json` 中由本项目编写的规则按 GPL-2.0 许可，详见 [`LICENSE`](LICENSE)。`upstream/data/`、`upstream/records/` 中的上游快照和派生记录，以及其他第三方材料不因此改变其原有许可；`licenses/` 保存上游项目的许可副本。本仓库对 Clang 来源数据及其派生输出仅作非商业用途使用。Clang 的准确性警告、IPNetDB 和 APNIC 的署名及许可说明见[来源说明](upstream_notice.md#china-ipv4-direct-sources)。非商业用途声明不代表已取得改编或再分发授权。使用、修改或再分发第三方规则数据前，请核对适用条款。

@@ -9,6 +9,12 @@ import (
 	"testing"
 )
 
+func TestFileStemSeparatesTagsFromPaths(t *testing.T) {
+	if got := FileStem("upstream-direct-domain"); got != "upstream_direct_domain" {
+		t.Fatalf("FileStem() = %q", got)
+	}
+}
+
 func TestValidatePolicyPriorityRequiresSourceOrderAndPort123(t *testing.T) {
 	policy := Map{
 		Precedence: []string{

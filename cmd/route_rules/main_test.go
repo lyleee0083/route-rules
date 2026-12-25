@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
@@ -154,7 +155,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	for _, group := range []string{"custom-reject", "custom-direct", "custom-proxy", "upstream-reject", "upstream-direct", "upstream-proxy"} {
 		for _, family := range []string{"domain", "ip", "port"} {
 			tag := group + "-" + family
-			got, err := readMatcherRuleSet(filepath.Join(rulesDir, tag+".json"))
+			got, err := readMatcherRuleSet(filepath.Join(rulesDir, policy.FileStem(tag)+".json"))
 			if err != nil {
 				t.Fatal(err)
 			}

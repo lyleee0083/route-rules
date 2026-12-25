@@ -121,7 +121,7 @@ func generate(inputPath, upstreamPath, rulesOutputDir, cnIPNetDBPath, cnAPNICPat
 				set[kind] = groups[group][kind]
 			}
 			tag := group + "-" + family.Name
-			if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, tag+".json"), set); err != nil {
+			if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, policy.FileStem(tag)+".json"), set); err != nil {
 				return stats, fmt.Errorf("write %s: %w", tag, err)
 			}
 		}

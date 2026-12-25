@@ -1,6 +1,8 @@
 // Package policy defines the first-match order shared by DNS and connection routing.
 package policy
 
+import "strings"
+
 var actions = []string{"reject", "direct", "proxy"}
 
 // ActionGroups is the clipping order within any one matcher family.
@@ -70,4 +72,9 @@ func Groups() []string {
 		names = append(names, route.Name)
 	}
 	return names
+}
+
+// FileStem keeps public rule-set tags separate from portable file names.
+func FileStem(tag string) string {
+	return strings.ReplaceAll(tag, "-", "_")
 }

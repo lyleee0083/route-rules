@@ -171,109 +171,109 @@
         "type": "local",
         "tag": "custom-reject-domain",
         "format": "binary",
-        "path": "config/custom-reject-domain.srs"
+        "path": "config/custom_reject_domain.srs"
       },
       {
         "type": "local",
         "tag": "custom-reject-ip",
         "format": "binary",
-        "path": "config/custom-reject-ip.srs"
+        "path": "config/custom_reject_ip.srs"
       },
       {
         "type": "local",
         "tag": "custom-reject-port",
         "format": "binary",
-        "path": "config/custom-reject-port.srs"
+        "path": "config/custom_reject_port.srs"
       },
       {
         "type": "local",
         "tag": "custom-direct-domain",
         "format": "binary",
-        "path": "config/custom-direct-domain.srs"
+        "path": "config/custom_direct_domain.srs"
       },
       {
         "type": "local",
         "tag": "custom-direct-ip",
         "format": "binary",
-        "path": "config/custom-direct-ip.srs"
+        "path": "config/custom_direct_ip.srs"
       },
       {
         "type": "local",
         "tag": "custom-direct-port",
         "format": "binary",
-        "path": "config/custom-direct-port.srs"
+        "path": "config/custom_direct_port.srs"
       },
       {
         "type": "local",
         "tag": "custom-proxy-domain",
         "format": "binary",
-        "path": "config/custom-proxy-domain.srs"
+        "path": "config/custom_proxy_domain.srs"
       },
       {
         "type": "local",
         "tag": "custom-proxy-ip",
         "format": "binary",
-        "path": "config/custom-proxy-ip.srs"
+        "path": "config/custom_proxy_ip.srs"
       },
       {
         "type": "local",
         "tag": "custom-proxy-port",
         "format": "binary",
-        "path": "config/custom-proxy-port.srs"
+        "path": "config/custom_proxy_port.srs"
       },
       {
         "type": "local",
         "tag": "upstream-reject-domain",
         "format": "binary",
-        "path": "config/upstream-reject-domain.srs"
+        "path": "config/upstream_reject_domain.srs"
       },
       {
         "type": "local",
         "tag": "upstream-direct-domain",
         "format": "binary",
-        "path": "config/upstream-direct-domain.srs"
+        "path": "config/upstream_direct_domain.srs"
       },
       {
         "type": "local",
         "tag": "upstream-proxy-domain",
         "format": "binary",
-        "path": "config/upstream-proxy-domain.srs"
+        "path": "config/upstream_proxy_domain.srs"
       },
       {
         "type": "local",
         "tag": "upstream-reject-ip",
         "format": "binary",
-        "path": "config/upstream-reject-ip.srs"
+        "path": "config/upstream_reject_ip.srs"
       },
       {
         "type": "local",
         "tag": "upstream-direct-ip",
         "format": "binary",
-        "path": "config/upstream-direct-ip.srs"
+        "path": "config/upstream_direct_ip.srs"
       },
       {
         "type": "local",
         "tag": "upstream-proxy-ip",
         "format": "binary",
-        "path": "config/upstream-proxy-ip.srs"
+        "path": "config/upstream_proxy_ip.srs"
       },
       {
         "type": "local",
         "tag": "upstream-reject-port",
         "format": "binary",
-        "path": "config/upstream-reject-port.srs"
+        "path": "config/upstream_reject_port.srs"
       },
       {
         "type": "local",
         "tag": "upstream-direct-port",
         "format": "binary",
-        "path": "config/upstream-direct-port.srs"
+        "path": "config/upstream_direct_port.srs"
       },
       {
         "type": "local",
         "tag": "upstream-proxy-port",
         "format": "binary",
-        "path": "config/upstream-proxy-port.srs"
+        "path": "config/upstream_proxy_port.srs"
       }
     ],
     "rules": [

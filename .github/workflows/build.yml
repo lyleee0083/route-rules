@@ -266,12 +266,40 @@ jobs:
             -mihomo-version "$MIHOMO_VERSION" \
             -sing-box-sha256 "$SING_BOX_SHA256" \
             -mihomo-sha256 "$MIHOMO_SHA256"
+          go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json
+
+      - name: Review candidate Geo data before publication
+        id: candidate-geo
+        continue-on-error: true
+        run: go run ./tools/geo_data_check
+
+      - name: Review candidate index before publication
+        id: candidate-index
+        continue-on-error: true
+        run: go run ./tools/index_check
+
+      - name: Upload candidate review reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: route_rules_${{ github.sha }}_sync_review_${{ github.run_id }}_${{ github.run_attempt }}
+          path: |
+            work/geo_data_review.md
+            work/index_change_report.md
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Require candidate reviews before publishing snapshots
+        if: steps.candidate-geo.outcome != 'success' || steps.candidate-index.outcome != 'success'
+        run: |
+          echo "Review the candidate Geo data and index reports before updating the branch."
+          exit 1
 
       - name: Name upstream snapshot artifact
         id: artifact
         run: |
           set -euo pipefail
-          echo "name=route-rules-${GITHUB_SHA}-sync-upstream-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "name=route_rules_${GITHUB_SHA}_sync_upstream_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
 
       - name: Upload generated upstream snapshots and records
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -405,7 +433,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-geodata-review-${{ github.run_id }}-${{ github.run_attempt }}
+          name: route_rules_${{ steps.build-source.outputs.source_sha }}_build_geodata_review_${{ github.run_id }}_${{ github.run_attempt }}
           path: work/geo_data_review.md
           if-no-files-found: warn
           retention-days: 30
@@ -419,7 +447,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-upstream-index-review-${{ github.run_id }}-${{ github.run_attempt }}
+          name: route_rules_${{ steps.build-source.outputs.source_sha }}_build_upstream_index_review_${{ github.run_id }}_${{ github.run_attempt }}
           path: work/index_change_report.md
           if-no-files-found: warn
           retention-days: 30
@@ -457,6 +485,13 @@ jobs:
           tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing_box
           work/sing_box/sing-box version
 
+      - name: Replay the committed adblock snapshot
+        run: |
+          set -euo pipefail
+          work/sing_box/sing-box rule-set decompile \
+            upstream/data/217heidai/ad_block_sing_box.srs -o work/ad_block_sing_box.json
+          go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json
+
       - name: Merge rule sources
         run: go run ./cmd/route_rules
 
@@ -464,10 +499,14 @@ jobs:
         run: |
           set -euo pipefail
           compiler="$GITHUB_WORKSPACE/work/sing_box/sing-box"
-          mkdir -p dist/config
+          mkdir -p dist/config dist/notices
+          cp licenses/artifact_notice.md dist/notices/notice.md
+          cp LICENSE dist/notices/project_gpl_2.0.txt
+          cp licenses/gpl_3.0.txt dist/notices/gpl_3.0.txt
           cp config/sing_box_runtime.template.json work/sing_box_runtime.json
           for tag in {custom,upstream}-{reject,direct,proxy}-{domain,ip,port}; do
-            source="work/rule_sets/$tag.json"
+            stem="${tag//-/_}"
+            source="work/rule_sets/$stem.json"
             count="$(jq '.rules | length' "$source")"
             if [ "$count" -eq 0 ]; then
               jq --arg tag "$tag" '
@@ -487,7 +526,7 @@ jobs:
               echo "Error: non-empty ruleset '$tag' has no runtime route or DNS action."
               exit 1
             fi
-            "$compiler" rule-set compile --output "dist/config/$tag.srs" "$source"
+            "$compiler" rule-set compile --output "dist/config/$stem.srs" "$source"
           done
           "$compiler" check -c config/sing_box_outbound_examples.json
           cp work/sing_box_runtime.json dist/config/sing_box_runtime.template.json
@@ -504,7 +543,7 @@ jobs:
       - name: Upload runtime template and SRS files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route-rules-${{ steps.build-source.outputs.source_sha }}-build-${{ github.run_id }}-${{ github.run_attempt }}
+          name: route_rules_${{ steps.build-source.outputs.source_sha }}_build_${{ github.run_id }}_${{ github.run_attempt }}
           path: dist/
           if-no-files-found: error
           retention-days: 30

@@ -10,16 +10,30 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
 - Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
-- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove matchers covered by custom rules, then split the remaining matchers by type. DNS and routing share `upstream-reject-domain.srs`. Upstream reject runs first within each upstream matcher family.
+- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove matchers covered by custom rules, then split the remaining matchers by type. DNS and routing share `upstream_reject_domain.srs`. Upstream reject runs first within each upstream matcher family.
 - License: upstream identifies GPL-3.0; its identical license text is retained once at [`licenses/gpl_3.0.txt`](licenses/gpl_3.0.txt), which also applies to Loyalsoldier's source below.
 
 ## China IPv4 direct sources
 
 - Clang IPNetDB list: [`https://ispip.clang.cn/all_cn.txt`](https://ispip.clang.cn/all_cn.txt)
 - Clang APNIC list: [`https://ispip.clang.cn/all_cn_apnic.txt`](https://ispip.clang.cn/all_cn_apnic.txt)
-- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by custom rules or upstream reject IPs, then include them in `upstream-direct-ip.srs`.
-- Accuracy note: the publisher warns that the data may contain errors and is not suitable for use requiring absolute accuracy; see the [source homepage](https://ispip.clang.cn/).
-- License and provenance: Clang says these lists are generated from IPNetDB and APNIC data, but its page does not state separate licensing terms. IPNetDB's [published license](https://ipnetdb.com/#licencing) permits non-commercial use with attribution under CC BY-NC-ND 4.0 and requires a commercial license for commercial applications. On 2026-12-15, the repository maintainer confirmed that public redistribution of the Clang-derived lists and converted SRS outputs is authorized. Keep the applicable written permission or license reference with this notice when available.
+- Use: merge and deduplicate IPv4 CIDR matchers with the mapped DIRECT sources, omit ranges covered by custom rules or upstream reject IPs, then include them in `upstream_direct_ip.srs`.
+- Non-commercial use: this repository uses Clang-derived data and its derived records and SRS outputs for non-commercial purposes only. This statement does not grant third-party rights or change the GPL-2.0 license for project-authored material.
+- Provenance: [Clang](https://ispip.clang.cn/) states that it generates the lists from IPNetDB and APNIC data. Its page does not state separate licensing terms. The exact APNIC input channel and permission for public redistribution of transformed data have not been independently verified.
+
+Clang publishes the following warning.
+
+> The data can be used for most applications but do not use data for mission-critical or in systems that require absolute accuracy. Use of data is entirely at your own risk.
+
+### IPNetDB attribution and terms
+
+Internet information provided by [IPNetDB.com](https://ipnetdb.com/).
+
+IPNetDB specifies attribution for displays of its data and [CC BY-NC-ND 4.0 for non-commercial use](https://ipnetdb.com/#licencing). Commercial applications require a commercial license. The [CC license](https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.en) does not permit sharing adapted material under that license alone. Whether the transformed lists and SRS outputs require additional permission depends on the applicable rights and the changes made.
+
+### APNIC attribution and terms
+
+APNIC is identified as a source by Clang. See the [APNIC RIR statistics specification](https://www.apnic.net/about-apnic/corporate-documents/documents/resource-guidelines/rir-statistics-exchange-format/) for public access and data interpretation. The specification does not state a blanket redistribution license. If the source includes APNIC WHOIS data, the [APNIC WHOIS acceptable use agreement](https://www.apnic.net/manage-ip/using-whois/bulk-access/copyright/) restricts copying and bulk redistribution. Confirm the source and applicable permissions before redistributing derived data.
 
 ## Aethersailor sources and index monitoring
 
@@ -37,7 +51,7 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
   - PROXY domain: [`Custom_Proxy_Domain.mrs`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Domain.mrs)
   - PROXY classical IP: [`Custom_Proxy_Classical_IP.yaml`](https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Proxy_Classical_IP.yaml)
 - Mapped MRS domain files are converted to text with Mihomo; classical YAML files are parsed into sing-box matchers. All selected categories and files enter the mapped DIRECT/PROXY sets, then are deduplicated and clipped by priority before compilation.
-- Direct sources include domain matchers, IPv4 CIDRs, source/destination ports, Steam CDN domain/IP entries, and non-standard destination port ranges. Proxy sources include domain matchers and IPv4 CIDRs. All IPv6 CIDRs from upstream sources are discarded; only the runtime template's global `::/0` reject remains. `upstream-direct-port.srs` retains `Custom_Port_Direct` as a fallback after all upstream domain and IP rules and before `route.final`. Broad non-standard destination-port ranges exclude 53, 80, 443, 3478, and 19302, even if a future upstream range includes them.
+- Direct sources include domain matchers, IPv4 CIDRs, source/destination ports, Steam CDN domain/IP entries, and non-standard destination port ranges. Proxy sources include domain matchers and IPv4 CIDRs. All IPv6 CIDRs from upstream sources are discarded; only the runtime template's global `::/0` reject remains. `upstream_direct_port.srs` retains `Custom_Port_Direct` as a fallback after all upstream domain and IP rules and before `route.final`. Broad non-standard destination-port ranges from `Custom_Port_Direct` exclude 53, 80, 443, 3478, and 19302, even if a future upstream range includes them. Explicit port rules from other providers retain their own values.
 
 ## Loyalsoldier GeoSite and GeoIP
 
@@ -58,4 +72,4 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 Pull requests build from committed [records](upstream/records/). Pushes to `sing-box`, manual runs on that branch and daily runs at 16:00 UTC refresh [snapshots](upstream/data/) and records together. The build verifies their manifest and the two review baselines before merging the committed records with [custom rules](custom/rules.json).
 
-Each successful build publishes the rendered template and up to 18 SRS files for 30 days. Each source and action has separate domain, IP and port sets. DNS and connection routing share the domain files. Empty sets and their references are omitted. The template assigns all actions. The artifact excludes intermediate data, binaries and personal settings.
+Each successful build publishes the rendered template and up to 18 SRS files for 30 days. Each source and action has separate domain, IP and port sets. DNS and connection routing share the domain files. Empty sets and their references are omitted. The template assigns all actions. The artifact includes the [runtime notices](licenses/artifact_notice.md) and license copies under `notices/`. It excludes intermediate data, binaries and personal settings.

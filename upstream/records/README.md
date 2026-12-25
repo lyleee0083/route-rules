@@ -23,7 +23,7 @@ Git preserves the original line endings under each provider directory in `upstre
 
 The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot_records -check` before compiling. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
 
-Both generation and verification replay the two Clang lists from raw snapshots and compare their normalized IPv4 records byte for byte. Each list must contain IPv4 prefixes. The adblock and mapped Aethersailor rule records must contain matchers, with exactly one matcher kind per rule. These checks apply to required inputs. A derived policy group can still be empty after filtering. Repository-generated rule and build records use rule-set version 2.
+Both generation and verification replay the two Clang lists from raw snapshots and compare their normalized IPv4 records byte for byte. Each list must contain IPv4 prefixes. The adblock and mapped Aethersailor rule records must contain matchers, with exactly one matcher kind per rule. The build also decompiles the committed adblock SRS using the verified sing-box release and runs `go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json` to compare the canonical result with the committed record. The sync job performs the same comparison before publication. These checks apply to required inputs. A derived policy group can still be empty after filtering. Repository-generated rule and build records use rule-set version 2.
 
 The sync job selects the latest published sing-box `vX.Y.Z-beta.N` prerelease by publication time across all release pages. It records `X.Y.Z-beta.N`. The Mihomo `Prerelease-Alpha` tag is updated in place, so the manifest records the `alpha-<commit>` version from the Linux AMD64 compatible asset name. Missing, ambiguous or unverified assets stop the workflow. Run `jq -L tools/release_check -ne -f tools/release_check/test.jq` to check release selection offline.
 
@@ -31,6 +31,6 @@ Before extracting the final SRS compiler, the build checks the recorded sing-box
 
 ## Updating
 
-A snapshot refresh still triggers this workflow. The sync job downloads raw sources, converts them into the records above, and commits changed snapshots and records. The build replays the two DAT files for verification and uses the committed records for the merge.
+A snapshot refresh still triggers this workflow. The sync job downloads raw sources, converts them into the records above, and checks the candidate Geo data and index against their accepted baselines before passing changed snapshots and records to the write-enabled job. The build replays the two DAT files and the adblock SRS for verification and uses the committed records for the merge.
 
 Raw snapshots remain available under `upstream/data/`. If a converter changes the records while the raw source is unchanged, the tool-version change and record diff make that transformation change visible.

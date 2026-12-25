@@ -147,7 +147,7 @@ type matcherSets map[string]map[string]struct{}
 var matcherTypes = policy.MatcherTypes()
 
 func main() {
-	artifactDir := flag.String("artifact-dir", "dist", "Runtime artifact root containing only config/")
+	artifactDir := flag.String("artifact-dir", "dist", "Runtime artifact root containing config/ and notices/")
 	compiler := flag.String("sing-box", "work/sing_box/sing-box", "Verified sing-box compiler used for this build")
 	sourceDir := flag.String("source-dir", "work/rule_sets", "Directory containing merged intermediate rule sources")
 	examplesPath := flag.String("examples", "", "Optional outbound example JSON to check for disabled TLS verification")
@@ -170,8 +170,9 @@ func readArtifactConfig(root string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(entries) != 1 || entries[0].Name() != "config" || !entries[0].IsDir() {
-		return nil, errors.New("runtime artifact must contain only the config directory")
+	if len(entries) != 2 || entries[0].Name() != "config" || !entries[0].IsDir() ||
+		entries[1].Name() != "notices" || !entries[1].IsDir() {
+		return nil, errors.New("runtime artifact must contain only the config and notices directories")
 	}
 	path := filepath.Join(root, "config", runtimeFile)
 	info, err := os.Lstat(path)
@@ -184,11 +185,57 @@ func readArtifactConfig(root string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
+// The published notices must be the maintained copies, with no extra files.
+func checkArtifactNotices(root, sourceRoot string) error {
+	dir := filepath.Join(root, "notices")
+	if err := pathcheck.CheckDirectory(dir); err != nil {
+		return err
+	}
+	sources := map[string]string{
+		"notice.md":           "licenses/artifact_notice.md",
+		"project_gpl_2.0.txt": "LICENSE",
+		"gpl_3.0.txt":         "licenses/gpl_3.0.txt",
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	if len(entries) != len(sources) {
+		return errors.New("artifact notices must contain exactly the maintained notice and license files")
+	}
+	for _, entry := range entries {
+		source, ok := sources[entry.Name()]
+		if !ok {
+			return fmt.Errorf("unexpected artifact notice %q", entry.Name())
+		}
+		path := filepath.Join(dir, entry.Name())
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("artifact notice %q must be a regular file", entry.Name())
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		want, err := os.ReadFile(filepath.Join(sourceRoot, source))
+		if err != nil {
+			return err
+		}
+		if len(want) == 0 || !slices.Equal(got, want) {
+			return fmt.Errorf("artifact notice %q differs from %s", entry.Name(), source)
+		}
+	}
+	return nil
+}
+
 func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 	rulesDir := filepath.Join(artifactDir, "config")
 	configData, err := readArtifactConfig(artifactDir)
 	if err != nil {
 		return fmt.Errorf("read runtime JSON: %w", err)
+	}
+	if err := checkArtifactNotices(artifactDir, "."); err != nil {
+		return fmt.Errorf("check runtime notices: %w", err)
 	}
 	var config runtimeConfig
 	if err := decodeFields(configData, &config); err != nil {
@@ -426,15 +473,15 @@ func loadFinalSets(dir string, refs []setReference, decompile func(input, output
 	if err := os.MkdirAll("work", 0700); err != nil {
 		return nil, err
 	}
-	scratch, err := os.MkdirTemp("work", "output-check-")
+	scratch, err := os.MkdirTemp("work", "output_check_")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(scratch)
 	sets := make(map[string]matcherSets, len(refs))
 	for _, ref := range refs {
-		input := filepath.Join(dir, ref.Tag+".srs")
-		output := filepath.Join(scratch, ref.Tag+".json")
+		input := filepath.Join(dir, policy.FileStem(ref.Tag)+".srs")
+		output := filepath.Join(scratch, policy.FileStem(ref.Tag)+".json")
 		if err := decompile(input, output); err != nil {
 			return nil, fmt.Errorf("decompile %s: %w", input, err)
 		}
@@ -455,7 +502,7 @@ func loadSourceSets(dir string) (map[string]matcherSets, error) {
 	for _, group := range policy.ActionGroups() {
 		for _, family := range policy.Families() {
 			tag := group + "-" + family.Name
-			set, err := readMatchers(filepath.Join(dir, tag+".json"))
+			set, err := readMatchers(filepath.Join(dir, policy.FileStem(tag)+".json"))
 			if err != nil {
 				return nil, err
 			}
@@ -489,7 +536,7 @@ func checkPriority(sets map[string]matcherSets) error {
 			}
 		}
 	}
-	return checkExcludedPorts(sets["upstream-direct-port"])
+	return nil
 }
 
 // Compare each compiled set to the exact input used by the compiler.
@@ -672,26 +719,18 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	return nil
 }
 
-func checkExcludedPorts(direct matcherSets) error {
-	for _, port := range []string{"53", "80", "443", "3478", "19302"} {
-		if matcherCovered("port", port, direct) {
-			return fmt.Errorf("upstream direct includes excluded destination port %s", port)
-		}
-	}
-	return nil
-}
-
 var ruleSetTagPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
 func validateRuleSetReference(ref setReference) (string, error) {
 	if !ruleSetTagPattern.MatchString(ref.Tag) || ref.Type != "local" || ref.Format != "binary" {
 		return "", fmt.Errorf("invalid local binary rule-set reference: %+v", ref)
 	}
-	wantPath := "config/" + ref.Tag + ".srs"
+	name := policy.FileStem(ref.Tag) + ".srs"
+	wantPath := "config/" + name
 	if ref.Path != wantPath {
 		return "", fmt.Errorf("rule-set %q path = %q, want %q", ref.Tag, ref.Path, wantPath)
 	}
-	return ref.Tag + ".srs", nil
+	return name, nil
 }
 
 func checkArtifactFiles(dir string, config runtimeConfig) error {

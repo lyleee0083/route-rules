@@ -18,6 +18,26 @@ func TestRejectDuplicateKeysBeforeNormalization(t *testing.T) {
 	}
 }
 
+func TestAdblockRecordReplay(t *testing.T) {
+	dir := t.TempDir()
+	decoded, record := filepath.Join(dir, "decoded.json"), filepath.Join(dir, "record.json")
+	if err := os.WriteFile(decoded, []byte(`{"version":3,"rules":[{"domain_suffix":["example.org"]}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCanonicalJSON(decoded, record); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkAdblockRecord(decoded, record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(record, []byte(`{"version":3,"rules":[{"domain_suffix":["other.org"]}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if checkAdblockRecord(decoded, record) == nil {
+		t.Fatal("accepted a record unrelated to the decoded snapshot")
+	}
+}
+
 func TestRejectAmbiguousManifest(t *testing.T) {
 	dir := t.TempDir()
 	for _, doc := range []string{`{"schema_version":1,"schema_version":2}`, `{"obsolete":true}`} {

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
 func TestCheckOutboundTLSRequiresCertificateVerification(t *testing.T) {
@@ -57,7 +59,7 @@ func TestCheckArtifactFilesRejectsMismatchedRuleSetFiles(t *testing.T) {
 func TestCheckArtifactFilesRejectsSymlinkedRuleSetFile(t *testing.T) {
 	config, rulesDir := makeReferenceFixture(t)
 	const tag = "custom-reject-domain"
-	output := filepath.Join(rulesDir, tag+".srs")
+	output := filepath.Join(rulesDir, policy.FileStem(tag)+".srs")
 	if err := os.Remove(output); err != nil {
 		t.Fatal(err)
 	}
@@ -92,6 +94,9 @@ func TestRuntimeArtifactLayout(t *testing.T) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(filepath.Join(root, "notices"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	config := filepath.Join(dir, runtimeFile)
 	if err := os.WriteFile(config, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
@@ -121,6 +126,9 @@ func TestRuntimeArtifactLayout(t *testing.T) {
 
 func TestRuntimeArtifactRejectsLinksBeforeReading(t *testing.T) {
 	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "notices"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	dir := filepath.Join(root, "config")
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, runtimeFile), []byte("{}"), 0600); err != nil {
@@ -146,12 +154,49 @@ func TestRuntimeArtifactRejectsLinksBeforeReading(t *testing.T) {
 	}
 }
 
+func TestArtifactNoticesMatchSources(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "notices")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, source := range map[string]string{
+		"notice.md":           "../../licenses/artifact_notice.md",
+		"project_gpl_2.0.txt": "../../LICENSE",
+		"gpl_3.0.txt":         "../../licenses/gpl_3.0.txt",
+	} {
+		data, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := checkArtifactNotices(root, "../.."); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "notice.md")
+	if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if checkArtifactNotices(root, "../..") == nil {
+		t.Fatal("accepted a modified notice")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if checkArtifactNotices(root, "../..") == nil {
+		t.Fatal("accepted a missing notice")
+	}
+}
+
 func TestCheckArtifactFilesRejectsEmptySRS(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, runtimeFile), []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "custom-direct-port.srs"), nil, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "custom_direct_port.srs"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkArtifactFiles(dir, runtimeConfigWithRuleSet("custom-direct-port")); err == nil {
@@ -164,7 +209,7 @@ func TestCheckArtifactFilesRejectsUnexpectedFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "sing_box_runtime.template.json"), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"custom-reject-domain.srs", "stale-rules.srs"} {
+	for _, name := range []string{"custom_reject_domain.srs", "stale_rules.srs"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("fixture"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -179,7 +224,7 @@ func runtimeConfigWithRuleSet(tag string) runtimeConfig {
 	var config runtimeConfig
 	config.Route.RuleSet = []setReference{{
 		Tag:    tag,
-		Path:   "config/" + tag + ".srs",
+		Path:   "config/" + policy.FileStem(tag) + ".srs",
 		Type:   "local",
 		Format: "binary",
 	}}
@@ -659,7 +704,7 @@ func TestRejectWrongMatcherFamily(t *testing.T) {
 	dir := t.TempDir()
 	write := func(tag, rules string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, tag+".json"), []byte(`{"version":2,"rules":`+rules+"}"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, policy.FileStem(tag)+".json"), []byte(`{"version":2,"rules":`+rules+"}"), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -682,16 +727,13 @@ func TestRejectWrongMatcherFamily(t *testing.T) {
 	}
 }
 
-func TestExcludedPortsOnlyApplyToDestinations(t *testing.T) {
+func TestPriorityAllowsExplicitProviderPorts(t *testing.T) {
 	for _, port := range []string{"53", "80", "443", "3478", "19302"} {
 		set := newMatcherSets()
 		set["source_port"][port] = struct{}{}
-		if err := checkExcludedPorts(set); err != nil {
+		set["port"][port] = struct{}{}
+		if err := checkPriority(map[string]matcherSets{"upstream-direct-port": set}); err != nil {
 			t.Fatal(err)
-		}
-		set["port_range"][port+":"+port] = struct{}{}
-		if checkExcludedPorts(set) == nil {
-			t.Fatal("missed excluded destination " + port)
 		}
 	}
 }
@@ -735,7 +777,7 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 	if err := os.MkdirAll("config", 0700); err != nil {
 		t.Fatal(err)
 	}
-	input := filepath.Join("config", tag+".srs")
+	input := filepath.Join("config", policy.FileStem(tag)+".srs")
 	// Use a stand-in decoder so the test needs no downloaded executable.
 	decode := func(src, dst string) error {
 		if src != input {

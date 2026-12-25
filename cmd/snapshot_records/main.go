@@ -64,11 +64,17 @@ func main() {
 	singBoxSHA256 := flag.String("sing-box-sha256", "", "SHA-256 of the sing-box release asset used")
 	mihomoSHA256 := flag.String("mihomo-sha256", "", "SHA-256 of the Mihomo release asset used")
 	check := flag.Bool("check", false, "Verify raw snapshots and records against the committed manifest")
+	checkAdblock := flag.String("check-adblock-json", "", "Also compare the adblock record with a verified sing-box decompilation")
 	flag.Parse()
 
 	var err error
 	if *check {
 		err = checkManifest(*dataDir, *recordsDir)
+		if err == nil && *checkAdblock != "" {
+			err = checkAdblockRecord(*checkAdblock, filepath.Join(*recordsDir, "217heidai", "ad_block_sing_box.json"))
+		}
+	} else if *checkAdblock != "" {
+		err = errors.New("-check-adblock-json requires -check")
 	} else if !validSHA256(*singBoxSHA256) || !validSHA256(*mihomoSHA256) {
 		err = errors.New("valid -sing-box-sha256/-mihomo-sha256 values are required when generating records")
 	} else {
@@ -346,16 +352,51 @@ func normalizeCIDRs(input, output string) error {
 	return os.WriteFile(output, data, 0o644)
 }
 
-func writeCanonicalJSON(input, output string) error {
+func canonicalJSON(input string) ([]byte, error) {
 	data, err := os.ReadFile(input)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var value any
 	if err := jsonv2.Unmarshal(data, &value); err != nil {
+		return nil, err
+	}
+	encoded, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(encoded, '\n'), nil
+}
+
+func writeCanonicalJSON(input, output string) error {
+	data, err := canonicalJSON(input)
+	if err != nil {
 		return err
 	}
-	return writeJSON(output, value)
+	return writeFile(output, data)
+}
+
+// Compare the committed record with the exact output of the verified compiler.
+func checkAdblockRecord(decoded, record string) error {
+	want, err := canonicalJSON(decoded)
+	if err != nil {
+		return fmt.Errorf("read decompiled adblock snapshot: %w", err)
+	}
+	got, err := os.ReadFile(record)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(got, want) {
+		return fmt.Errorf("%s differs from the decompiled adblock snapshot", record)
+	}
+	return nil
+}
+
+func writeFile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 func writeJSON(path string, value any) error {

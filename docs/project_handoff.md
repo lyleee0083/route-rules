@@ -1,10 +1,18 @@
 # Project handoff
 
+## Checkout and verification
+
+The 2026-12-25 review started on `sing-box` at `c878446a9aa898ac977a0fcaff4e730a4e4dfc9e`. The review fixes were checked again after syncing the snapshots at `94342de`.
+
+Go tests and vet passed with Go 1.27.5. The snapshot manifest, adblock replay, index and Geo checks passed. A local integration check compiled 11 nonempty rule sets with the recorded sing-box release, then passed the configuration and artifact checks. The updated GitHub Actions workflow had not yet run for these changes at the time of review.
+
+After the changes are committed through the normal review process, run the [build workflow](../.github/workflows/build.yml) and verify the artifact for that source revision. Review any candidate Geo or index reports before accepting a new baseline. The source channel and redistribution permissions for Clang-derived data remain unverified. See the [upstream notice](../upstream_notice.md#china-ipv4-direct-sources) before public distribution.
+
 ## Build and review
 
-The active branch is `sing-box`. Use the [build workflow](../.github/workflows/build.yml) and [Actions history](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml) to identify the build revision. Push and scheduled runs can commit updated snapshots before compiling, so use the source SHA in the artifact name. Download the runtime artifact with the pattern `route-rules-<source SHA>-build-<run ID>-<attempt>`.
+The active branch is `sing-box`. Use the [build workflow](../.github/workflows/build.yml) and [Actions history](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml) to identify the build revision. Push and scheduled runs can commit updated snapshots before compiling, so use the source SHA in the artifact name. Download the runtime artifact with the pattern `route_rules_<source SHA>_build_<run ID>_<attempt>`.
 
-Pull requests build from committed records with read-only permissions. For upstream changes, review the Loyalsoldier geodata and Aethersailor index reports before accepting new baselines. See [upstream mapping](../upstream/README.md) and the [record manifest](../upstream/records/README.md).
+Pull requests build from committed records with read-only permissions. The sync job reviews candidate Loyalsoldier geodata and the Aethersailor index before the write-enabled job can publish snapshots. Review the reports before accepting new baselines. See [upstream mapping](../upstream/README.md) and the [record manifest](../upstream/records/README.md).
 
 ## Invariants
 
