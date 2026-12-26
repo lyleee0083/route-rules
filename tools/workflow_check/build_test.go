@@ -82,3 +82,23 @@ func TestRuntimeValidationAndPrivacyGates(t *testing.T) {
 		t.Fatalf("candidate and committed builds must use the same validator, found %d", got)
 	}
 }
+
+func TestArchiveAndCheckoutGates(t *testing.T) {
+	data, err := os.ReadFile("../../.github/workflows/build.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(data)
+	if strings.Count(workflow, "go run ./tools/release_check ") != 3 || strings.Contains(workflow, "tar -x") || strings.Contains(workflow, "gzip -d") {
+		t.Error("all three executable downloads must use the checked unpacker")
+	}
+	for _, gate := range []string{
+		"skip-decompress: true", "digest-mismatch: error", "steps.snapshots.outputs.artifact-digest",
+		"needs.sync-upstream.outputs.artifact_sha256", "git write-tree", "git rev-parse HEAD^{tree}",
+		"git rev-parse HEAD^", "test \"$actual\" = \"$EXPECTED_SHA\"",
+	} {
+		if !strings.Contains(workflow, gate) {
+			t.Errorf("missing gate %q", gate)
+		}
+	}
+}

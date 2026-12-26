@@ -9,13 +9,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
@@ -77,10 +77,7 @@ func run(currentPath, baselinePath, policyPath, reportPath, recordPath string, i
 	}
 	added, removed := diffEntries(baseline, current)
 	report := renderReport(added, removed, unmapped, stale)
-	if err := os.MkdirAll(filepath.Dir(reportPath), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(reportPath, []byte(report), 0o644); err != nil {
+	if err := pathcheck.WriteFile(reportPath, []byte(report)); err != nil {
 		return err
 	}
 	if summaryPath := os.Getenv("GITHUB_STEP_SUMMARY"); summaryPath != "" {
@@ -318,8 +315,5 @@ func writeManifest(path string, entries []entry) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return pathcheck.WriteFile(path, append(data, '\n'))
 }

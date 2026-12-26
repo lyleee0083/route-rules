@@ -129,7 +129,7 @@ func TestCommittedClassicalYAMLRecords(t *testing.T) {
 		if err := addClassicalYAML(source, got, nil, true); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		out := filepath.Join(t.TempDir(), name+".json")
+		out := filepath.Join(t.TempDir(), recordpath.ForSource(name))
 		if err := writeRuleSet(out, got); err != nil {
 			t.Fatal(err)
 		}

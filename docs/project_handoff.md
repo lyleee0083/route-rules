@@ -1,20 +1,19 @@
 # Project handoff
 
-## Checkout and verification
+## Current state
 
-The latest verified code revision is `ddb6f8bcdeaf0e71167369fd5e14e1af5c370c0c` on `sing-box`. [Actions run 179](https://github.com/lyleee0083/route-rules/actions/runs/51722168035) completed all four jobs successfully and built that revision without a new snapshot commit.
+Updated 2026-12-26 UTC. The active branch is `sing-box`. Start with the [repository instructions](../AGENTS.md) and the [acceptance checklist](rules/checklist.md). The [build workflow](../.github/workflows/build.yml) validates release downloads, snapshot ZIP contents, staged Git blobs, the published tree and the final checkout. See [publication checks](architecture.md#publication-checks).
 
-The [runtime artifact](https://github.com/lyleee0083/route-rules/actions/runs/51722168035/artifacts/17824120737) is named `route_rules_ddb6f8bcdeaf0e71167369fd5e14e1af5c370c0c_build_51722168035_1`. Its ZIP SHA-256 is `15cdaa28f40e11bce1f8faac2a0c5b508cc05bde31fe5e9a246fc59a09aad64f`. The archive contains 11 nonempty SRS files, one configuration and three notice files. The configuration references match the SRS files. The Geo and index review artifacts were also downloaded and their SHA-256 digests verified. The index report found no semantic changes.
+For the latest [Actions run](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml), verify all required jobs and match the source SHA in `route_rules_<source SHA>_build_<run ID>_<attempt>` to the actual build checkout. The synchronization job can advance the branch after the triggering push. Verify the ZIP digest and [runtime files](runtime_configuration.md#files-and-local-use) before use. Device operation and recovery remain unverified.
 
-The current changes validate Clang snapshots as IPv4 CIDR lines, enforce the public outbound placeholders and options, and verify both tool release assets against GitHub metadata. Regression tests cover private text, modified outbound options and release mismatches. Candidate snapshots must pass the same runtime build and artifact checks as the committed build before the write-enabled job can publish them. The notices identify Clang as the source for this project's non-commercial public distribution and retain the IPNetDB and APNIC provenance notes.
+## Local verification
 
-Go tests, vet, snapshot and policy checks, and a temporary integration build passed locally. The source check also passed against live GitHub release metadata. Local outputs are for testing only. Device operation and recovery remain unverified.
+The audit used `cbfe5b7d6b63cae11cffe60421bcf44bf5a60dde` as its comparison baseline. Rerun the [local checks](../README.md#本地检查) after snapshot or tool changes. If Geo coverage or the source index changes, inspect the [review reports](../upstream/README.md#review) before accepting any baseline update.
 
-## Build and review
-
-The active branch is `sing-box`. Use the [build workflow](../.github/workflows/build.yml) and [Actions history](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml) to identify the build revision. Push and scheduled runs can commit updated snapshots before compiling, so use the source SHA in the artifact name. Download the runtime artifact with the pattern `route_rules_<source SHA>_build_<run ID>_<attempt>`.
-
-Pull requests build from committed records with read-only permissions. The sync job reviews candidate Loyalsoldier geodata and the Aethersailor index, verifies source provenance and privacy checks, and validates the complete runtime artifact before the write-enabled job can publish snapshots. Review the reports before accepting new baselines. See [upstream mapping](../upstream/README.md) and the [record manifest](../upstream/records/README.md).
+- On Linux AMD64 with Go 1.27.5, `go mod verify`, `go vet ./...` and the [local checks](../README.md#本地检查) passed. All 20 packages passed with no skipped tests. The index retained 63 declarations. The Geo audit verified release `202612252203` with 56 selectors, 63 boundaries and 356 directional coverage relationships.
+- `go run ./tools/source_check` verified eight pinned GitHub snapshots, two DAT files and both tool releases. Replaying the retained inputs with the [recorded tools](../upstream/records/manifest.json) reproduced all 15 data records and the manifest byte for byte.
+- Temporary integration tests compared the baseline with the working tree. All 18 compiler inputs and 15 runtime files matched by name, mode and SHA-256. The runtime package contained 11 nonempty SRS files, one configuration and three notices.
+- A disposable checkout exercised the workflow's snapshot validation and commit steps with both changed and unchanged inputs. The changed tree matched the baseline tree, unchanged input produced no commit, and incorrect archive digests and checkout revisions were rejected. The test had no publication remote.
 
 ## Invariants
 

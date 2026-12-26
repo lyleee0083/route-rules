@@ -1,0 +1,83 @@
+package workflowcheck
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestBuildTriggersAndPermissions(t *testing.T) {
+	data, err := os.ReadFile("../../.github/workflows/build.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(data)
+	for _, event := range []string{"pull_request", "push"} {
+		_, body, ok := strings.Cut(workflow, "\n  "+event+":\n")
+		if !ok {
+			t.Fatalf("missing trigger %s", event)
+		}
+		body = regexp.MustCompile(`(?m)^  [a-z_]+:`).Split(body, 2)[0]
+		for _, path := range []string{
+			".gitattributes", ".gitignore", ".github/workflows/build.yml",
+			"AGENTS.md", "README.md", "LICENSE", "go.mod", "go.sum",
+			"cmd/**", "internal/**", "tools/**", "config/**", "custom/**",
+			"upstream/**", "docs/**", "licenses/**", "upstream_notice.md",
+		} {
+			if !strings.Contains(body, "      - \""+path+"\"") {
+				t.Errorf("%s does not cover %s", event, path)
+			}
+		}
+	}
+	pin := regexp.MustCompile(`^uses: actions/[a-z-]+@[a-f0-9]{40}(?: |$)`)
+	for _, line := range strings.Split(workflow, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "uses:") && !pin.MatchString(line) {
+			t.Errorf("unverified action pin: %s", line)
+		}
+	}
+	_, publisher, _ := strings.Cut(workflow, "\n  commit-upstream:\n")
+	publisher, build, _ := strings.Cut(publisher, "\n  build:\n")
+	for _, line := range strings.Split(build, "\n") {
+		if strings.Contains(line, "GH_TOKEN:") && !strings.Contains(line, "github.event_name != 'pull_request'") {
+			t.Error("the PR build must not pass credentials to repository commands")
+		}
+	}
+	if strings.Count(workflow, "contents: write") != 1 || !strings.Contains(publisher, "contents: write") || !strings.Contains(publisher, "github.ref == 'refs/heads/sing-box'") {
+		t.Error("only the branch publication job may write")
+	}
+}
+
+func TestRuntimeOutputGuards(t *testing.T) {
+	script, err := filepath.Abs("../build_runtime.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "dist"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dist", "previous"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ dir, message string }{
+		{"dist", "empty artifact directory"},
+		{"work/rule_sets", "separate from compiler inputs"},
+		{"work/../other", "cannot contain traversal"},
+		{"outside", "under work/ or dist/"},
+	} {
+		cmd := exec.Command("bash", script)
+		cmd.Dir = root
+		cmd.Env = append(cmd.Environ(), "BUILD_WORK_DIR=work", "SING_BOX_COMPILER="+script, "ARTIFACT_DIR="+tc.dir)
+		out, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(out), tc.message) {
+			t.Errorf("unexpected result for %s: %v %s", tc.dir, err, out)
+		}
+	}
+	if files, err := os.ReadDir(root); err != nil || len(files) != 1 {
+		t.Fatal("failed preflight changed build tree")
+	}
+}

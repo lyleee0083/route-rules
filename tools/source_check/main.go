@@ -4,7 +4,7 @@ package main
 import (
 	"crypto/sha1"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"io"
@@ -208,7 +208,9 @@ func getMetadata(client *http.Client, endpoint, token string, dst any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("GitHub returned HTTP %d", resp.StatusCode)
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(dst); err != nil {
+	const limit = 4 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(data) > limit || json.Unmarshal(data, dst) != nil {
 		return fmt.Errorf("invalid GitHub metadata")
 	}
 	return nil
@@ -232,7 +234,7 @@ func verifyRelease(client *http.Client, base, token, dataDir string) error {
 		Tag    string            `json:"tag"`
 		SHA256 map[string]string `json:"sha256"`
 	}
-	if err := json.Unmarshal(data, &record); err != nil || !releasePattern.MatchString(record.Tag) || len(record.SHA256) != 2 {
+	if err := json.Unmarshal(data, &record, json.RejectUnknownMembers(true)); err != nil || !releasePattern.MatchString(record.Tag) || len(record.SHA256) != 2 {
 		return fmt.Errorf("invalid release record")
 	}
 	var release struct {

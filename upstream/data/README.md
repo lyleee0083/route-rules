@@ -15,7 +15,7 @@ This directory stores retained raw upstream snapshots, not the build inputs. Git
 
 The mapped Aethersailor rule data is attributed to Aethersailor and identified by GitHub as [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). This project converts selected inputs to sing-box matchers, normalizes and deduplicates them, applies its fixed action priority, and compiles SRS output. Adapted Aethersailor rule data is shared under CC BY-SA 4.0.
 
-These are source snapshots, not generated SRS outputs. Build intermediates remain temporary, and the downloadable build Artifact contains only the runtime JSON and non-empty SRS files.
+The build keeps intermediate files separate from these snapshots. The downloadable runtime artifact contains the rendered JSON and nonempty SRS files under `config/`, plus attribution and license files under `notices/`.
 
 Stored filenames use lowercase underscores. The exact upstream filenames remain in the fixed policy, release metadata and the provenance table below. The Loyalsoldier release metadata is generated from the GitHub release response and the DAT files are verified against its asset digests. Raw file contents are unchanged.
 

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
@@ -210,11 +211,8 @@ func (d *Data) read(kind string, data []byte) error {
 }
 
 func (d *Data) WriteRecords(dir string) error {
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
 	for name, content := range d.records {
-		if err := os.WriteFile(filepath.Join(dir, name), content, 0644); err != nil {
+		if err := pathcheck.WriteFile(filepath.Join(dir, name), content); err != nil {
 			return err
 		}
 	}

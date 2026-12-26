@@ -1,5 +1,8 @@
 /dist/
 /work/
-/config/sing-box.local.json
-/config/sing-box.android.json
 /config/*.srs
+
+# Only the sanitized public template and examples belong in version control.
+/config/*.json
+!/config/sing_box_runtime.template.json
+!/config/sing_box_outbound_examples.json

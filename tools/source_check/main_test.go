@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -156,5 +158,18 @@ func TestVerifyToolReleases(t *testing.T) {
 				t.Fatalf("verifyToolReleases: %v", err)
 			}
 		})
+	}
+}
+
+func TestRejectAmbiguousMetadata(t *testing.T) {
+	for _, data := range []string{`{"type":"file","type":"file"}`, `{"type":"file"} {}`, `{}` + strings.Repeat(" ", 4<<20)} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, data)
+		}))
+		err := getMetadata(server.Client(), server.URL, "", &blobMetadata{})
+		server.Close()
+		if err == nil {
+			t.Errorf("accepted invalid metadata (%d bytes)", len(data))
+		}
 	}
 }

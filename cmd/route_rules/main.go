@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -14,7 +15,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lyleee0083/route-rules/internal/clang_cidr"
 	"github.com/lyleee0083/route-rules/internal/domain_match"
+	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
@@ -135,7 +138,7 @@ func writeSourceRuleSet(path string, sets matcherSets) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(path, append(encoded, '\n'))
+	return pathcheck.WriteFile(path, append(encoded, '\n'))
 }
 
 func readDirectCN(paths []string) (matcherSets, error) {
@@ -145,16 +148,12 @@ func readDirectCN(paths []string) (matcherSets, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read direct IP upstream %s: %w", path, err)
 		}
-		for lineNumber, raw := range strings.Split(string(data), "\n") {
-			value := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
-			if value == "" || strings.HasPrefix(value, "#") {
-				continue
-			}
-			normalized, err := normalize("ip_cidr", value)
-			if err != nil {
-				return nil, fmt.Errorf("%s:%d: %w", path, lineNumber+1, err)
-			}
-			sets.add("ip_cidr", normalized)
+		canonical, err := clangcidr.Normalize(bytes.NewReader(data))
+		if err != nil {
+			return nil, fmt.Errorf("validate %s: %w", path, err)
+		}
+		for line := range strings.Lines(string(canonical)) {
+			sets.add("ip_cidr", strings.TrimSuffix(line, "\n"))
 		}
 	}
 	return sets, nil
@@ -629,11 +628,4 @@ func normalize(typeName, raw string) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported matcher type %q", typeName)
 	}
-}
-
-func writeFile(path string, content []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, content, 0o644)
 }

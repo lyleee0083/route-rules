@@ -1,6 +1,6 @@
 # route-rules
 
-[![Build](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml/badge.svg?branch=sing-box)](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml)
+[![构建状态](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml/badge.svg?branch=sing-box)](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml)
 
 为 sing-box TUN 提供一份脱敏运行配置，并把仓库自定义策略与经过审查的上游规则编译为可下载的 `.srs` 规则集。
 
@@ -42,9 +42,12 @@ Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准�
 
 工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验，不同步或提交上游更新。同步任务保留原始快照并生成可读记录，先通过 Geo 和索引审查，再由独立任务提交。分支构建任务校验记录清单后从已提交的记录构建。
 
-本地检查需要 `go.mod` 指定的 Go 1.27。以下命令可在仓库根目录运行，正式的 Linux AMD64 构建由 GitHub Actions 执行。
+### 本地检查
+
+在仓库根目录使用 [go.mod](go.mod) 指定的 Go 1.27、Bash、Python 3 和 jq 运行以下命令。首次运行需要下载依赖。索引和 Geo 审查报告会写入 `work/`。正式的 Linux AMD64 构建由 GitHub Actions 执行。
 
 ```sh
+jq -L tools/release_check -ne -f tools/release_check/release_test.jq
 go test ./...
 go vet ./...
 go run ./cmd/snapshot_records -check
@@ -55,14 +58,24 @@ go run ./tools/snapshot_privacy -root upstream/records
 go run ./tools/geo_data_check
 ```
 
+联网校验可运行 `go run ./tools/source_check`，核对 GitHub 快照、DAT 文件和两项工具的发布摘要。PR 构建通过公开接口校验，可能受匿名请求频率限制。若 Mihomo 的滚动版本已更新，须等待新的快照同步通过审查。
+
+### 正式构建与下载
+
 同步时按发布时间选择 sing-box 最新官方 Beta，并使用 Mihomo 官方 `Prerelease-Alpha` 下的当前构建。两者均在解压前按对应发布元数据校验 SHA-256，校验失败会停止构建。最终编译固定使用本次同步记录的 sing-box Beta。具体版本与摘要记入 `upstream/records/manifest.json`。
 
-从 [GitHub Actions](https://github.com/lyleee0083/route-rules/actions) 中选择 `sing-box` 分支最近一次成功的发布构建，下载 `route_rules_<构建提交>_build_<运行 ID>_<尝试次数>`。名称带 `review` 的文件是审查报告。工件保留 30 天，包含 `config/` 下的运行配置和非空 SRS 文件，以及 `notices/` 下的许可和署名。规则文件按 `来源_动作_类型` 命名，请保留目录结构并使用同一次构建的配置和规则集。旧版工件使用连字符文件名，升级时请一并替换配置和 SRS。
+1. 在 [构建工作流](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml) 中选择 `sing-box` 分支的成功构建，确认校验、同步、提交和构建任务全部通过。
+2. 下载 `route_rules_<构建提交>_build_<运行 ID>_<尝试次数>`，核对工件名中的提交与 `build` 任务实际检出的提交。同步可能产生新提交。名称带 `review` 的工件是审查报告。运行工件保留 30 天。
+3. 将下载的 ZIP 文件的 SHA-256 与该次运行记录的工件摘要比对。解压后检查 `config/` 中的 `sing_box_runtime.template.json` 和它引用的每个 SRS 文件，以及 `notices/` 中的署名和许可文件。
+
+规则文件按 `来源_动作_类型` 命名。请保留目录结构并使用同一次构建的配置和规则集。
 
 ## 仓库结构
 
 | 路径 | 职责 |
 | --- | --- |
+| [AGENTS.md](AGENTS.md) | 项目约束、阅读顺序和任务指引入口 |
+| [docs/rules/](docs/rules/) | 开发、审查、构建和交接等任务的操作规范 |
 | `config/` | 运行配置模板、脱敏出站示例及构建工件路径 |
 | `custom/` | 仓库维护的自定义规则输入 |
 | `cmd/` | 上游导入、记录转换和规则合并命令 |
@@ -78,7 +91,9 @@ go run ./tools/geo_data_check
 
 ## 配置说明
 
-运行模板使用 `native` TUN DNS，只把发往 `172.19.0.2:53` 的查询交给 sing-box DNS 模块，不会重定向其他 DNS 地址。`AAAA` 查询直接返回空 `NOERROR`；其余查询中，reject 域名返回 `REFUSED`；direct 域名使用 AliDNS DoH；proxy 和未分类域名使用经 `PROXY` 的 Cloudflare DoH。个人订阅、真实节点及认证信息只应放在本地副本中。
+使用前请在本地副本中替换示例节点，保留规则集的相对路径。个人订阅、真实节点及认证信息只应放在本地副本中。若在仓库中测试，可用已忽略的 `config/sing_box_runtime_local.json` 保存个人配置，切勿直接修改公开模板来保存节点信息。
+
+运行模板使用 `native` TUN DNS，只把发往 `172.19.0.2:53` 的查询交给 sing-box DNS 模块，不会重定向其他 DNS 地址。`AAAA` 查询直接返回空 `NOERROR`。其余查询中，reject 域名返回 `REFUSED`，direct 域名使用 AliDNS DoH，proxy 和未分类域名使用经 `PROXY` 的 Cloudflare DoH。
 
 - [项目架构](docs/architecture.md)
 - [运行配置说明](docs/runtime_configuration.md)

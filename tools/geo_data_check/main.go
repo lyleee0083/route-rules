@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/geo_data"
+	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/record_path"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
@@ -35,11 +36,7 @@ func main() {
 	} else {
 		report.WriteString("\nReview passed.\n")
 	}
-	if e := os.MkdirAll(filepath.Dir(*reportPath), 0755); e != nil {
-		err = errors.Join(err, e)
-	} else {
-		err = errors.Join(err, os.WriteFile(*reportPath, []byte(report.String()), 0644))
-	}
+	err = errors.Join(err, pathcheck.WriteFile(*reportPath, []byte(report.String())))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "geodata-check:", err)
 		os.Exit(1)
@@ -70,7 +67,7 @@ func run(path string, init bool, report *strings.Builder) error {
 	}
 	encoded = append(encoded, '\n')
 	if init {
-		return os.WriteFile(path, encoded, 0644)
+		return pathcheck.WriteFile(path, encoded)
 	}
 	old, err := os.ReadFile(path)
 	if err != nil {

@@ -54,7 +54,9 @@ func TestValidateArtifactRejectsSymlinks(t *testing.T) {
 
 func TestValidateArtifactRejectsSpecialFiles(t *testing.T) {
 	root := makeArtifact(t)
-	path := filepath.Join(root, "data", "socket")
+	// Unix socket addresses are short even when the test root is a long CI path.
+	t.Chdir(root)
+	path := filepath.Join("data", "socket")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Skipf("Unix sockets are unavailable: %v", err)
@@ -160,5 +162,16 @@ func writeArtifactFile(t *testing.T, root, name, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRejectRedirectedArtifactParent(t *testing.T) {
+	root := makeArtifact(t)
+	link := filepath.Join(t.TempDir(), "redirect")
+	if err := os.Symlink(filepath.Dir(root), link); err != nil {
+		t.Skip(err)
+	}
+	if err := validateArtifact(filepath.Join(link, filepath.Base(root))); err == nil {
+		t.Fatal("accepted an artifact under a linked directory")
 	}
 }

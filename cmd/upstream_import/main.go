@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/geo_data"
+	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/record_path"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
@@ -429,10 +430,7 @@ func writeRuleSet(path string, values sets) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(encoded, '\n'), 0o644)
+	return pathcheck.WriteFile(path, append(encoded, '\n'))
 }
 
 func toPorts(values []string) []uint16 {

@@ -71,7 +71,7 @@ jobs:
           cache: false
 
       - name: Test prerelease selection and asset checks
-        run: jq -L tools/release_check -ne -f tools/release_check/test.jq
+        run: jq -L tools/release_check -ne -f tools/release_check/release_test.jq
 
       - name: Run Go tests
         run: go test ./...
@@ -105,6 +105,7 @@ jobs:
       contents: read
     outputs:
       artifact_name: ${{ steps.artifact.outputs.name }}
+      artifact_sha256: ${{ steps.snapshots.outputs.artifact-digest }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -128,6 +129,7 @@ jobs:
               --retry 3 --retry-delay 2 --retry-connrefused \
               --fail --location --silent --show-error "$@"
           }
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p work/upstream
           aether_sailor_revision="$(gh api repos/Aethersailor/Custom_OpenClash_Rules/commits/main --jq .sha)"
           adblock_revision="$(gh api repos/217heidai/adblockfilters/commits/dist --jq .sha)"
@@ -149,7 +151,7 @@ jobs:
             --output work/all_cn_apnic.txt
           release_json="$(download \
             -H 'Accept: application/vnd.github+json' \
-            -H "Authorization: Bearer $GH_TOKEN" \
+            -H @- <<<"Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest)"
           unset GH_TOKEN
           rules_data_release="$(jq -er '.tag_name' <<<"$release_json")"
@@ -160,13 +162,14 @@ jobs:
               sort_by(.name) | map({key: .name, value: (.digest | ltrimstr("sha256:"))}) | from_entries)
           }' <<<"$release_json" > work/release.json
           for name in geosite.dat geoip.dat; do
+            local_name="geo_${name#geo}"
             url="https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${rules_data_release}/${name}"
-            download "$url" --output "work/$name"
-            download "$url.sha256sum" --output "work/$name.sha256sum"
+            download "$url" --output "work/$local_name"
+            download "$url.sha256sum" --output "work/$local_name.sha256sum"
             digest="$(jq -er --arg name "$name" '.sha256[$name]' work/release.json)"
             [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
-            test "$(awk 'NR==1 {print $1}' "work/$name.sha256sum")" = "$digest"
-            printf '%s  %s\n' "$digest" "work/$name" | sha256sum --check
+            test "$(awk 'NR==1 {print $1}' "work/$local_name.sha256sum")" = "$digest"
+            printf '%s  %s\n' "$digest" "work/$local_name" | sha256sum --check
           done
           while IFS='|' read -r name url; do
             download "$url" --output "work/upstream/${name,,}"
@@ -186,8 +189,8 @@ jobs:
           cp work/ad_block_sing_box.srs upstream/data/217_heidai/ad_block_sing_box.srs
           cp work/all_cn.txt upstream/data/clang/all_cn.txt
           cp work/all_cn_apnic.txt upstream/data/clang/all_cn_apnic.txt
-          cp work/geosite.dat upstream/data/loyal_soldier/geo_site.dat
-          cp work/geoip.dat upstream/data/loyal_soldier/geo_ip.dat
+          cp work/geo_site.dat upstream/data/loyal_soldier/geo_site.dat
+          cp work/geo_ip.dat upstream/data/loyal_soldier/geo_ip.dat
           cp work/release.json upstream/data/loyal_soldier/release.json
           cp work/aether_sailor_index.ini upstream/data/aether_sailor/custom_clash_full.ini
           cp work/upstream/custom_direct_domain.mrs upstream/data/aether_sailor/rule/custom_direct_domain.mrs
@@ -227,13 +230,12 @@ jobs:
           sing_box_version="$(jq -er .version <<<"$sing_box")"
           sing_box_asset="$(jq -er .asset <<<"$sing_box")"
           sing_box_sha256="$(jq -er .sha256 <<<"$sing_box")"
-          mkdir -p work/sing_box
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v$sing_box_version/$sing_box_asset" \
             --output work/sing_box.tar.gz
-          printf '%s  %s\n' "$sing_box_sha256" work/sing_box.tar.gz | sha256sum --check
-          tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing_box
-          work/sing_box/sing-box version
+          go run ./tools/release_check -archive work/sing_box.tar.gz -sha256 "$sing_box_sha256" \
+            -version "$sing_box_version" -output work/sing_box/sing_box
+          work/sing_box/sing_box version
 
           mihomo_version="$(jq -er .version <<<"$mihomo")"
           mihomo_asset="$(jq -er .asset <<<"$mihomo")"
@@ -241,9 +243,8 @@ jobs:
           download \
             "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/$mihomo_asset" \
             --output work/mihomo.gz
-          printf '%s  %s\n' "$mihomo_sha256" work/mihomo.gz | sha256sum --check
-          gzip -dc work/mihomo.gz > work/mihomo
-          chmod +x work/mihomo
+          go run ./tools/release_check -archive work/mihomo.gz -sha256 "$mihomo_sha256" \
+            -version "$mihomo_version" -output work/mihomo
           work/mihomo -v
           echo "SING_BOX_VERSION=$sing_box_version" >> "$GITHUB_ENV"
           echo "MIHOMO_VERSION=$mihomo_version" >> "$GITHUB_ENV"
@@ -254,7 +255,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p upstream/records work/rule_sets
-          work/sing_box/sing-box rule-set decompile work/ad_block_sing_box.srs -o work/ad_block_sing_box.json
+          work/sing_box/sing_box rule-set decompile work/ad_block_sing_box.srs -o work/ad_block_sing_box.json
           for name in Custom_Direct_Domain Custom_Proxy_Domain; do
             work/mihomo convert-ruleset domain mrs \
               "work/upstream/${name,,}.mrs" "work/upstream/${name,,}.mrs.txt"
@@ -321,7 +322,7 @@ jobs:
 
       - name: Build and validate candidate runtime artifact
         env:
-          SING_BOX_COMPILER: ${{ github.workspace }}/work/sing_box/sing-box
+          SING_BOX_COMPILER: ${{ github.workspace }}/work/sing_box/sing_box
           BUILD_WORK_DIR: work/candidate_runtime
           ARTIFACT_DIR: work/candidate_runtime/artifact
         run: bash tools/build_runtime.sh
@@ -333,6 +334,7 @@ jobs:
           echo "name=route_rules_${GITHUB_SHA}_sync_upstream_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
 
       - name: Upload generated upstream snapshots and records
+        id: snapshots
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ steps.artifact.outputs.name }}
@@ -369,45 +371,66 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.sync-upstream.outputs.artifact_name }}
-          path: work/upstream_artifact
+          path: work/download
+          skip-decompress: true
+          digest-mismatch: error
 
       - name: Validate and stage upstream snapshots and records
+        env:
+          ARTIFACT_SHA256: ${{ needs.sync-upstream.outputs.artifact_sha256 }}
         run: |
           set -euo pipefail
-          go run ./tools/upstream_artifact_check -root work/upstream_artifact
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          go run ./tools/upstream_artifact_check -download-dir work/download \
+            -sha256 "$ARTIFACT_SHA256" -root work/upstream_artifact
+          go run ./cmd/snapshot_records -check -data-dir work/upstream_artifact/data \
+            -records-dir work/upstream_artifact/records
+          go run ./tools/snapshot_privacy -root work/upstream_artifact
 
-          rm -rf upstream/data upstream/records
-          mkdir -p upstream/data upstream/records
-          cp -a work/upstream_artifact/data/. upstream/data/
-          cp -a work/upstream_artifact/records/. upstream/records/
-          go run ./cmd/snapshot_records -check
-          git add -A -- upstream/data upstream/records
+          cp -R work/upstream_artifact/data/. upstream/data/
+          cp -R work/upstream_artifact/records/. upstream/records/
+          git add -u -- upstream/data upstream/records
           python3 - <<'PY'
+          from pathlib import Path
           import subprocess
           import sys
 
-          changed = subprocess.check_output(
-              ["git", "diff", "--cached", "--name-only", "-z"]
-          ).split(b"\0")
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          changed = git("diff", "--cached", "--no-renames", "--name-only", "-z").split(b"\0")
           allowed = (b"upstream/data/", b"upstream/records/")
-          unexpected = [path for path in changed if path and not path.startswith(allowed)]
-          if unexpected:
+          if any(path and not path.startswith(allowed) for path in changed):
               sys.exit("Staged paths exceed the upstream data allowlist")
+          source = Path("work/upstream_artifact")
+          for path in source.rglob("*"):
+              if path.is_file():
+                  target = Path("upstream") / path.relative_to(source)
+                  blob = git("hash-object", "--no-filters", "--", path).strip()
+                  expected = b"100644 " + blob + b" 0\t" + bytes(target) + b"\0"
+                  if git("ls-files", "--stage", "-z", "--", target) != expected:
+                      sys.exit(f"Staged content or mode differs from the reviewed file: {target}")
           PY
+          reviewed_tree="$(git write-tree)"
+          echo "REVIEWED_TREE=$reviewed_tree" >> "$GITHUB_ENV"
 
       - name: Commit changed upstream snapshots and records
         id: publish
         run: |
           set -euo pipefail
-          if ! git diff --cached --quiet; then
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$(git rev-parse HEAD^{tree})" != "$REVIEWED_TREE" ]]; then
             git -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
               commit -m "Sync upstream snapshots and data records"
+            test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
-          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          test "$(git rev-parse HEAD^{tree})" = "$REVIEWED_TREE"
+          source_sha="$(git rev-parse HEAD)"
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
 
       - name: Push verified upstream snapshots and records
         if: steps.publish.outputs.changed == 'true'
@@ -415,15 +438,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin refs/heads/sing-box
+          git -c credential.https://github.com.helper='!gh auth git-credential' \
+            fetch --no-tags origin refs/heads/sing-box
           if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
             echo "The target branch changed during upstream preparation; refusing to push."
             exit 1
           fi
-          auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth_header" \
+          git -c credential.https://github.com.helper='!gh auth git-credential' \
             push origin HEAD:refs/heads/sing-box
-          unset GH_TOKEN auth_header
 
   build:
     needs: [validate, commit-upstream]
@@ -444,7 +466,13 @@ jobs:
 
       - name: Record build source revision
         id: build-source
-        run: echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        env:
+          EXPECTED_SHA: ${{ github.event_name == 'pull_request' && github.sha || needs.commit-upstream.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "source_sha=$actual" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -462,7 +490,7 @@ jobs:
 
       - name: Verify committed GitHub source revisions
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: go run ./tools/source_check
 
       - name: Verify committed MRS records
@@ -477,7 +505,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: route_rules_${{ steps.build-source.outputs.source_sha }}_build_geodata_review_${{ github.run_id }}_${{ github.run_attempt }}
+          name: route_rules_${{ steps.build-source.outputs.source_sha }}_build_geo_data_review_${{ github.run_id }}_${{ github.run_attempt }}
           path: work/geo_data_review.md
           if-no-files-found: warn
           retention-days: 30
@@ -506,7 +534,7 @@ jobs:
 
       - name: Download recorded sing-box compiler
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: |
           set -euo pipefail
           download() {
@@ -517,28 +545,32 @@ jobs:
           version="$(jq -er '.tools["sing-box"]' upstream/records/manifest.json)"
           sha256="$(jq -er '.tool_sha256["sing-box"]' upstream/records/manifest.json)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
-          asset="$(gh api "repos/SagerNet/sing-box/releases/tags/v$version" |
-            jq -L tools/release_check -er --arg tag "v$version" --arg digest "$sha256" '
-              include "release"; sing_box($tag) | select(.sha256 == $digest) | .asset')"
+          endpoint="repos/SagerNet/sing-box/releases/tags/v$version"
+          if [[ -n "$GH_TOKEN" ]]; then
+            metadata="$(gh api "$endpoint")"
+          else
+            metadata="$(download "https://api.github.com/$endpoint")"
+          fi
           unset GH_TOKEN
-          mkdir -p work/sing_box
+          asset="$(jq -L tools/release_check -er --arg tag "v$version" --arg digest "$sha256" '
+            include "release"; sing_box($tag) | select(.sha256 == $digest) | .asset' <<<"$metadata")"
           download \
             "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}" \
             --output work/sing_box.tar.gz
-          printf '%s  %s\n' "$sha256" work/sing_box.tar.gz | sha256sum --check
-          tar -xzf work/sing_box.tar.gz --strip-components=1 -C work/sing_box
-          work/sing_box/sing-box version
+          go run ./tools/release_check -archive work/sing_box.tar.gz -sha256 "$sha256" \
+            -version "$version" -output work/sing_box/sing_box
+          work/sing_box/sing_box version
 
       - name: Replay the committed adblock snapshot
         run: |
           set -euo pipefail
-          work/sing_box/sing-box rule-set decompile \
+          work/sing_box/sing_box rule-set decompile \
             upstream/data/217_heidai/ad_block_sing_box.srs -o work/ad_block_sing_box.json
           go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json
 
       - name: Build and validate runtime artifact
         env:
-          SING_BOX_COMPILER: ${{ github.workspace }}/work/sing_box/sing-box
+          SING_BOX_COMPILER: ${{ github.workspace }}/work/sing_box/sing_box
         run: bash tools/build_runtime.sh
 
       - name: Upload runtime template and SRS files

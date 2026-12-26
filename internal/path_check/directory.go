@@ -9,6 +9,10 @@ import (
 
 // CheckDirectory requires every component of path to be a real directory.
 func CheckDirectory(path string) error {
+	return inspectDirectory(path, false)
+}
+
+func inspectDirectory(path string, create bool) error {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return err
@@ -20,7 +24,16 @@ func CheckDirectory(path string) error {
 			continue
 		}
 		current = filepath.Join(current, part)
+		if create && protected(part) {
+			return fmt.Errorf("refusing to write inside Git metadata at %q", current)
+		}
 		info, err := os.Lstat(current)
+		if create && os.IsNotExist(err) {
+			if err := os.Mkdir(current, 0755); err != nil && !os.IsExist(err) {
+				return err
+			}
+			info, err = os.Lstat(current)
+		}
 		if err != nil {
 			return err
 		}

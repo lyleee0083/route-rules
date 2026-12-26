@@ -4,7 +4,7 @@
 
 [`config/sing_box_runtime.template.json`](../config/sing_box_runtime.template.json) is the manually maintained, sanitized TUN configuration. [`config/sing_box_outbound_examples.json`](../config/sing_box_outbound_examples.json) contains AnyTLS, Shadowsocks, and VLESS placeholder examples. Neither file is generated from personal subscriptions.
 
-The Actions artifact contains the rendered runtime JSON and non-empty SRS files under `config/`, plus attribution and license copies under `notices/`. Preserve that directory structure when extracting it. The build removes references to rule sets that are empty and therefore have no SRS file. For local use, copy the rendered configuration and its SRS files together. Replace the placeholder nodes in the local copy. Keep subscriptions, node addresses, credentials, and certificate data out of the repository and build artifacts.
+The Actions artifact contains the rendered runtime JSON and non-empty SRS files under `config/`, plus attribution and license copies under `notices/`. Preserve that directory structure when extracting it. The build removes references to rule sets that are empty and therefore have no SRS file. For local use, copy the rendered configuration and its SRS files together. Replace the placeholder nodes in the local copy. Keep subscriptions, node addresses, credentials, and certificate data out of the repository and build artifacts. Git ignores local JSON files in `config/` except for the two public files linked above.
 
 The build checks that the rendered template enables logging at `warn` and that every example proxy appears in the `PROXY` selector. The public configuration checks reject unrecognized fields, including TUN route exclusions or DNS strategies that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
 
@@ -22,7 +22,7 @@ The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudfl
 
 ## Route order and domain association
 
-Each entry in `route.rule_set` declares one local `<source>_<action>_<kind>.srs` file. Both `dns.rules` and `route.rules` reference the same `*-domain` tags. Only connection rules reference `*-ip` and `*-port`. Tags retain their hyphens. Use declarations, DNS rules, route rules and SRS files from the same build. When upgrading from an artifact with hyphenated filenames, replace the configuration and SRS files together.
+Each entry in `route.rule_set` declares one local `<source>_<action>_<kind>.srs` file. Both `dns.rules` and `route.rules` reference the same `*-domain` tags. Only connection rules reference `*-ip` and `*-port`. Tags retain their hyphens. Use declarations, DNS rules, route rules and SRS files from the same build.
 
 The first matching connection policy wins.
 

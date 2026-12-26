@@ -346,10 +346,7 @@ func normalizeCIDRs(input, output string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(output, data, 0o644)
+	return pathcheck.WriteFile(output, data)
 }
 
 func canonicalJSON(input string) ([]byte, error) {
@@ -373,7 +370,7 @@ func writeCanonicalJSON(input, output string) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(output, data)
+	return pathcheck.WriteFile(output, data)
 }
 
 // Compare the committed record with the exact output of the verified compiler.
@@ -392,22 +389,12 @@ func checkAdblockRecord(decoded, record string) error {
 	return nil
 }
 
-func writeFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o644)
-}
-
 func writeJSON(path string, value any) error {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return pathcheck.WriteFile(path, append(data, '\n'))
 }
 
 func copyFile(input, output string) error {
@@ -415,10 +402,7 @@ func copyFile(input, output string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(output, data, 0o644)
+	return pathcheck.WriteFile(output, data)
 }
 
 func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, error) {

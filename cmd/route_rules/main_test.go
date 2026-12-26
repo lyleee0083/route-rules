@@ -104,7 +104,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 		{Type: "domain_regex", Values: []string{"^regex"}, Action: "direct"},
 		{Type: "domain", Values: []string{"proxy-over-direct.example"}, Action: "proxy"},
 	}})
-	upstreamRejectPath := writeJSON("upstream-reject.json", ruleset.Document{Version: ruleset.AdblockVersion, Rules: []ruleset.Rule{}})
+	upstreamRejectPath := writeJSON("upstream_reject.json", ruleset.Document{Version: ruleset.AdblockVersion, Rules: []ruleset.Rule{}})
 	newSet := func(entries ...struct{ kind, value string }) matcherSets {
 		set := newMatcherSets()
 		for _, entry := range entries {
@@ -122,7 +122,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	))
 	proxyPath := writeSource("proxy.json", newSet(struct{ kind, value string }{"domain", "direct-over-proxy.example"}))
 	cnPath := filepath.Join(root, "cn.txt")
-	if err := os.WriteFile(cnPath, nil, 0o600); err != nil {
+	if err := os.WriteFile(cnPath, []byte("192.0.2.1/24\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	rulesDir := filepath.Join(root, "rules")
@@ -254,5 +254,17 @@ func TestCommittedCustomRules(t *testing.T) {
 	}
 	if _, _, err := mergeRules(input.Rules, nil, nil, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDirectCNRequiresIPv4Prefixes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "all_cn.txt")
+	for _, body := range []string{"", "# comment\n192.0.2.0/24\n", "2001:db8::/32\n"} {
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readDirectCN([]string{path}); err == nil {
+			t.Errorf("accepted invalid Clang input %q", body)
+		}
 	}
 }

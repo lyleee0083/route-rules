@@ -148,7 +148,7 @@ var matcherTypes = policy.MatcherTypes()
 
 func main() {
 	artifactDir := flag.String("artifact-dir", "dist", "Runtime artifact root containing config/ and notices/")
-	compiler := flag.String("sing-box", "work/sing_box/sing-box", "Verified sing-box compiler used for this build")
+	compiler := flag.String("sing-box", "work/sing_box/sing_box", "Verified sing-box compiler used for this build")
 	sourceDir := flag.String("source-dir", "work/rule_sets", "Directory containing merged intermediate rule sources")
 	examplesPath := flag.String("examples", "", "Optional outbound example JSON to check for disabled TLS verification")
 	flag.Parse()
@@ -511,7 +511,7 @@ func readMatchers(file string) (matcherSets, error) {
 // Decode the validated artifact files in a fresh directory. A previous build's
 // JSON must never stand in for the SRS files being published.
 func loadFinalSets(dir string, refs []setReference, decompile func(input, output string) error) (map[string]matcherSets, error) {
-	if err := os.MkdirAll("work", 0700); err != nil {
+	if err := pathcheck.EnsureDirectory("work"); err != nil {
 		return nil, err
 	}
 	scratch, err := os.MkdirTemp("work", "output_check_")

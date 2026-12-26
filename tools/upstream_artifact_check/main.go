@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/lyleee0083/route-rules/internal/path_check"
 )
 
 const (
@@ -21,9 +23,11 @@ var safePathComponent = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func main() {
 	root := flag.String("root", "work/upstream_artifact", "Downloaded upstream artifact directory")
+	download := flag.String("download-dir", "", "Directory containing the unextracted snapshot ZIP")
+	digest := flag.String("sha256", "", "Snapshot ZIP SHA-256 from the producing job")
 	flag.Parse()
 
-	if err := validateArtifact(*root); err != nil {
+	if err := unpackSnapshots(*download, *digest, *root, "upstream"); err != nil {
 		fmt.Fprintln(os.Stderr, "upstream-artifact-check:", err)
 		os.Exit(1)
 	}
@@ -38,6 +42,9 @@ func validateArtifact(root string) error {
 		return errors.New("artifact root is not a regular directory")
 	}
 
+	if err := pathcheck.CheckDirectory(root); err != nil {
+		return err
+	}
 	rootEntries, err := os.ReadDir(root)
 	if err != nil {
 		return fmt.Errorf("read artifact root: %w", err)
@@ -71,23 +78,9 @@ func validateArtifact(root string) error {
 			return err
 		}
 		relative = filepath.ToSlash(relative)
-		parts := strings.Split(relative, "/")
-		for _, part := range parts {
-			if part == "." || part == ".." || strings.HasSuffix(part, ".") || !safePathComponent.MatchString(part) {
-				return fmt.Errorf("artifact contains an unsafe path: %q", relative)
-			}
-			if isWindowsReservedComponent(part) {
-				return fmt.Errorf("artifact contains a Windows-reserved path: %q", relative)
-			}
-			if strings.EqualFold(part, ".git") {
-				return fmt.Errorf("artifact contains a reserved path: %q", relative)
-			}
+		if err := checkPath(relative, caseFoldedPaths); err != nil {
+			return err
 		}
-		key := strings.ToLower(relative)
-		if previous, exists := caseFoldedPaths[key]; exists && previous != relative {
-			return fmt.Errorf("artifact paths collide by case: %q and %q", previous, relative)
-		}
-		caseFoldedPaths[key] = relative
 
 		entryCount++
 		if entryCount > maxArtifactEntries {
@@ -119,6 +112,28 @@ func validateArtifact(root string) error {
 	if err != nil {
 		return fmt.Errorf("validate artifact entries: %w", err)
 	}
+	return nil
+}
+
+func checkPath(relative string, caseFoldedPaths map[string]string) error {
+	parts := strings.Split(relative, "/")
+	for _, part := range parts {
+		if part == "." || part == ".." || strings.HasSuffix(part, ".") || !safePathComponent.MatchString(part) {
+			return fmt.Errorf("artifact contains an unsafe path: %q", relative)
+		}
+		if isWindowsReservedComponent(part) {
+			return fmt.Errorf("artifact contains a Windows-reserved path: %q", relative)
+		}
+		if strings.EqualFold(part, ".git") {
+			return fmt.Errorf("artifact contains a reserved path: %q", relative)
+		}
+	}
+	key := strings.ToLower(relative)
+	if previous, exists := caseFoldedPaths[key]; exists && previous != relative {
+		return fmt.Errorf("artifact paths collide by case: %q and %q", previous, relative)
+	}
+	caseFoldedPaths[key] = relative
+
 	return nil
 }
 
