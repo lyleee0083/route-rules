@@ -1,14 +1,14 @@
 {
   "release": {
-    "tag": "202612250714",
+    "tag": "202612252203",
     "sha256": {
       "geoip.dat": "ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
-      "geosite.dat": "6e1aba1934b5871b3279639f865c25cfbbb7948391620a43eccaa74130dbef99"
+      "geosite.dat": "97d21e2974f5003e82a87371094a6c4250c17ea532e20037abfca982071b31b6"
     }
   },
   "category_counts": {
     "geoip": 261,
-    "geosite": 1571
+    "geosite": 1572
   },
   "mapped_categories": [
     {
@@ -297,14 +297,14 @@
       },
       "source": "GEOSITE:geolocation-!cn",
       "action": "proxy",
-      "matcher_count": 17631,
-      "sha256": "d3860d570e2c93bd836d6983c2ef1f4aeaed33c06c07f24830036370f94355a3"
+      "matcher_count": 17632,
+      "sha256": "5cd62662a79331334b9db0da66ef5cdba8b336a64f530555e3a1551a5a926c6b"
     },
     {
       "source": "GEOSITE:gfw",
       "action": "proxy",
-      "matcher_count": 4474,
-      "sha256": "55964b8e5131c3f238c20505be08cf4d6d2932c2938c87aa2eb0297b1305f662"
+      "matcher_count": 4475,
+      "sha256": "f94c26e4b2ac5deef5d073f5a8495c0e43cfe84077f48811a1744484f7eac57c"
     },
     {
       "source": "GEOSITE:github",

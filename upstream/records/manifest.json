@@ -1,15 +1,15 @@
 {
   "schema_version": 3,
   "tools": {
-    "mihomo": "alpha-9549255",
+    "mihomo": "alpha-a7491bf",
     "sing-box": "1.15.0-beta.6"
   },
   "tool_sha256": {
-    "mihomo": "598c1122b14d5832f0bbc9e012bc9aaf3243805748ce39c7d282ed469e09bf10",
+    "mihomo": "fd515f0d8548233ce3d48eb628a07ffb94d28c535eb1e83f5db229d817eb04e7",
     "sing-box": "740f5378fe1b4c31385755837ebfbd3a87aed2c70dbbd6fd43331202e7d0d340"
   },
   "source_revisions": {
-    "217_heidai": "15c032095ca98779d5fe70487d4b77b4257c1671",
+    "217_heidai": "c26563142dcc52821fddecb2a407ac64f4b77fe0",
     "aether_sailor": "d9ff3f02a9b70062a1751a67efab39594d75de0f"
   },
   "source_records": {
@@ -56,8 +56,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217_heidai/ad_block_sing_box.srs",
-      "size_bytes": 2442465,
-      "sha256": "20838d8a8d11fa05293473302a1f9d42c96293f69bb88f9ff946f236c641c76f"
+      "size_bytes": 2443094,
+      "sha256": "06a7a9b35ba9921382f2c9132e203f891a9884e654b79e84d588a997a23c9c17"
     },
     {
       "path": "upstream/data/aether_sailor/custom_clash_full.ini",
@@ -111,20 +111,20 @@
     },
     {
       "path": "upstream/data/loyal_soldier/geo_site.dat",
-      "size_bytes": 12654482,
-      "sha256": "6e1aba1934b5871b3279639f865c25cfbbb7948391620a43eccaa74130dbef99"
+      "size_bytes": 12633891,
+      "sha256": "97d21e2974f5003e82a87371094a6c4250c17ea532e20037abfca982071b31b6"
     },
     {
       "path": "upstream/data/loyal_soldier/release.json",
       "size_bytes": 218,
-      "sha256": "f9285a9bc144cd233e27640bdc72efa620d6e540c3d765f36ba8fbcb13a4c3cc"
+      "sha256": "d637bb9f333ddec14c8b6bf43e80f54ba27053602f0665c197bf5af8109a1515"
     }
   ],
   "records": [
     {
       "path": "upstream/records/217_heidai/ad_block_sing_box.json",
-      "size_bytes": 9106471,
-      "sha256": "ef2e64346a4790569dc2910b42fc403845c533ce17f9dad885215093316dec67"
+      "size_bytes": 9109398,
+      "sha256": "76731741ac22ed08be3c5fcc1caa6243ca48c62e98394d6affb7fc66bd0023a8"
     },
     {
       "path": "upstream/records/aether_sailor/index.json",
@@ -168,8 +168,8 @@
     },
     {
       "path": "upstream/records/build/route_upstream_proxy_source.json",
-      "size_bytes": 778744,
-      "sha256": "1bb9f645945de9ffc21d64f2af75871a465f3c40452ef99cef569b68b308dd7d"
+      "size_bytes": 778690,
+      "sha256": "4431cef976c8f605cd4b706fca76887315a7d169cab9882202dc6bcecbdc1e50"
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
@@ -184,7 +184,7 @@
     {
       "path": "upstream/records/loyal_soldier/geo_data_content_snapshot.json",
       "size_bytes": 12990,
-      "sha256": "6c93f1632e779edd82ea91ca891161379c19d992f11572f5ced1e84fac155bf7"
+      "sha256": "629fe8f841b12d8fa81670f7d1a31dd0e81b67f00ef68ee261c111c39f51af2d"
     },
     {
       "path": "upstream/records/loyal_soldier/geo_ip.jsonl",
@@ -193,8 +193,8 @@
     },
     {
       "path": "upstream/records/loyal_soldier/geo_site.jsonl",
-      "size_bytes": 45490302,
-      "sha256": "d8914f73535d65c84f9871a0d637b6b0a846ce5be99bb4dfd774a89a01a67dd8"
+      "size_bytes": 45439475,
+      "sha256": "8d366040b73ec5d7a8c13e1b269c0e28b7d2d8e0bf657ebf8cd060097d388b92"
     }
   ]
 }
