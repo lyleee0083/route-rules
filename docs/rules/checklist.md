@@ -1,0 +1,23 @@
+# Acceptance checklist
+
+Check applicable items only when supported by evidence. Keep failed, blocked, and untested checks open and distinguish them from inapplicable items.
+
+- [ ] **Scope** — The reviewed change matches the requested outcome and preserves unrelated work.
+- [ ] **Instructions** — For new or revised guidance, start at the root `AGENTS.md` with no prior context. Read through the root end marker. Verify shared standards, task coverage, reading order, working relative links and explicit access to full procedures. When committing instructions, compare the expected files with the staged and committed trees, including unchanged modules. Check that the instructions work independently of any agent-specific discovery feature.
+- [ ] **Behavior** — Acceptance checks pass for affected users, interfaces, and supported targets.
+- [ ] **Repository** — Each file has a purpose. The checkout, build, and CI remain independent of local development rules.
+- [ ] **File names** — Affected paths follow the [naming templates](layout.md#file-naming-templates). Resolve placeholders in actual paths and live links. Keep intentional template placeholders in examples. Check [letter case](layout.md#letter-case) in directories, file stems, compound extensions, and suffixes. Justify each fixed portion independently. Check every custom parent, separator and suffix. Verify directories on disk, including empty ones, and include them in the path set.
+- [ ] **Git paths** — Inspect [index flags](git.md#working-tree) and worktree spelling before staging. Record unexplained flags as unverified and preserve the index. When staging and committing are in scope, verify [new and renamed tracked files and links](git.md#new-and-renamed-files) in the index before committing and in the resulting commit afterward, including case-only changes. Resolve conflicts before verifying the staged tree. Exclude intent-to-add placeholders from that tree. Check object types and review each link target within its own snapshot. For a rename, confirm the baseline path, new entry, retirement or deliberate reuse of the original spelling and updated consumers.
+- [ ] **Committed content** — Use the [isolated comparison](git.md#committed-branch) for committed branch reviews and record the source of attributes. Where a reviewed snapshot must be preserved, compare its file modes and object IDs with the committed entries. Review any differences before accepting the commit.
+- [ ] **Path collisions** — Check the [complete path set](layout.md#check-a-complete-path-set) at each destination. Keep `path_scope=worktree` for repository destinations and protect Git metadata after each transformation. Use `path_target=windows` for Windows consumers, regardless of build host. Include parallel jobs, retries, same-name inputs, release variants, and companion files. Verify [resolved paths](layout.md#check-the-resolved-paths) after packaging and extraction on supported filesystems.
+- [ ] **Text and data** — Verify the ordinary text format on disk and confirm any required Git transformations. Compare retained raw inputs and binary files with trusted byte counts and hashes. Record any format exceptions.
+- [ ] **References** — Imports, links, test discovery, workflow filters, packaging rules, and manifests resolve the intended paths with the correct case.
+- [ ] **Branch cleanup** — For merged pull requests, record the [source repository setting](git.md#automatic-branch-cleanup), merged revision, remote ref status, and any dependent requests whose base changed. Distinguish expected retention from an eligible branch still present. Leave missing evidence open.
+- [ ] **Trust** — Permissions, sensitive data handling, source records, and licenses match the intended use.
+- [ ] **Delivery** — Match the downloaded artifact to the exact [build run and attempt](build.md#official-and-local-builds), revision, target, manifest and recorded hashes. Verify published assets against the tested copies. Installation, upgrade, and recovery results are recorded where applicable.
+- [ ] **Documentation** — Rendered pages, links, examples, and configuration defaults match the shipped behavior.
+- [ ] **Continuity** — The recipient can read the [verified handoff](handoff.md) at the stated revision, distinguish local changes, reproduce the result, and resume work.
+
+Before a first commit, record the local checks separately. Leave any required commit, remote, CI and release checks open until their evidence exists. Link the evidence where available and describe local-only checks without inventing links. For each open item, state its impact and the next check.
+
+[Repository instructions](../../AGENTS.md)
