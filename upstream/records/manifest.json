@@ -9,8 +9,8 @@
     "sing-box": "740f5378fe1b4c31385755837ebfbd3a87aed2c70dbbd6fd43331202e7d0d340"
   },
   "source_revisions": {
-    "217_heidai": "c26563142dcc52821fddecb2a407ac64f4b77fe0",
-    "aether_sailor": "d9ff3f02a9b70062a1751a67efab39594d75de0f"
+    "217_heidai": "72a0cdafd06b7fed1b8989aaa0f5042f7294b038",
+    "aether_sailor": "bcac8d95f25176f5e38252b9132c7d1e90289754"
   },
   "source_records": {
     "upstream/data/217_heidai/ad_block_sing_box.srs": [
@@ -56,8 +56,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217_heidai/ad_block_sing_box.srs",
-      "size_bytes": 2443094,
-      "sha256": "06a7a9b35ba9921382f2c9132e203f891a9884e654b79e84d588a997a23c9c17"
+      "size_bytes": 2438434,
+      "sha256": "88ccae01635b4e94b6c2458a6b0094473623904689164ca7af43c8721199a26e"
     },
     {
       "path": "upstream/data/aether_sailor/custom_clash_full.ini",
@@ -71,8 +71,8 @@
     },
     {
       "path": "upstream/data/aether_sailor/rule/custom_direct_domain.mrs",
-      "size_bytes": 11706,
-      "sha256": "f83186e8153284b6fbd84e64d9b75051416187cca4c0f22546f557a04636c2bd"
+      "size_bytes": 11883,
+      "sha256": "912b11d8f5c9387506024cc3c6098b3b78c8045686fb77a9ba358884f4401bdf"
     },
     {
       "path": "upstream/data/aether_sailor/rule/custom_port_direct.yaml",
@@ -123,8 +123,8 @@
   "records": [
     {
       "path": "upstream/records/217_heidai/ad_block_sing_box.json",
-      "size_bytes": 9109398,
-      "sha256": "76731741ac22ed08be3c5fcc1caa6243ca48c62e98394d6affb7fc66bd0023a8"
+      "size_bytes": 9093363,
+      "sha256": "91b41b33ea1b4869bc3f296aec9edc17e36ecbc2395d08b1239dc2ea3d94a555"
     },
     {
       "path": "upstream/records/aether_sailor/index.json",
@@ -138,8 +138,8 @@
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_direct_domain.json",
-      "size_bytes": 38586,
-      "sha256": "37796a8e57a01e4cf6e2b934216462a69228ff88bbf4afff89bafa976c2318dc"
+      "size_bytes": 38870,
+      "sha256": "b2d8791adce21800985ce54c2ab36928e7f6558287bc9cf2899d66e8ab140bbc"
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_port_direct.json",
@@ -163,8 +163,8 @@
     },
     {
       "path": "upstream/records/build/route_upstream_direct_source.json",
-      "size_bytes": 2780123,
-      "sha256": "b420475dec295f7f36aa7228a3782127d67a2f5aab7f5ce3017f2bdfd09385da"
+      "size_bytes": 2780407,
+      "sha256": "839a13a726897bdd4f95791c9eb3dfbb1a5a7bc3c486ed1cd6ad0512fcf65c55"
     },
     {
       "path": "upstream/records/build/route_upstream_proxy_source.json",
