@@ -6,12 +6,17 @@ import (
 	"testing"
 )
 
-func TestUpstreamReviewPrecedesPublication(t *testing.T) {
+func readWorkflow(t *testing.T) string {
+	t.Helper()
 	data, err := os.ReadFile("../../.github/workflows/build.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(data)
+	return string(data)
+}
+
+func TestUpstreamReviewPrecedesPublication(t *testing.T) {
+	workflow := readWorkflow(t)
 	start := strings.Index(workflow, "\n  sync-upstream:\n")
 	end := strings.Index(workflow, "\n  commit-upstream:\n")
 	if start < 0 || end <= start {
@@ -48,11 +53,7 @@ func TestUpstreamReviewPrecedesPublication(t *testing.T) {
 }
 
 func TestSnapshotWorkflowUsesClangFlags(t *testing.T) {
-	data, err := os.ReadFile("../../.github/workflows/build.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	workflow := string(data)
+	workflow := readWorkflow(t)
 	for _, flag := range []string{"-clang-primary ", "-clang-secondary "} {
 		if !strings.Contains(workflow, flag) {
 			t.Errorf("snapshot workflow lacks %q", flag)
@@ -61,11 +62,7 @@ func TestSnapshotWorkflowUsesClangFlags(t *testing.T) {
 }
 
 func TestRuntimeValidationAndPrivacyGates(t *testing.T) {
-	data, err := os.ReadFile("../../.github/workflows/build.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	workflow := string(data)
+	workflow := readWorkflow(t)
 	for _, pair := range [][2]string{
 		{"Check downloaded snapshots for credentials", "Transform snapshots into committed data records"},
 		{"Check candidate records for credentials", "Review candidate Geo data before publication"},
@@ -84,12 +81,18 @@ func TestRuntimeValidationAndPrivacyGates(t *testing.T) {
 }
 
 func TestArchiveAndCheckoutGates(t *testing.T) {
-	data, err := os.ReadFile("../../.github/workflows/build.yml")
+	workflow := readWorkflow(t)
+	data, err := os.ReadFile("../download_assets.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(data)
-	if strings.Count(workflow, "go run ./tools/release_check ") != 3 || strings.Contains(workflow, "tar -x") || strings.Contains(workflow, "gzip -d") {
+	helper := string(data)
+	if strings.Count(workflow, "source tools/download_assets.sh") != 3 || strings.Count(workflow, "download_sing_box ") != 2 ||
+		!strings.Contains(workflow, `download_sing_box "$sing_box_version" "$sing_box_asset" "$sing_box_sha256"`) ||
+		!strings.Contains(workflow, `download_sing_box "$version" "$asset" "$sha256"`) ||
+		!strings.Contains(helper, `go run ./tools/release_check -archive work/sing_box.tar.gz -sha256 "$sing_box_sha256"`) ||
+		!strings.Contains(workflow, `go run ./tools/release_check -archive work/mihomo.gz -sha256 "$mihomo_sha256"`) ||
+		strings.Contains(workflow+helper, "tar -x") || strings.Contains(workflow+helper, "gzip -d") {
 		t.Error("all three executable downloads must use the checked unpacker")
 	}
 	for _, gate := range []string{

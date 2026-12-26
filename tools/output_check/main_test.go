@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/lyleee0083/route-rules/internal/policy"
+	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
 func TestPublicOutboundsRejectPrivateOptions(t *testing.T) {
@@ -422,10 +423,10 @@ func TestRejectUpstreamBeforeCustomProxy(t *testing.T) {
 
 func TestRejectShadowedUpstreamMatcher(t *testing.T) {
 	for _, name := range []string{"upstream-reject-domain", "upstream-direct-domain", "upstream-proxy-domain"} {
-		custom, upstream := newMatcherSets(), newMatcherSets()
+		custom, upstream := ruleset.NewSets(), ruleset.NewSets()
 		custom["domain_suffix"]["example.org"] = struct{}{}
 		upstream["domain"]["sub.example.org"] = struct{}{}
-		if checkPriority(map[string]matcherSets{"custom-proxy-domain": custom, name: upstream}) == nil {
+		if checkPriority(map[string]ruleset.Sets{"custom-proxy-domain": custom, name: upstream}) == nil {
 			t.Errorf("accepted %s matcher covered by custom proxy", name)
 		}
 	}
@@ -572,10 +573,10 @@ func TestOnlyCustomRejectMaySupersedePort123(t *testing.T) {
 	}
 }
 
-func makePolicyOutputFixture(config runtimeConfig) map[string]matcherSets {
-	outputs := make(map[string]matcherSets, len(config.Route.RuleSet))
+func makePolicyOutputFixture(config runtimeConfig) map[string]ruleset.Sets {
+	outputs := make(map[string]ruleset.Sets, len(config.Route.RuleSet))
 	for i, ref := range config.Route.RuleSet {
-		set := newMatcherSets()
+		set := ruleset.NewSets()
 		switch {
 		case ref.Tag == "custom-direct-port":
 			set["port"]["123"] = struct{}{}
@@ -746,12 +747,12 @@ func TestMatchingPolicySourcesAndOutputs(t *testing.T) {
 	config, _ := makeReferenceFixture(t)
 	for tag, set := range makePolicyOutputFixture(config) {
 		t.Run(tag, func(t *testing.T) {
-			source := map[string]matcherSets{tag: newMatcherSets()}
-			output := map[string]matcherSets{}
+			source := map[string]ruleset.Sets{tag: ruleset.NewSets()}
+			output := map[string]ruleset.Sets{}
 			if err := checkPolicySets(source, output); err != nil {
 				t.Fatal(err)
 			}
-			output[tag] = newMatcherSets()
+			output[tag] = ruleset.NewSets()
 			if checkPolicySets(source, output) == nil {
 				t.Fatal("accepted empty SRS")
 			}
@@ -801,10 +802,10 @@ func TestRejectWrongMatcherFamily(t *testing.T) {
 
 func TestPriorityAllowsExplicitProviderPorts(t *testing.T) {
 	for _, port := range []string{"53", "80", "443", "3478", "19302"} {
-		set := newMatcherSets()
+		set := ruleset.NewSets()
 		set["source_port"][port] = struct{}{}
 		set["port"][port] = struct{}{}
-		if err := checkPriority(map[string]matcherSets{"upstream-direct-port": set}); err != nil {
+		if err := checkPriority(map[string]ruleset.Sets{"upstream-direct-port": set}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -821,10 +822,10 @@ func TestPriorityRequiresDisjointIPv4Sets(t *testing.T) {
 		{"192.0.2.0/25", "192.0.2.128/25", false},
 		{"255.255.255.255/32", "0.0.0.0/0", true},
 	} {
-		higher, lower := newMatcherSets(), newMatcherSets()
+		higher, lower := ruleset.NewSets(), ruleset.NewSets()
 		higher["ip_cidr"][tc.higher] = struct{}{}
 		lower["ip_cidr"][tc.lower] = struct{}{}
-		err := checkPriority(map[string]matcherSets{"custom-proxy-ip": higher, "upstream-direct-ip": lower})
+		err := checkPriority(map[string]ruleset.Sets{"custom-proxy-ip": higher, "upstream-direct-ip": lower})
 		if (err != nil) != tc.overlap {
 			t.Errorf("higher %s, lower %s: overlap=%v, err=%v", tc.higher, tc.lower, tc.overlap, err)
 		}
@@ -861,7 +862,7 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 		}
 		return os.WriteFile(dst, b, 0600)
 	}
-	source := newMatcherSets()
+	source := ruleset.NewSets()
 	source["port"]["123"] = struct{}{}
 	for _, port := range []string{"123", "456"} {
 		b := []byte(`{"version":2,"rules":[{"port":` + port + `}]}`)
@@ -872,7 +873,7 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = checkPolicySets(map[string]matcherSets{tag: source}, got)
+		err = checkPolicySets(map[string]ruleset.Sets{tag: source}, got)
 		if (err == nil) != (port == "123") {
 			t.Fatalf("port %s: %v", port, err)
 		}

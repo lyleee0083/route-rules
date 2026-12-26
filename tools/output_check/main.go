@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lyleee0083/route-rules/internal/domain_match"
 	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
@@ -141,8 +140,6 @@ type runtimeConfig struct {
 		Final               string         `json:"final"`
 	} `json:"route"`
 }
-
-type matcherSets map[string]map[string]struct{}
 
 var matcherTypes = policy.MatcherTypes()
 
@@ -276,7 +273,7 @@ func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 	}
 
 	for name, set := range sets {
-		fmt.Printf("Validated %s: %d unique matchers\n", name, set.count())
+		fmt.Printf("Validated %s: %d unique matchers\n", name, set.Count())
 	}
 	fmt.Println("Final runtime JSON and SRS outputs satisfy route, IPv6, DNS, priority, reference, and uniqueness checks.")
 	return nil
@@ -484,7 +481,7 @@ func requireDNSServer(servers map[string]dnsServer, tag, address, detour, server
 
 // The compiler emits one matcher kind per headless rule. Flattening a
 // conjunction (for example, domain AND port) would change its meaning.
-func readMatchers(file string) (matcherSets, error) {
+func readMatchers(file string) (ruleset.Sets, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
@@ -493,7 +490,7 @@ func readMatchers(file string) (matcherSets, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", file, err)
 	}
-	set := newMatcherSets()
+	set := ruleset.NewSets()
 	for i, rule := range source.Rules {
 		kind, values, err := rule.Matcher()
 		if err != nil {
@@ -510,7 +507,7 @@ func readMatchers(file string) (matcherSets, error) {
 
 // Decode the validated artifact files in a fresh directory. A previous build's
 // JSON must never stand in for the SRS files being published.
-func loadFinalSets(dir string, refs []setReference, decompile func(input, output string) error) (map[string]matcherSets, error) {
+func loadFinalSets(dir string, refs []setReference, decompile func(input, output string) error) (map[string]ruleset.Sets, error) {
 	if err := pathcheck.EnsureDirectory("work"); err != nil {
 		return nil, err
 	}
@@ -519,7 +516,7 @@ func loadFinalSets(dir string, refs []setReference, decompile func(input, output
 		return nil, err
 	}
 	defer os.RemoveAll(scratch)
-	sets := make(map[string]matcherSets, len(refs))
+	sets := make(map[string]ruleset.Sets, len(refs))
 	for _, ref := range refs {
 		input := filepath.Join(dir, policy.FileStem(ref.Tag)+".srs")
 		output := filepath.Join(scratch, policy.FileStem(ref.Tag)+".json")
@@ -530,7 +527,7 @@ func loadFinalSets(dir string, refs []setReference, decompile func(input, output
 		if err != nil {
 			return nil, err
 		}
-		if set.count() == 0 {
+		if set.Count() == 0 {
 			return nil, fmt.Errorf("empty SRS output %q must not be published", ref.Tag)
 		}
 		sets[ref.Tag] = set
@@ -538,8 +535,8 @@ func loadFinalSets(dir string, refs []setReference, decompile func(input, output
 	return sets, nil
 }
 
-func loadSourceSets(dir string) (map[string]matcherSets, error) {
-	sets := make(map[string]matcherSets)
+func loadSourceSets(dir string) (map[string]ruleset.Sets, error) {
+	sets := make(map[string]ruleset.Sets)
 	for _, group := range policy.ActionGroups() {
 		for _, family := range policy.Families() {
 			tag := group + "-" + family.Name
@@ -558,7 +555,7 @@ func loadSourceSets(dir string) (map[string]matcherSets, error) {
 	return sets, nil
 }
 
-func checkPriority(sets map[string]matcherSets) error {
+func checkPriority(sets map[string]ruleset.Sets) error {
 	order := policy.ActionGroups()
 	for _, family := range policy.Families() {
 		for i, group := range order {
@@ -581,10 +578,10 @@ func checkPriority(sets map[string]matcherSets) error {
 }
 
 // Compare each compiled set to the exact input used by the compiler.
-func checkPolicySets(sources, outputs map[string]matcherSets) error {
+func checkPolicySets(sources, outputs map[string]ruleset.Sets) error {
 	for tag, source := range sources {
 		output, exists := outputs[tag]
-		if source.count() == 0 {
+		if source.Count() == 0 {
 			if exists {
 				return fmt.Errorf("unexpected %s.srs for empty input", tag)
 			}
@@ -600,7 +597,7 @@ func checkPolicySets(sources, outputs map[string]matcherSets) error {
 	return nil
 }
 
-func firstCovered(lower, higher matcherSets) (string, string, bool) {
+func firstCovered(lower, higher ruleset.Sets) (string, string, bool) {
 	for kind, values := range lower {
 		for value := range values {
 			if matcherCovered(kind, value, higher) {
@@ -611,7 +608,7 @@ func firstCovered(lower, higher matcherSets) (string, string, bool) {
 	return "", "", false
 }
 
-func sameMatchersExceptCIDR(left, right matcherSets) bool {
+func sameMatchersExceptCIDR(left, right ruleset.Sets) bool {
 	for _, kind := range matcherTypes {
 		if kind == "ip_cidr" {
 			continue
@@ -684,7 +681,7 @@ func cidrRanges(values map[string]struct{}) []ipRange {
 	return merged
 }
 
-func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets) error {
+func checkDNSDomainRouting(config runtimeConfig, outputs map[string]ruleset.Sets) error {
 	if _, ok := outputs["custom-direct-port"]["port"]["123"]; !ok && !matcherCovered("port", "123", outputs["custom-reject-port"]) {
 		return errors.New("custom-direct-port must include destination port 123 unless custom reject covers the entire port")
 	}
@@ -701,7 +698,7 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]matcherSets)
 	for _, stage := range policy.Routes() {
 		var tags []string
 		for _, tag := range stage.Tags {
-			if outputs[tag].count() == 0 {
+			if outputs[tag].Count() == 0 {
 				continue
 			}
 			declarations = append(declarations, tag)
@@ -819,15 +816,7 @@ func checkArtifactFiles(dir string, config runtimeConfig) error {
 	return nil
 }
 
-func newMatcherSets() matcherSets {
-	sets := make(matcherSets, len(matcherTypes))
-	for _, kind := range matcherTypes {
-		sets[kind] = make(map[string]struct{})
-	}
-	return sets
-}
-
-func addUnique(sets matcherSets, kind, value, setName string) error {
+func addUnique(sets ruleset.Sets, kind, value, setName string) error {
 	switch kind {
 	case "domain", "domain_suffix", "domain_keyword":
 		value = strings.ToLower(value)
@@ -845,7 +834,7 @@ func addUnique(sets matcherSets, kind, value, setName string) error {
 			return fmt.Errorf("%s contains port zero", setName)
 		}
 	case "port_range", "source_port_range":
-		start, end, valid := parsePortRange(value)
+		start, end, valid := ruleset.ParsePortRange(value)
 		if !valid {
 			return fmt.Errorf("%s contains invalid port range %q", setName, value)
 		}
@@ -858,15 +847,7 @@ func addUnique(sets matcherSets, kind, value, setName string) error {
 	return nil
 }
 
-func (sets matcherSets) count() int {
-	total := 0
-	for _, values := range sets {
-		total += len(values)
-	}
-	return total
-}
-
-func matcherDifferenceSummary(want, got matcherSets) string {
+func matcherDifferenceSummary(want, got ruleset.Sets) string {
 	var differences []string
 	for _, kind := range matcherTypes {
 		missing := make([]string, 0)
@@ -898,94 +879,26 @@ func matcherDifferenceSummary(want, got matcherSets) string {
 	return strings.Join(differences, "; ")
 }
 
-func matcherCovered(kind, value string, higher matcherSets) bool {
-	if _, ok := higher[kind][value]; ok {
-		return true
+func matcherCovered(kind, value string, higher ruleset.Sets) bool {
+	if kind != "port_range" && kind != "source_port_range" {
+		return higher.Covers(kind, value)
 	}
-	switch kind {
-	case "domain":
-		if hasCoveringDomainSuffix(value, higher["domain_suffix"]) {
+	start, end, valid := ruleset.ParsePortRange(value)
+	if !valid {
+		return false
+	}
+	base := strings.TrimSuffix(kind, "_range")
+	for raw := range higher[base] {
+		port, err := strconv.Atoi(raw)
+		if err == nil && start <= port && port <= end {
 			return true
 		}
-		for keyword := range higher["domain_keyword"] {
-			if strings.Contains(value, keyword) {
-				return true
-			}
-		}
-		for pattern := range higher["domain_regex"] {
-			if compiled, err := regexp.Compile(pattern); err == nil && compiled.MatchString(value) {
-				return true
-			}
-		}
-	case "domain_suffix":
-		if hasCoveringDomainSuffix(value, higher["domain_suffix"]) {
+	}
+	for raw := range higher[kind] {
+		low, high, valid := ruleset.ParsePortRange(raw)
+		if valid && start <= high && low <= end {
 			return true
-		}
-		for keyword := range higher["domain_keyword"] {
-			if strings.Contains(value, keyword) {
-				return true
-			}
-		}
-	case "domain_keyword":
-		for keyword := range higher["domain_keyword"] {
-			if strings.Contains(value, keyword) {
-				return true
-			}
-		}
-	case "domain_regex":
-		return hasCoveringDomainSuffix(domainmatch.RegexSuffix(value), higher["domain_suffix"])
-	case "port", "source_port":
-		port, err := strconv.Atoi(value)
-		if err == nil {
-			for rangeValue := range higher[kind+"_range"] {
-				start, end, valid := parsePortRange(rangeValue)
-				if valid && start <= port && port <= end {
-					return true
-				}
-			}
-		}
-	case "port_range", "source_port_range":
-		start, end, valid := parsePortRange(value)
-		if !valid {
-			return false
-		}
-		base := strings.TrimSuffix(kind, "_range")
-		for raw := range higher[base] {
-			port, err := strconv.Atoi(raw)
-			if err == nil && start <= port && port <= end {
-				return true
-			}
-		}
-		for raw := range higher[kind] {
-			low, high, valid := parsePortRange(raw)
-			if valid && start <= high && low <= end {
-				return true
-			}
 		}
 	}
 	return false
-}
-
-func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
-	for candidate := domain; candidate != ""; {
-		if _, ok := suffixes[candidate]; ok {
-			return true
-		}
-		dot := strings.IndexByte(candidate, '.')
-		if dot < 0 {
-			break
-		}
-		candidate = candidate[dot+1:]
-	}
-	return false
-}
-
-func parsePortRange(value string) (int, int, bool) {
-	parts := strings.Split(value, ":")
-	if len(parts) != 2 {
-		return 0, 0, false
-	}
-	start, startErr := strconv.Atoi(parts[0])
-	end, endErr := strconv.Atoi(parts[1])
-	return start, end, startErr == nil && endErr == nil && start >= 1 && end <= 65535 && end >= start
 }

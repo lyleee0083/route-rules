@@ -18,16 +18,13 @@ import (
 
 	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
+	"github.com/lyleee0083/route-rules/internal/provenance"
 	"github.com/lyleee0083/route-rules/internal/record_path"
 )
 
 var (
 	commitPattern  = regexp.MustCompile(`^[a-f0-9]{40}$`)
 	releasePattern = regexp.MustCompile(`^[0-9]{12}$`)
-	digestPattern  = regexp.MustCompile(`^[a-f0-9]{64}$`)
-	singBoxVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$`)
-	mihomoVersion  = regexp.MustCompile(`^alpha-[a-f0-9]{7,40}$`)
-	mihomoAsset    = regexp.MustCompile(`^mihomo-linux-amd64-compatible-alpha-[a-f0-9]{7,40}\.gz$`)
 )
 
 type source struct {
@@ -46,7 +43,14 @@ type blobMetadata struct {
 func main() {
 	dataDir := flag.String("data-dir", "upstream/data", "Retained upstream snapshots")
 	manifest := flag.String("manifest", "upstream/records/manifest.json", "Snapshot manifest")
+	listPayloads := flag.Bool("list-payloads", false, "Print canonical Aethersailor payload names for synchronization and exit")
 	flag.Parse()
+	if *listPayloads {
+		for _, name := range policy.PayloadNames() {
+			fmt.Println(name)
+		}
+		return
+	}
 	if err := run(*dataDir, *manifest); err != nil {
 		fmt.Fprintln(os.Stderr, "source-check:", err)
 		os.Exit(1)
@@ -66,9 +70,8 @@ func run(dataDir, manifest string) error {
 	if err := json.Unmarshal(data, &m); err != nil {
 		return err
 	}
-	if len(m.Revisions) != 2 || !commitPattern.MatchString(m.Revisions["217_heidai"]) ||
-		!commitPattern.MatchString(m.Revisions["aether_sailor"]) {
-		return fmt.Errorf("invalid pinned source revisions")
+	if err := provenance.CheckSourceRevisions(m.Revisions); err != nil {
+		return err
 	}
 	sources := []source{
 		{"217heidai/adblockfilters", m.Revisions["217_heidai"], "adblocksingbox.srs", "217_heidai/ad_block_sing_box.srs"},
@@ -104,10 +107,8 @@ func run(dataDir, manifest string) error {
 // Prerelease-Alpha is a moving tag. Require its current asset to match the
 // recorded version and digest, so a rotated release must be synced again.
 func verifyToolReleases(client *http.Client, base, token string, versions, digests map[string]string) error {
-	if len(versions) != 2 || len(digests) != 2 ||
-		!singBoxVersion.MatchString(versions["sing-box"]) || !mihomoVersion.MatchString(versions["mihomo"]) ||
-		!digestPattern.MatchString(digests["sing-box"]) || !digestPattern.MatchString(digests["mihomo"]) {
-		return fmt.Errorf("invalid tool versions or digests")
+	if err := provenance.CheckTools(versions, digests); err != nil {
+		return err
 	}
 	for _, tool := range []struct {
 		name, repo, tag, asset string
@@ -134,7 +135,9 @@ func verifyToolReleases(client *http.Client, base, token string, versions, diges
 		}
 		count, alphaCandidates := 0, 0
 		for _, asset := range release.Assets {
-			if tool.name == "mihomo" && mihomoAsset.MatchString(asset.Name) {
+			version, compatible := strings.CutPrefix(asset.Name, "mihomo-linux-amd64-compatible-")
+			version, gzip := strings.CutSuffix(version, ".gz")
+			if tool.name == "mihomo" && compatible && gzip && provenance.MihomoAlpha(version) {
 				alphaCandidates++
 			}
 			if asset.Name == tool.asset {
@@ -255,7 +258,7 @@ func verifyRelease(client *http.Client, base, token, dataDir string) error {
 	}
 	for name, local := range map[string]string{"geoip.dat": "geo_ip.dat", "geosite.dat": "geo_site.dat"} {
 		want := record.SHA256[name]
-		if !digestPattern.MatchString(want) {
+		if !provenance.ValidDigest(want) {
 			return fmt.Errorf("invalid digest for %s", name)
 		}
 		count := 0

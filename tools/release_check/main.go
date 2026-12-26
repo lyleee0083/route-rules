@@ -11,9 +11,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 
 	"github.com/lyleee0083/route-rules/internal/path_check"
+	"github.com/lyleee0083/route-rules/internal/provenance"
 )
 
 func main() {
@@ -46,12 +46,12 @@ func unpack(path, digest, version, output string) error {
 		return errors.New("invalid or oversized release payload")
 	}
 	switch {
-	case regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$`).MatchString(version):
+	case provenance.SingBoxBeta(version):
 		data, err = compiler(data, "sing-box-"+version+"-linux-amd64")
 		if err != nil {
 			return err
 		}
-	case regexp.MustCompile(`^alpha-[0-9a-f]{7,40}$`).MatchString(version):
+	case provenance.MihomoAlpha(version):
 		// Mihomo is a single gzip stream. Ignore any embedded filename.
 	default:
 		return errors.New("unsupported tool version")

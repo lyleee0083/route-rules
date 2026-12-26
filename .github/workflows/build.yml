@@ -3,7 +3,7 @@ name: Build sing-box runtime template and SRS files
 on:
   pull_request:
     branches: [sing-box]
-    paths:
+    paths: &build_paths
       - ".gitattributes"
       - ".gitignore"
       - "AGENTS.md"
@@ -23,24 +23,7 @@ on:
       - ".github/workflows/build.yml"
   push:
     branches: [sing-box]
-    paths:
-      - ".gitattributes"
-      - ".gitignore"
-      - "AGENTS.md"
-      - "cmd/**"
-      - "internal/**"
-      - "tools/**"
-      - "custom/**"
-      - "upstream/**"
-      - "config/**"
-      - "docs/**"
-      - "README.md"
-      - "LICENSE"
-      - "upstream_notice.md"
-      - "licenses/**"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/build.yml"
+    paths: *build_paths
   schedule:
     - cron: "0 16 * * *"
   workflow_dispatch:
@@ -124,11 +107,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          download() {
-            curl --connect-timeout 30 --max-time 600 --max-filesize 536870912 \
-              --retry 3 --retry-delay 2 --retry-connrefused \
-              --fail --location --silent --show-error "$@"
-          }
+          source tools/download_assets.sh
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p work/upstream
           aether_sailor_revision="$(gh api repos/Aethersailor/Custom_OpenClash_Rules/commits/main --jq .sha)"
@@ -171,16 +150,11 @@ jobs:
             test "$(awk 'NR==1 {print $1}' "work/$local_name.sha256sum")" = "$digest"
             printf '%s  %s\n' "$digest" "work/$local_name" | sha256sum --check
           done
-          while IFS='|' read -r name url; do
-            download "$url" --output "work/upstream/${name,,}"
-          done <<EOF
-          Custom_Direct_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Direct_Domain.mrs
-          Custom_Direct_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Direct_Classical_IP.yaml
-          Custom_Proxy_Domain.mrs|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Proxy_Domain.mrs
-          Custom_Proxy_Classical_IP.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Proxy_Classical_IP.yaml
-          Steam_CDN_Classical.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Steam_CDN_Classical.yaml
-          Custom_Port_Direct.yaml|https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/Custom_Port_Direct.yaml
-          EOF
+          go run ./tools/source_check -list-payloads > work/payloads.txt
+          while IFS= read -r name; do
+            download "https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/rule/$name" \
+              --output "work/upstream/${name,,}"
+          done < work/payloads.txt
 
       - name: Stage downloaded upstream snapshots
         run: |
@@ -193,12 +167,9 @@ jobs:
           cp work/geo_ip.dat upstream/data/loyal_soldier/geo_ip.dat
           cp work/release.json upstream/data/loyal_soldier/release.json
           cp work/aether_sailor_index.ini upstream/data/aether_sailor/custom_clash_full.ini
-          cp work/upstream/custom_direct_domain.mrs upstream/data/aether_sailor/rule/custom_direct_domain.mrs
-          cp work/upstream/custom_proxy_domain.mrs upstream/data/aether_sailor/rule/custom_proxy_domain.mrs
-          cp work/upstream/custom_port_direct.yaml upstream/data/aether_sailor/rule/custom_port_direct.yaml
-          cp work/upstream/custom_proxy_classical_ip.yaml upstream/data/aether_sailor/rule/custom_proxy_classical_ip.yaml
-          cp work/upstream/custom_direct_classical_ip.yaml upstream/data/aether_sailor/rule/custom_direct_classical_ip.yaml
-          cp work/upstream/steam_cdn_classical.yaml upstream/data/aether_sailor/rule/steam_cdn_classical.yaml
+          while IFS= read -r name; do
+            cp "work/upstream/${name,,}" upstream/data/aether_sailor/rule/
+          done < work/payloads.txt
 
       - name: Check downloaded snapshots for credentials
         run: go run ./tools/snapshot_privacy -root upstream/data
@@ -208,11 +179,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          download() {
-            curl --connect-timeout 30 --max-time 600 --max-filesize 536870912 \
-              --retry 3 --retry-delay 2 --retry-connrefused \
-              --fail --location --silent --show-error "$@"
-          }
+          source tools/download_assets.sh
           sing_box_tag="$(gh api graphql --paginate -f query='
             query($endCursor: String) {
               repository(owner: "SagerNet", name: "sing-box") {
@@ -230,12 +197,7 @@ jobs:
           sing_box_version="$(jq -er .version <<<"$sing_box")"
           sing_box_asset="$(jq -er .asset <<<"$sing_box")"
           sing_box_sha256="$(jq -er .sha256 <<<"$sing_box")"
-          download \
-            "https://github.com/SagerNet/sing-box/releases/download/v$sing_box_version/$sing_box_asset" \
-            --output work/sing_box.tar.gz
-          go run ./tools/release_check -archive work/sing_box.tar.gz -sha256 "$sing_box_sha256" \
-            -version "$sing_box_version" -output work/sing_box/sing_box
-          work/sing_box/sing_box version
+          download_sing_box "$sing_box_version" "$sing_box_asset" "$sing_box_sha256"
 
           mihomo_version="$(jq -er .version <<<"$mihomo")"
           mihomo_asset="$(jq -er .asset <<<"$mihomo")"
@@ -256,9 +218,8 @@ jobs:
           set -euo pipefail
           mkdir -p upstream/records work/rule_sets
           work/sing_box/sing_box rule-set decompile work/ad_block_sing_box.srs -o work/ad_block_sing_box.json
-          for name in Custom_Direct_Domain Custom_Proxy_Domain; do
-            work/mihomo convert-ruleset domain mrs \
-              "work/upstream/${name,,}.mrs" "work/upstream/${name,,}.mrs.txt"
+          for path in work/upstream/*.mrs; do
+            work/mihomo convert-ruleset domain mrs "$path" "$path.txt"
           done
           go run ./tools/index_check -export-current
           go run ./cmd/upstream_import \
@@ -537,11 +498,7 @@ jobs:
           GH_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: |
           set -euo pipefail
-          download() {
-            curl --connect-timeout 30 --max-time 600 --max-filesize 536870912 \
-              --retry 3 --retry-delay 2 --retry-connrefused \
-              --fail --location --silent --show-error "$@"
-          }
+          source tools/download_assets.sh
           version="$(jq -er '.tools["sing-box"]' upstream/records/manifest.json)"
           sha256="$(jq -er '.tool_sha256["sing-box"]' upstream/records/manifest.json)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
@@ -554,12 +511,7 @@ jobs:
           unset GH_TOKEN
           asset="$(jq -L tools/release_check -er --arg tag "v$version" --arg digest "$sha256" '
             include "release"; sing_box($tag) | select(.sha256 == $digest) | .asset' <<<"$metadata")"
-          download \
-            "https://github.com/SagerNet/sing-box/releases/download/v${version}/${asset}" \
-            --output work/sing_box.tar.gz
-          go run ./tools/release_check -archive work/sing_box.tar.gz -sha256 "$sha256" \
-            -version "$version" -output work/sing_box/sing_box
-          work/sing_box/sing_box version
+          download_sing_box "$version" "$asset" "$sha256"
 
       - name: Replay the committed adblock snapshot
         run: |

@@ -10,17 +10,25 @@ import (
 )
 
 func TestBuildTriggersAndPermissions(t *testing.T) {
-	data, err := os.ReadFile("../../.github/workflows/build.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	workflow := string(data)
+	workflow := readWorkflow(t)
 	for _, event := range []string{"pull_request", "push"} {
 		_, body, ok := strings.Cut(workflow, "\n  "+event+":\n")
 		if !ok {
 			t.Fatalf("missing trigger %s", event)
 		}
 		body = regexp.MustCompile(`(?m)^  [a-z_]+:`).Split(body, 2)[0]
+		if !strings.Contains(body, "branches: [sing-box]") {
+			t.Errorf("wrong branch for %s", event)
+		}
+		if event == "push" {
+			if strings.TrimSpace(body) != "branches: [sing-box]\n    paths: *build_paths" {
+				t.Error("push must reuse the pull request paths")
+			}
+			continue
+		}
+		if !strings.Contains(body, "paths: &build_paths") {
+			t.Error("missing shared path list")
+		}
 		for _, path := range []string{
 			".gitattributes", ".gitignore", ".github/workflows/build.yml",
 			"AGENTS.md", "README.md", "LICENSE", "go.mod", "go.sum",
@@ -28,7 +36,7 @@ func TestBuildTriggersAndPermissions(t *testing.T) {
 			"upstream/**", "docs/**", "licenses/**", "upstream_notice.md",
 		} {
 			if !strings.Contains(body, "      - \""+path+"\"") {
-				t.Errorf("%s does not cover %s", event, path)
+				t.Errorf("missing workflow input %s", path)
 			}
 		}
 	}

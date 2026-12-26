@@ -1,26 +1,20 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/geo_data"
-	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/record_path"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
-
-type sets map[string]map[string]struct{}
 
 func main() {
 	dataDir := flag.String("data-dir", "work/upstream", "Directory containing downloaded upstream data")
@@ -54,7 +48,7 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 			return err
 		}
 	}
-	direct, proxy := newSets(), newSets()
+	direct, proxy := ruleset.NewSets(), ruleset.NewSets()
 	var parents []*geodata.Selection
 	for _, selection := range geo.Selections {
 		if len(selection.Remaining) > 0 {
@@ -66,13 +60,13 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 			dest = proxy
 		}
 		for item := range selection.Items {
-			dest.add(item.Kind, item.Value)
+			dest.Add(item.Kind, item.Value)
 		}
 	}
 	for _, action := range []struct {
 		name string
 		refs []string
-		set  sets
+		set  ruleset.Sets
 	}{{"direct", mapping.Direct, direct}, {"proxy", mapping.Proxy, proxy}} {
 		for _, ref := range action.refs {
 			if !strings.HasPrefix(ref, "URL:") {
@@ -81,36 +75,29 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 			downloadURL := mapping.Downloads[ref]
 			name := filepath.Base(strings.SplitN(downloadURL, "?", 2)[0])
 			path := filepath.Join(dataDir, recordpath.PayloadSnapshotName(name))
-			sourceMatchers := newSets()
-			buildMatchers := newSets()
+			sourceMatchers := ruleset.NewSets()
 			switch strings.ToLower(filepath.Ext(name)) {
 			case ".mrs":
 				path += ".txt"
 				if err := addMihomoDomainText(path, sourceMatchers); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
 				}
-				mergeSets(buildMatchers, sourceMatchers)
 			case ".yaml", ".yml":
-				var excludedDestinationPorts []int
-				if name == "Custom_Port_Direct.yaml" {
-					excludedDestinationPorts = excludedPorts
-				}
-				if err := addClassicalYAML(path, sourceMatchers, nil, true); err != nil {
+				if err := addClassicalYAML(path, sourceMatchers); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
-				}
-				if err := addClassicalYAML(path, buildMatchers, excludedDestinationPorts, false); err != nil {
-					return fmt.Errorf("%s source %s for build: %w", action.name, name, err)
 				}
 			default:
 				return fmt.Errorf("unsupported mapped source %q", ref)
 			}
-			mergeSets(action.set, buildMatchers)
 			if recordsDir != "" {
 				recordName := recordpath.ForSource(name)
-				if err := writeRuleSet(filepath.Join(recordsDir, "aether_sailor", "rules", recordName), sourceMatchers); err != nil {
+				if err := sourceMatchers.Write(filepath.Join(recordsDir, "aether_sailor", "rules", recordName)); err != nil {
 					return fmt.Errorf("write Aethersailor record %s: %w", name, err)
 				}
 			}
+			// Preserve the full source record before applying build-only filters.
+			filterForBuild(sourceMatchers, name, excludedPorts)
+			action.set.Merge(sourceMatchers)
 		}
 	}
 	// Fold broad direct parents into the same build record. Drop only
@@ -129,21 +116,21 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 		for _, s := range parents {
 			for item := range s.Items {
 				if !idx.Covers(item) {
-					direct.add(item.Kind, item.Value)
+					direct.Add(item.Kind, item.Value)
 				}
 			}
 		}
 	}
-	if err := writeRuleSet(filepath.Join(outputDir, "route_upstream_direct_source.json"), direct); err != nil {
+	if err := direct.Write(filepath.Join(outputDir, "route_upstream_direct_source.json")); err != nil {
 		return fmt.Errorf("write direct rules: %w", err)
 	}
-	if err := writeRuleSet(filepath.Join(outputDir, "route_upstream_proxy_source.json"), proxy); err != nil {
+	if err := proxy.Write(filepath.Join(outputDir, "route_upstream_proxy_source.json")); err != nil {
 		return fmt.Errorf("write proxy rules: %w", err)
 	}
 	return nil
 }
 
-func addMihomoDomainText(path string, destination sets) error {
+func addMihomoDomainText(path string, destination ruleset.Sets) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -187,33 +174,19 @@ func addMihomoDomainText(path string, destination sets) error {
 	return nil
 }
 
-func addDomainMatcher(destination sets, kind, raw string) error {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		return errors.New("empty domain matcher")
+func addDomainMatcher(destination ruleset.Sets, kind, raw string) error {
+	if kind != "domain_regex" && strings.Contains(raw, ",") {
+		return fmt.Errorf("unexpected options in %s %q", kind, raw)
 	}
-	if kind == "domain_regex" {
-		if _, err := regexp.Compile(value); err != nil {
-			return fmt.Errorf("invalid domain_regex %q: %w", raw, err)
-		}
-		destination.add(kind, value)
-		return nil
+	value, err := ruleset.Normalize(kind, raw)
+	if err != nil {
+		return err
 	}
-	value = strings.ToLower(value)
-	if kind != "domain_keyword" {
-		value = strings.TrimSuffix(value, ".")
-		if value == "" || strings.HasPrefix(value, ".") || strings.HasSuffix(value, ".") || strings.Contains(value, "..") {
-			return fmt.Errorf("invalid %s %q", kind, raw)
-		}
-	}
-	if strings.ContainsAny(value, ",/:* @\t\r\n") {
-		return fmt.Errorf("invalid %s %q", kind, raw)
-	}
-	destination.add(kind, value)
+	destination.Add(kind, value)
 	return nil
 }
 
-func addClassicalYAML(path string, destination sets, excludedDestinationPorts []int, retainIPv6 bool) error {
+func addClassicalYAML(path string, destination ruleset.Sets) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -242,62 +215,25 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 		}
 		kind, value := strings.ToUpper(strings.TrimSpace(rawKind)), strings.TrimSpace(rest)
 		switch kind {
-		case "IP-CIDR6":
+		case "IP-CIDR6", "IP-CIDR":
 			cidrValue, option, hasOption := strings.Cut(value, ",")
 			if hasOption && strings.TrimSpace(option) != "no-resolve" {
-				return fmt.Errorf("line %d: unsupported IP-CIDR6 options %q", lineNumber+1, option)
+				return fmt.Errorf("line %d: unsupported %s options %q", lineNumber+1, kind, option)
 			}
 			prefix, err := netip.ParsePrefix(strings.TrimSpace(cidrValue))
-			if err != nil || !prefix.Addr().Is6() {
-				return fmt.Errorf("line %d: invalid IPv6 CIDR %q", lineNumber+1, value)
+			if err != nil || kind == "IP-CIDR6" && !prefix.Addr().Is6() {
+				return fmt.Errorf("line %d: invalid %s %q", lineNumber+1, kind, value)
 			}
-			if retainIPv6 {
-				destination.add("ip_cidr", prefix.Masked().String())
+			destination.Add("ip_cidr", prefix.Masked().String())
+		case "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-REGEX":
+			if kind == "DOMAIN-SUFFIX" {
+				value = strings.TrimPrefix(value, "+.")
 			}
-			continue
-		case "IP-CIDR":
-			cidrValue, option, hasOption := strings.Cut(value, ",")
-			if hasOption && strings.TrimSpace(option) != "no-resolve" {
-				return fmt.Errorf("line %d: unsupported IP-CIDR options %q", lineNumber+1, option)
+			if kind == "DOMAIN-REGEX" && strings.HasSuffix(value, ",no-resolve") {
+				return fmt.Errorf("line %d: unsupported DOMAIN-REGEX option no-resolve", lineNumber+1)
 			}
-			prefix, err := netip.ParsePrefix(strings.TrimSpace(cidrValue))
-			if err != nil {
-				return fmt.Errorf("line %d: invalid IP-CIDR %q: %w", lineNumber+1, value, err)
-			}
-			if prefix.Addr().Is6() {
-				if retainIPv6 {
-					destination.add("ip_cidr", prefix.Masked().String())
-				}
-				continue
-			}
-			destination.add("ip_cidr", prefix.Masked().String())
-		case "DOMAIN":
-			if _, option, hasOption := strings.Cut(value, ","); hasOption {
-				return fmt.Errorf("line %d: unsupported DOMAIN options %q", lineNumber+1, option)
-			}
-			if err := addDomainMatcher(destination, "domain", value); err != nil {
-				return fmt.Errorf("line %d: %w", lineNumber+1, err)
-			}
-		case "DOMAIN-SUFFIX":
-			if _, option, hasOption := strings.Cut(value, ","); hasOption {
-				return fmt.Errorf("line %d: unsupported DOMAIN-SUFFIX options %q", lineNumber+1, option)
-			}
-			suffix := strings.TrimPrefix(value, "+.")
-			if err := addDomainMatcher(destination, "domain_suffix", suffix); err != nil {
-				return fmt.Errorf("line %d: %w", lineNumber+1, err)
-			}
-		case "DOMAIN-KEYWORD":
-			if _, option, hasOption := strings.Cut(value, ","); hasOption {
-				return fmt.Errorf("line %d: unsupported DOMAIN-KEYWORD options %q", lineNumber+1, option)
-			}
-			if err := addDomainMatcher(destination, "domain_keyword", value); err != nil {
-				return fmt.Errorf("line %d: %w", lineNumber+1, err)
-			}
-		case "DOMAIN-REGEX":
-			if strings.HasSuffix(value, ",no-resolve") {
-				return fmt.Errorf("line %d: unsupported DOMAIN-REGEX options %q", lineNumber+1, "no-resolve")
-			}
-			if err := addDomainMatcher(destination, "domain_regex", value); err != nil {
+			matcher := strings.ReplaceAll(strings.ToLower(kind), "-", "_")
+			if err := addDomainMatcher(destination, matcher, value); err != nil {
 				return fmt.Errorf("line %d: %w", lineNumber+1, err)
 			}
 		case "DST-PORT", "SRC-PORT":
@@ -305,7 +241,7 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 			if kind == "SRC-PORT" {
 				portType = "source_port"
 			}
-			if err := addPortValue(destination, portType, value, excludedDestinationPorts); err != nil {
+			if err := addPortValue(destination, portType, value); err != nil {
 				return fmt.Errorf("line %d: %w", lineNumber+1, err)
 			}
 		default:
@@ -318,126 +254,54 @@ func addClassicalYAML(path string, destination sets, excludedDestinationPorts []
 	return nil
 }
 
-func addPortValue(destination sets, kind, value string, excludedDestinationPorts []int) error {
+func addPortValue(destination ruleset.Sets, kind, value string) error {
 	for _, part := range strings.Split(value, ",") {
-		part = strings.TrimSpace(part)
+		matcher := kind
 		if strings.Contains(part, "-") {
-			bounds := strings.Split(part, "-")
-			if len(bounds) != 2 {
-				return fmt.Errorf("invalid %s range %q", kind, part)
-			}
-			start, errStart := strconv.Atoi(bounds[0])
-			end, errEnd := strconv.Atoi(bounds[1])
-			if errStart != nil || errEnd != nil || start < 1 || end > 65535 || end < start {
-				return fmt.Errorf("invalid %s range %q", kind, part)
-			}
-			if kind == "port" && len(excludedDestinationPorts) > 0 {
-				addPortRangeExcluding(destination, kind, start, end, excludedDestinationPorts)
-			} else {
-				destination.add(kind+"_range", fmt.Sprintf("%d:%d", start, end))
-			}
-			continue
+			matcher += "_range"
 		}
-		port, err := strconv.Atoi(part)
-		if err != nil || port < 1 || port > 65535 {
-			return fmt.Errorf("invalid %s %q", kind, part)
+		normalized, err := ruleset.Normalize(matcher, part)
+		if err != nil {
+			return err
 		}
-		if kind != "port" || !containsInt(excludedDestinationPorts, port) {
-			destination.add(kind, strconv.Itoa(port))
-		}
+		destination.Add(matcher, normalized)
 	}
 	return nil
 }
 
-func addPortRangeExcluding(destination sets, kind string, start, end int, excludedPorts []int) {
+func filterForBuild(s ruleset.Sets, name string, excluded []int) {
+	for cidr := range s["ip_cidr"] {
+		if strings.Contains(cidr, ":") {
+			delete(s["ip_cidr"], cidr)
+		}
+	}
+	if name != "Custom_Port_Direct.yaml" {
+		return
+	}
+	for _, port := range excluded {
+		delete(s["port"], strconv.Itoa(port))
+	}
+	ranges := s["port_range"]
+	s["port_range"] = make(map[string]struct{})
+	for raw := range ranges {
+		// The YAML parser has already validated and normalized each range.
+		start, end, _ := ruleset.ParsePortRange(raw)
+		addPortRangeExcluding(s, start, end, excluded)
+	}
+}
+
+func addPortRangeExcluding(destination ruleset.Sets, start, end int, excludedPorts []int) {
 	cursor := start
 	for _, excludedPort := range excludedPorts {
 		if excludedPort < cursor || excludedPort > end {
 			continue
 		}
 		if cursor < excludedPort {
-			destination.add(kind+"_range", fmt.Sprintf("%d:%d", cursor, excludedPort-1))
+			destination.Add("port_range", fmt.Sprintf("%d:%d", cursor, excludedPort-1))
 		}
 		cursor = excludedPort + 1
 	}
 	if cursor <= end {
-		destination.add(kind+"_range", fmt.Sprintf("%d:%d", cursor, end))
+		destination.Add("port_range", fmt.Sprintf("%d:%d", cursor, end))
 	}
-}
-
-func containsInt(values []int, target int) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
-}
-
-func newSets() sets {
-	result := make(sets)
-	for _, kind := range policy.MatcherTypes() {
-		result[kind] = make(map[string]struct{})
-	}
-	return result
-}
-
-func (s sets) add(kind, value string) { s[kind][value] = struct{}{} }
-
-func mergeSets(destination, source sets) {
-	for kind, values := range source {
-		for value := range values {
-			destination.add(kind, value)
-		}
-	}
-}
-
-func writeRuleSet(path string, values sets) error {
-	result := ruleset.Document{Version: ruleset.GeneratedVersion, Rules: []ruleset.Rule{}}
-	for _, kind := range policy.MatcherTypes() {
-		list := make([]string, 0, len(values[kind]))
-		for value := range values[kind] {
-			list = append(list, value)
-		}
-		sort.Strings(list)
-		if len(list) == 0 {
-			continue
-		}
-		entry := ruleset.Rule{}
-		switch kind {
-		case "domain":
-			entry.Domain = list
-		case "domain_suffix":
-			entry.DomainSuffix = list
-		case "domain_keyword":
-			entry.DomainKeyword = list
-		case "domain_regex":
-			entry.DomainRegex = list
-		case "ip_cidr":
-			entry.IPCIDR = list
-		case "source_port":
-			entry.SourcePort = toPorts(list)
-		case "source_port_range":
-			entry.SourcePortRange = list
-		case "port":
-			entry.Port = toPorts(list)
-		case "port_range":
-			entry.PortRange = list
-		}
-		result.Rules = append(result.Rules, entry)
-	}
-	encoded, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		return err
-	}
-	return pathcheck.WriteFile(path, append(encoded, '\n'))
-}
-
-func toPorts(values []string) []uint16 {
-	ports := make([]uint16, 0, len(values))
-	for _, value := range values {
-		n, _ := strconv.Atoi(value)
-		ports = append(ports, uint16(n))
-	}
-	return ports
 }

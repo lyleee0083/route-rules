@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"flag"
@@ -10,14 +9,11 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/clang_cidr"
-	"github.com/lyleee0083/route-rules/internal/domain_match"
-	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
@@ -31,8 +27,6 @@ type inputRule struct {
 	Values []string `json:"values"`
 	Action string   `json:"action"`
 }
-
-type matcherSets map[string]map[string]struct{}
 
 func main() {
 	inputPath := flag.String("input", "custom/rules.json", "Path to custom rules JSON")
@@ -96,7 +90,7 @@ func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSe
 	if err != nil {
 		return stats, err
 	}
-	mergeMatcherSets(directUpstream, directCN)
+	directUpstream.Merge(directCN)
 	groups, stats, err := mergeRules(input.Rules, upstream.Rules, directUpstream, proxyUpstream)
 	if err != nil {
 		return stats, err
@@ -104,27 +98,27 @@ func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSe
 	directUpstream, proxyUpstream = groups["upstream-direct"], groups["upstream-proxy"]
 	// Deduplicate only within the same upstream action and direction.
 	// The explicit custom destination-port 123 rule stays independent.
-	for _, set := range []matcherSets{directUpstream, proxyUpstream} {
+	for _, set := range []ruleset.Sets{directUpstream, proxyUpstream} {
 		for _, kind := range []string{"port", "source_port"} {
 			for value := range set[kind] {
-				if portCovered(kind, value, set) {
+				if set.PortInRange(kind, value) {
 					delete(set[kind], value)
 				}
 			}
 		}
 	}
-	stats.directValues = directUpstream.count()
-	stats.proxyValues = proxyUpstream.count()
+	stats.directValues = directUpstream.Count()
+	stats.proxyValues = proxyUpstream.Count()
 
 	// DNS and routing share the same domain file for each action.
 	for _, group := range policy.ActionGroups() {
 		for _, family := range policy.Families() {
-			set := make(matcherSets)
+			set := make(ruleset.Sets)
 			for _, kind := range family.Matchers {
 				set[kind] = groups[group][kind]
 			}
 			tag := group + "-" + family.Name
-			if err := writeSourceRuleSet(filepath.Join(rulesOutputDir, policy.FileStem(tag)+".json"), set); err != nil {
+			if err := set.Write(filepath.Join(rulesOutputDir, policy.FileStem(tag)+".json")); err != nil {
 				return stats, fmt.Errorf("write %s: %w", tag, err)
 			}
 		}
@@ -132,17 +126,8 @@ func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSe
 	return stats, nil
 }
 
-func writeSourceRuleSet(path string, sets matcherSets) error {
-	source := ruleset.Document{Version: ruleset.GeneratedVersion, Rules: toHeadlessRules(sets)}
-	encoded, err := json.MarshalIndent(source, "", "  ")
-	if err != nil {
-		return err
-	}
-	return pathcheck.WriteFile(path, append(encoded, '\n'))
-}
-
-func readDirectCN(paths []string) (matcherSets, error) {
-	sets := newMatcherSets()
+func readDirectCN(paths []string) (ruleset.Sets, error) {
+	sets := ruleset.NewSets()
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -153,13 +138,13 @@ func readDirectCN(paths []string) (matcherSets, error) {
 			return nil, fmt.Errorf("validate %s: %w", path, err)
 		}
 		for line := range strings.Lines(string(canonical)) {
-			sets.add("ip_cidr", strings.TrimSuffix(line, "\n"))
+			sets.Add("ip_cidr", strings.TrimSuffix(line, "\n"))
 		}
 	}
 	return sets, nil
 }
 
-func readMatcherRuleSet(path string) (matcherSets, error) {
+func readMatcherRuleSet(path string) (ruleset.Sets, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -171,8 +156,8 @@ func readMatcherRuleSet(path string) (matcherSets, error) {
 	return upstreamMatchers(source.Rules)
 }
 
-func upstreamMatchers(rules []ruleset.Rule) (matcherSets, error) {
-	sets := newMatcherSets()
+func upstreamMatchers(rules []ruleset.Rule) (ruleset.Sets, error) {
+	sets := ruleset.NewSets()
 	for i, rule := range rules {
 		kind, values, err := rule.Matcher()
 		if err != nil {
@@ -189,11 +174,11 @@ func upstreamMatchers(rules []ruleset.Rule) (matcherSets, error) {
 					continue
 				}
 			}
-			value, err := normalize(kind, raw)
+			value, err := ruleset.Normalize(kind, raw)
 			if err != nil {
 				return nil, fmt.Errorf("upstream rule %d: %w", i+1, err)
 			}
-			sets.add(kind, value)
+			sets.Add(kind, value)
 		}
 	}
 	return sets, nil
@@ -203,16 +188,16 @@ func decodeStrict(data []byte, destination any) error {
 	return jsonv2.Unmarshal(data, destination, jsonv2.RejectUnknownMembers(true))
 }
 
-func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy matcherSets) (map[string]matcherSets, generationStats, error) {
+func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy ruleset.Sets) (map[string]ruleset.Sets, generationStats, error) {
 	stats := generationStats{}
 	upstreamRejects, err := upstreamMatchers(upstream)
 	if err != nil {
 		return nil, stats, err
 	}
-	policies := map[string]matcherSets{
-		"reject": newMatcherSets(),
-		"direct": newMatcherSets(),
-		"proxy":  newMatcherSets(),
+	policies := map[string]ruleset.Sets{
+		"reject": ruleset.NewSets(),
+		"direct": ruleset.NewSets(),
+		"proxy":  ruleset.NewSets(),
 	}
 
 	for ruleIndex, rule := range custom {
@@ -228,17 +213,17 @@ func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy match
 			return nil, stats, fmt.Errorf("custom rule %d: values must not be empty", ruleIndex+1)
 		}
 		for _, raw := range rule.Values {
-			value, err := normalize(typeName, raw)
+			value, err := ruleset.Normalize(typeName, raw)
 			if err != nil {
 				return nil, stats, fmt.Errorf("custom rule %d: %w", ruleIndex+1, err)
 			}
-			policies[action].add(typeName, value)
+			policies[action].Add(typeName, value)
 		}
 	}
-	stats.upstreamInputValues = upstreamRejects.count()
-	stats.customValues = policies["reject"].count() + policies["direct"].count() + policies["proxy"].count()
+	stats.upstreamInputValues = upstreamRejects.Count()
+	stats.customValues = policies["reject"].Count() + policies["direct"].Count() + policies["proxy"].Count()
 
-	groups := map[string]matcherSets{
+	groups := map[string]ruleset.Sets{
 		"custom-reject":   policies["reject"],
 		"custom-direct":   policies["direct"],
 		"custom-proxy":    policies["proxy"],
@@ -248,89 +233,62 @@ func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy match
 	}
 	// Clip only when coverage can be established. Cross-kind intersections
 	// (such as a custom port and an upstream domain) use runtime order.
-	higher := newMatcherSets()
+	higher := ruleset.NewSets()
 	order := policy.ActionGroups()
 	for i, name := range order {
 		if i > 0 {
 			groups[name] = withoutCovered(groups[name], higher)
 		}
 		if i+1 < len(order) {
-			mergeMatcherSets(higher, groups[name])
+			higher.Merge(groups[name])
 		}
 	}
-	stats.upstreamRemaining = groups["upstream-reject"].count()
+	stats.upstreamRemaining = groups["upstream-reject"].Count()
 	return groups, stats, nil
 }
 
-func mergeMatcherSets(destination, source matcherSets) {
-	for typeName, values := range source {
-		for value := range values {
-			destination.add(typeName, value)
+func withoutCovered(candidate, higher ruleset.Sets) ruleset.Sets {
+	result := ruleset.NewSets()
+	var blockers []netip.Prefix
+	if len(candidate["ip_cidr"]) > 0 {
+		for raw := range higher["ip_cidr"] {
+			if prefix, err := netip.ParsePrefix(raw); err == nil {
+				blockers = append(blockers, prefix.Masked())
+			}
 		}
 	}
-}
-
-func newMatcherSets() matcherSets {
-	sets := make(matcherSets)
-	for _, kind := range policy.MatcherTypes() {
-		sets[kind] = make(map[string]struct{})
-	}
-	return sets
-}
-
-func (sets matcherSets) add(typeName, value string) {
-	sets[typeName][value] = struct{}{}
-}
-
-func (sets matcherSets) count() int {
-	total := 0
-	for _, values := range sets {
-		total += len(values)
-	}
-	return total
-}
-
-func withoutCovered(candidate, higher matcherSets) matcherSets {
-	result := newMatcherSets()
 	for typeName, values := range candidate {
 		for value := range values {
 			if typeName == "ip_cidr" {
-				for _, remainder := range subtractCoveredIPCIDR(value, higher[typeName]) {
-					result.add(typeName, remainder)
+				for _, remainder := range subtractCoveredIPCIDR(value, blockers) {
+					result.Add(typeName, remainder)
 				}
 				continue
-			}
-			if typeName == "port" || typeName == "source_port" {
-				if portCovered(typeName, value, higher) {
-					continue
-				}
 			}
 			if typeName == "port_range" || typeName == "source_port_range" {
 				for _, remainder := range subtractCoveredPortRange(typeName, value, higher) {
-					result.add(typeName, remainder)
+					result.Add(typeName, remainder)
 				}
 				continue
 			}
-			if !coveredByHigher(typeName, value, higher) {
-				result.add(typeName, value)
+			if !higher.Covers(typeName, value) {
+				result.Add(typeName, value)
 			}
 		}
 	}
 	return result
 }
 
-func subtractCoveredIPCIDR(value string, blockers map[string]struct{}) []string {
+func subtractCoveredIPCIDR(value string, blockers []netip.Prefix) []string {
 	base, err := netip.ParsePrefix(value)
 	if err != nil {
 		return nil
 	}
 	remaining := []netip.Prefix{base.Masked()}
-	for raw := range blockers {
-		blocked, err := netip.ParsePrefix(raw)
-		if err != nil || blocked.Addr().Is4() != base.Addr().Is4() {
+	for _, blocked := range blockers {
+		if !base.Overlaps(blocked) {
 			continue
 		}
-		blocked = blocked.Masked()
 		var next []netip.Prefix
 		for _, current := range remaining {
 			next = append(next, subtractPrefix(current, blocked)...)
@@ -351,7 +309,7 @@ func subtractCoveredIPCIDR(value string, blockers map[string]struct{}) []string 
 func subtractPrefix(candidate, blocked netip.Prefix) []netip.Prefix {
 	candidate = candidate.Masked()
 	blocked = blocked.Masked()
-	if candidate.Addr().Is4() != blocked.Addr().Is4() || !candidate.Contains(blocked.Addr()) && !blocked.Contains(candidate.Addr()) {
+	if !candidate.Overlaps(blocked) {
 		return []netip.Prefix{candidate}
 	}
 	if blocked.Bits() <= candidate.Bits() && blocked.Contains(candidate.Addr()) {
@@ -381,22 +339,8 @@ func splitPrefix(prefix netip.Prefix) (netip.Prefix, netip.Prefix) {
 	return netip.PrefixFrom(leftAddress, childBits).Masked(), netip.PrefixFrom(rightAddress, childBits).Masked()
 }
 
-func portCovered(typeName, value string, higher matcherSets) bool {
-	port, err := strconv.Atoi(value)
-	if err != nil {
-		return false
-	}
-	for rangeValue := range higher[typeName+"_range"] {
-		start, end, ok := parsePortRange(rangeValue)
-		if ok && start <= port && port <= end {
-			return true
-		}
-	}
-	return false
-}
-
-func subtractCoveredPortRange(typeName, value string, higher matcherSets) []string {
-	start, end, ok := parsePortRange(value)
+func subtractCoveredPortRange(typeName, value string, higher ruleset.Sets) []string {
+	start, end, ok := ruleset.ParsePortRange(value)
 	if !ok {
 		return nil
 	}
@@ -409,7 +353,7 @@ func subtractCoveredPortRange(typeName, value string, higher matcherSets) []stri
 		}
 	}
 	for raw := range higher[typeName] {
-		low, high, valid := parsePortRange(raw)
+		low, high, valid := ruleset.ParsePortRange(raw)
 		if valid {
 			blocked = append(blocked, [2]int{low, high})
 		}
@@ -445,187 +389,4 @@ func subtractCoveredPortRange(typeName, value string, higher matcherSets) []stri
 		result = append(result, fmt.Sprintf("%d:%d", segment[0], segment[1]))
 	}
 	return result
-}
-
-func parsePortRange(value string) (int, int, bool) {
-	parts := strings.Split(value, ":")
-	if len(parts) != 2 {
-		return 0, 0, false
-	}
-	start, startErr := strconv.Atoi(parts[0])
-	end, endErr := strconv.Atoi(parts[1])
-	return start, end, startErr == nil && endErr == nil && start >= 1 && end <= 65535 && end >= start
-}
-
-func coveredByHigher(typeName, value string, higher matcherSets) bool {
-	if _, ok := higher[typeName][value]; ok {
-		return true
-	}
-	switch typeName {
-	case "domain":
-		if hasCoveringDomainSuffix(value, higher["domain_suffix"]) {
-			return true
-		}
-		for keyword := range higher["domain_keyword"] {
-			if strings.Contains(value, keyword) {
-				return true
-			}
-		}
-		for pattern := range higher["domain_regex"] {
-			if compiled, err := regexp.Compile(pattern); err == nil && compiled.MatchString(value) {
-				return true
-			}
-		}
-		return false
-	case "domain_suffix":
-		if hasCoveringDomainSuffix(value, higher["domain_suffix"]) {
-			return true
-		}
-		for keyword := range higher["domain_keyword"] {
-			if strings.Contains(value, keyword) {
-				return true
-			}
-		}
-		return false
-	case "domain_keyword":
-		for keyword := range higher["domain_keyword"] {
-			if strings.Contains(value, keyword) {
-				return true
-			}
-		}
-	case "domain_regex":
-		return hasCoveringDomainSuffix(domainmatch.RegexSuffix(value), higher["domain_suffix"])
-	}
-	return false
-}
-
-func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
-	for candidate := domain; candidate != ""; {
-		if _, ok := suffixes[candidate]; ok {
-			return true
-		}
-		dot := strings.IndexByte(candidate, '.')
-		if dot < 0 {
-			break
-		}
-		candidate = candidate[dot+1:]
-	}
-	return false
-}
-
-func toHeadlessRules(sets matcherSets) []ruleset.Rule {
-	rules := make([]ruleset.Rule, 0, len(sets))
-	for _, typeName := range policy.MatcherTypes() {
-		values := sortedValues(sets[typeName], typeName == "port" || typeName == "source_port")
-		if len(values) == 0 {
-			continue
-		}
-		rule := ruleset.Rule{}
-		switch typeName {
-		case "domain":
-			rule.Domain = values
-		case "domain_suffix":
-			rule.DomainSuffix = values
-		case "domain_keyword":
-			rule.DomainKeyword = values
-		case "domain_regex":
-			rule.DomainRegex = values
-		case "ip_cidr":
-			rule.IPCIDR = values
-		case "source_port":
-			rule.SourcePort = parsePorts(values)
-		case "source_port_range":
-			rule.SourcePortRange = values
-		case "port":
-			rule.Port = parsePorts(values)
-		case "port_range":
-			rule.PortRange = values
-		}
-		rules = append(rules, rule)
-	}
-	return rules
-}
-
-func sortedValues(values map[string]struct{}, numeric bool) []string {
-	out := make([]string, 0, len(values))
-	for value := range values {
-		out = append(out, value)
-	}
-	if numeric {
-		sort.Slice(out, func(i, j int) bool {
-			left, _ := strconv.ParseUint(out[i], 10, 16)
-			right, _ := strconv.ParseUint(out[j], 10, 16)
-			return left < right
-		})
-	} else {
-		sort.Strings(out)
-	}
-	return out
-}
-
-func parsePorts(values []string) []uint16 {
-	ports := make([]uint16, 0, len(values))
-	for _, value := range values {
-		port, _ := strconv.ParseUint(value, 10, 16)
-		ports = append(ports, uint16(port))
-	}
-	return ports
-}
-
-func normalize(typeName, raw string) (string, error) {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		return "", errors.New("rule value must not be empty")
-	}
-	switch typeName {
-	case "domain", "domain_suffix", "domain_keyword":
-		value = strings.ToLower(value)
-		if typeName != "domain_keyword" {
-			value = strings.TrimSuffix(value, ".")
-			if strings.HasPrefix(value, ".") || strings.HasSuffix(value, ".") || strings.Contains(value, "..") {
-				return "", fmt.Errorf("invalid %s value %q", typeName, raw)
-			}
-		}
-		if value == "" || strings.ContainsAny(value, "/:* @\t\r\n") {
-			return "", fmt.Errorf("invalid %s value %q", typeName, raw)
-		}
-		return value, nil
-	case "domain_regex":
-		if _, err := regexp.Compile(value); err != nil {
-			return "", fmt.Errorf("invalid domain_regex value %q: %w", raw, err)
-		}
-		return value, nil
-	case "ip_cidr":
-		prefix, err := netip.ParsePrefix(value)
-		if err != nil {
-			return "", fmt.Errorf("invalid ip_cidr value %q", raw)
-		}
-		if prefix.Addr().Is6() {
-			return "", errors.New("IPv6 CIDR rule is disallowed; only the global ::/0 reject rule is generated")
-		}
-		return prefix.Masked().String(), nil
-	case "port", "source_port":
-		port, err := strconv.ParseUint(value, 10, 16)
-		if err != nil || port == 0 {
-			return "", fmt.Errorf("invalid port value %q (expected 1-65535)", raw)
-		}
-		return strconv.FormatUint(port, 10), nil
-	case "port_range", "source_port_range":
-		separator := ":"
-		if strings.Contains(value, "-") {
-			separator = "-"
-		}
-		parts := strings.Split(value, separator)
-		if len(parts) != 2 {
-			return "", fmt.Errorf("invalid %s value %q (expected start-end)", typeName, raw)
-		}
-		start, startErr := strconv.ParseUint(parts[0], 10, 16)
-		end, endErr := strconv.ParseUint(parts[1], 10, 16)
-		if startErr != nil || endErr != nil || start == 0 || end < start {
-			return "", fmt.Errorf("invalid %s value %q (expected ports 1-65535 with start <= end)", typeName, raw)
-		}
-		return fmt.Sprintf("%d:%d", start, end), nil
-	default:
-		return "", fmt.Errorf("unsupported matcher type %q", typeName)
-	}
 }

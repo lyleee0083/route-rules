@@ -6,24 +6,13 @@
 
 ## 功能
 
-- 维护 TUN、DNS、路由规则集引用及脱敏出站示例。
-- 通过 sing-box 原生 API 提供官方 Dashboard，支持运行时手动切换 Selector 节点。
-- 导入广告拦截、GeoSite/GeoIP、Aethersailor 分类和中国 IPv4 CIDR 数据。
-- 规范化、去重并按固定策略处理优先级；SRS 只存 matcher，动作由运行配置指定。
-- 检查上游语义变化、运行配置、规则集顺序和工件引用。
-- 通过 GitHub Actions 定时同步上游并生成可下载工件。
+- 通过 GitHub Actions 自动同步和审查上游数据，生成运行配置及配套规则集。
+- 在 [自定义规则](custom/rules.json) 中指定拒绝、直连或代理，构建时自动校验和去重。
+- 通过 sing-box 原生 Dashboard 手动切换代理节点。
 
 ## 规则优先级
 
-先接管指定的 DNS 流量，再拒绝 IPv6 目标 `::/0` 并执行嗅探。普通连接按以下顺序匹配，命中即停止。
-
-1. **自定义规则按动作优先**。拒绝 > 直连（含目标端口 123）> 代理。每个动作只用一条路由规则，域名、IP 或端口任一命中即可。
-2. **上游规则按类型优先**。域名 > IP > 端口，每类内部均为拒绝 > 直连 > 代理。
-3. **未命中时走代理**。`route.final` 为 `PROXY`。
-
-例如，识别到 `github.com:22` 时，上游代理域名优先于上游直连 IP 和端口。只有前面的规则都未命中，才会用 `upstream-direct-port` 中的 `Custom_Port_Direct` 对非标端口做直连兜底。需要代理的冷门服务可在 [自定义规则](custom/rules.json) 中按域名或 IP 指定。
-
-DNS 先对 `AAAA` 查询返回空 `NOERROR`，其余查询只匹配与路由共享的纯域名 SRS，先自定义、后上游，各自按拒绝 > 直连 > 代理处理。IP 和端口规则只影响连接。详见[自定义路由规则](docs/custom_rules.md)和[运行配置说明](docs/runtime_configuration.md)。
+接管指定 DNS 流量并拦截 IPv6 目标后，普通连接先匹配自定义规则，再匹配上游规则。自定义规则按动作优先，上游规则按域名、IP、端口依次匹配，未命中时走代理。DNS 只共享域名规则。端口 123、域名与 IP 冲突等情况见[匹配顺序和示例](docs/runtime_configuration.md#route-order-and-domain-association)。
 
 ## 上游来源
 
@@ -34,13 +23,11 @@ DNS 先对 `AAAA` 查询返回空 `NOERROR`，其余查询只匹配与路由共�
 | [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | 固定映射的域名、IP、端口和服务分类 |
 | [Clang 列表 1](https://ispip.clang.cn/all_cn.txt)、[Clang 列表 2](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
 
-本项目使用 Clang 列表生成并公开分发非商业用途的 IPv4 路由规则。上游链接、转换方式、许可和再分发限制见[上游来源说明](upstream_notice.md)。
-
-Geo 审查以同一版本的 Loyalsoldier `geosite.dat` 和 `geoip.dat` 为准。先按[固定映射](upstream/aether_sailor_policy_map.json)划分分类边界，例如从 Microsoft 分类中排除 GitHub 和 Bing，再按上述优先级分流。构建会重新解析两个 DAT，核对全部记录、分类指纹、实际覆盖关系和合并输入。分类边界或覆盖关系发生变化时，查看同步审查或构建 Geo 审查工件中的报告和[审查说明](upstream/README.md)。
+来源、转换方式和再分发限制见[上游来源说明](upstream_notice.md)。上游分类边界、覆盖关系或索引变化可能阻止构建，请结合审查工件和[审查说明](upstream/README.md#review)核对变化。
 
 ## 构建与下载
 
-工作流在面向 `sing-box` 的 PR、推送到 `sing-box` 分支、手动触发以及每天北京时间 00:00（UTC 16:00）运行。PR 使用候选提交中已提交的规则记录执行完整只读构建与配置校验，不同步或提交上游更新。同步任务保留原始快照并生成可读记录，先通过 Geo 和索引审查，再由独立任务提交。分支构建任务校验记录清单后从已提交的记录构建。
+面向 `sing-box` 的 PR 使用提交中的记录执行只读构建。推送到该分支、在该分支手动触发或每天北京时间 00:00（UTC 16:00）运行时，工作流会先同步和审查上游数据，再从通过审查的提交构建。
 
 ### 本地检查
 
@@ -62,13 +49,13 @@ go run ./tools/geo_data_check
 
 ### 正式构建与下载
 
-同步时按发布时间选择 sing-box 最新官方 Beta，并使用 Mihomo 官方 `Prerelease-Alpha` 下的当前构建。两者均在解压前按对应发布元数据校验 SHA-256，校验失败会停止构建。最终编译固定使用本次同步记录的 sing-box Beta。具体版本与摘要记入 `upstream/records/manifest.json`。
+构建使用[记录清单](upstream/records/manifest.json)中已校验的 sing-box Beta 和 Mihomo Alpha。详见[版本选择与校验](upstream/records/README.md#tool-releases)。
 
 1. 在 [构建工作流](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml) 中选择 `sing-box` 分支的成功构建，确认校验、同步、提交和构建任务全部通过。
 2. 下载 `route_rules_<构建提交>_build_<运行 ID>_<尝试次数>`，核对工件名中的提交与 `build` 任务实际检出的提交。同步可能产生新提交。名称带 `review` 的工件是审查报告。运行工件保留 30 天。
 3. 将下载的 ZIP 文件的 SHA-256 与该次运行记录的工件摘要比对。解压后检查 `config/` 中的 `sing_box_runtime.template.json` 和它引用的每个 SRS 文件，以及 `notices/` 中的署名和许可文件。
 
-规则文件按 `来源_动作_类型` 命名。请保留目录结构并使用同一次构建的配置和规则集。
+请保留目录结构，使用同一次构建的配置和规则集。
 
 ## 仓库结构
 
@@ -91,15 +78,12 @@ go run ./tools/geo_data_check
 
 ## 配置说明
 
-使用前请在本地副本中替换示例节点，保留规则集的相对路径。个人订阅、真实节点及认证信息只应放在本地副本中。若在仓库中测试，可用已忽略的 `config/sing_box_runtime_local.json` 保存个人配置，切勿直接修改公开模板来保存节点信息。
+在本地副本中替换示例节点，保留规则集的相对路径。仓库内测试可用已忽略的 `config/sing_box_runtime_local.json`。请勿提交个人订阅、真实节点或认证信息。
 
-运行模板使用 `native` TUN DNS，只把发往 `172.19.0.2:53` 的查询交给 sing-box DNS 模块，不会重定向其他 DNS 地址。`AAAA` 查询直接返回空 `NOERROR`。其余查询中，reject 域名返回 `REFUSED`，direct 域名使用 AliDNS DoH，proxy 和未分类域名使用经 `PROXY` 的 Cloudflare DoH。
-
-- [项目架构](docs/architecture.md)
-- [运行配置说明](docs/runtime_configuration.md)
-- [自定义规则格式与优先级](docs/custom_rules.md)
+- [运行配置、TUN、DNS 和 Dashboard](docs/runtime_configuration.md)
+- [自定义规则格式与校验](docs/custom_rules.md)
+- [项目架构与发布检查](docs/architecture.md)
 - [项目交接记录](docs/project_handoff.md)
-- [上游来源与许可](upstream_notice.md)
 
 ## 许可
 

@@ -18,7 +18,7 @@ func TestEveryEarlierGroupWins(t *testing.T) {
 				const domain = "overlap.example"
 				var custom []inputRule
 				var rejects []ruleset.Rule
-				direct, proxy := newMatcherSets(), newMatcherSets()
+				direct, proxy := ruleset.NewSets(), ruleset.NewSets()
 				for _, index := range []int{j, i} {
 					switch index {
 					case 0, 1, 2:
@@ -26,9 +26,9 @@ func TestEveryEarlierGroupWins(t *testing.T) {
 					case 3:
 						rejects = append(rejects, ruleset.Rule{Domain: []string{domain}})
 					case 4:
-						direct.add("domain", domain)
+						direct.Add("domain", domain)
 					case 5:
-						proxy.add("domain", domain)
+						proxy.Add("domain", domain)
 					}
 				}
 				groups, _, err := mergeRules(custom, rejects, direct, proxy)
@@ -60,7 +60,7 @@ func TestCustomPortAndAddressOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := groups["upstream-reject"]
-	if r.count() != 5 || groups["custom-direct"].count() != 1 || groups["custom-proxy"].count() != 1 {
+	if r.Count() != 5 || groups["custom-direct"].Count() != 1 || groups["custom-proxy"].Count() != 1 {
 		t.Fatalf("unexpected matcher counts: %v", groups)
 	}
 	for kind, values := range map[string][]string{"port_range": {"121:122", "124:125"}, "source_port": {"123"}, "ip_cidr": {"192.0.2.128/25"}, "domain": {"blocked.example"}} {
@@ -86,10 +86,10 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 		}
 		return path
 	}
-	writeSource := func(name string, set matcherSets) string {
+	writeSource := func(name string, set ruleset.Sets) string {
 		t.Helper()
 		path := filepath.Join(root, name)
-		if err := writeSourceRuleSet(path, set); err != nil {
+		if err := set.Write(path); err != nil {
 			t.Fatal(err)
 		}
 		return path
@@ -105,10 +105,10 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 		{Type: "domain", Values: []string{"proxy-over-direct.example"}, Action: "proxy"},
 	}})
 	upstreamRejectPath := writeJSON("upstream_reject.json", ruleset.Document{Version: ruleset.AdblockVersion, Rules: []ruleset.Rule{}})
-	newSet := func(entries ...struct{ kind, value string }) matcherSets {
-		set := newMatcherSets()
+	newSet := func(entries ...struct{ kind, value string }) ruleset.Sets {
+		set := ruleset.NewSets()
 		for _, entry := range entries {
-			set.add(entry.kind, entry.value)
+			set.Add(entry.kind, entry.value)
 		}
 		return set
 	}
@@ -168,7 +168,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 					}
 				}
 			}
-			if got.count() != count {
+			if got.Count() != count {
 				t.Errorf("%s got %v, want %v", tag, got, want[tag])
 			}
 		}
@@ -183,12 +183,12 @@ func TestRejectCompoundUpstreamMatchers(t *testing.T) {
 }
 
 func TestPartialDomainLabelMustSurviveClipping(t *testing.T) {
-	higher := newMatcherSets()
-	higher.add("domain_suffix", "example.org")
-	if coveredByHigher("domain_regex", `example\.org$`, higher) {
+	higher := ruleset.NewSets()
+	higher.Add("domain_suffix", "example.org")
+	if higher.Covers("domain_regex", `example\.org$`) {
 		t.Fatal("suffix does not cover notexample.org")
 	}
-	if !coveredByHigher("domain_regex", `^example\.org$`, higher) {
+	if !higher.Covers("domain_regex", `^example\.org$`) {
 		t.Fatal("exact domain should be covered")
 	}
 }
@@ -215,7 +215,7 @@ func TestDecompiledMatchers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if set.count() != 6 {
+	if set.Count() != 6 {
 		t.Fatalf("unexpected matchers: %v", set)
 	}
 	for _, m := range [][2]string{{"domain_keyword", "track."}, {"domain_keyword", ".ad."}, {"domain", "example.org"}, {"ip_cidr", "192.0.2.1/32"}, {"source_port", "995"}, {"port", "123"}} {

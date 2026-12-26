@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	"github.com/lyleee0083/route-rules/internal/clang_cidr"
 	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
+	"github.com/lyleee0083/route-rules/internal/provenance"
 	"github.com/lyleee0083/route-rules/internal/record_path"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
@@ -38,26 +38,6 @@ type recordManifest struct {
 	SourceRecords   map[string][]string `json:"source_records"`
 	RawSnapshots    []fileDigest        `json:"raw_snapshots"`
 	Records         []fileDigest        `json:"records"`
-}
-
-var (
-	singBoxBeta = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$`)
-	mihomoAlpha = regexp.MustCompile(`^alpha-[a-f0-9]{7,40}$`)
-	commitSHA   = regexp.MustCompile(`^[a-f0-9]{40}$`)
-)
-
-func checkSourceRevisions(revisions map[string]string) error {
-	if len(revisions) != 2 || !commitSHA.MatchString(revisions["217_heidai"]) || !commitSHA.MatchString(revisions["aether_sailor"]) {
-		return errors.New("expected full GitHub commits for 217_heidai and aether_sailor")
-	}
-	return nil
-}
-
-func checkVersions(singBox, mihomo string) error {
-	if !singBoxBeta.MatchString(singBox) || !mihomoAlpha.MatchString(mihomo) {
-		return errors.New("expected a numbered sing-box Beta and a commit-specific Mihomo Alpha")
-	}
-	return nil
 }
 
 func main() {
@@ -85,8 +65,6 @@ func main() {
 		}
 	} else if *checkAdblock != "" {
 		err = errors.New("-check-adblock-json requires -check")
-	} else if !validSHA256(*singBoxSHA256) || !validSHA256(*mihomoSHA256) {
-		err = errors.New("valid -sing-box-sha256/-mihomo-sha256 values are required when generating records")
 	} else {
 		err = generate(*dataDir, *recordsDir, *adblockJSON, *clangPrimary, *clangSecondary, *importDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256, map[string]string{"217_heidai": *adblockRevision, "aether_sailor": *aetherSailorRevision})
 	}
@@ -97,10 +75,12 @@ func main() {
 }
 
 func generate(dataDir, recordsDir, adblockJSON, clangPrimary, clangSecondary, importDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string, revisions map[string]string) error {
-	if err := checkVersions(singBoxVersion, mihomoVersion); err != nil {
+	versions := map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion}
+	digests := map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256}
+	if err := provenance.CheckTools(versions, digests); err != nil {
 		return err
 	}
-	if err := checkSourceRevisions(revisions); err != nil {
+	if err := provenance.CheckSourceRevisions(revisions); err != nil {
 		return err
 	}
 	if err := writeCanonicalJSON(adblockJSON, filepath.Join(recordsDir, "217_heidai", "ad_block_sing_box.json")); err != nil {
@@ -132,8 +112,8 @@ func generate(dataDir, recordsDir, adblockJSON, clangPrimary, clangSecondary, im
 	}
 	manifest := recordManifest{
 		SchemaVersion:   3,
-		Tools:           map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion},
-		ToolSHA256:      map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256},
+		Tools:           versions,
+		ToolSHA256:      digests,
 		SourceRevisions: revisions,
 		SourceRecords:   sourceMapping(),
 		RawSnapshots:    raw,
@@ -298,19 +278,11 @@ func checkManifest(dataDir, recordsDir string) error {
 	if expected.SchemaVersion != 3 || len(expected.SourceRecords) == 0 {
 		return fmt.Errorf("unsupported or incomplete manifest schema %d", expected.SchemaVersion)
 	}
-	if len(expected.Tools) != 2 || len(expected.ToolSHA256) != 2 {
-		return errors.New("manifest must list exactly sing-box and mihomo with their digests")
-	}
-	if err := checkVersions(expected.Tools["sing-box"], expected.Tools["mihomo"]); err != nil {
+	if err := provenance.CheckTools(expected.Tools, expected.ToolSHA256); err != nil {
 		return err
 	}
-	if err := checkSourceRevisions(expected.SourceRevisions); err != nil {
+	if err := provenance.CheckSourceRevisions(expected.SourceRevisions); err != nil {
 		return err
-	}
-	for _, name := range []string{"sing-box", "mihomo"} {
-		if !validSHA256(expected.ToolSHA256[name]) {
-			return fmt.Errorf("manifest is missing a valid %s SHA-256 digest", name)
-		}
 	}
 	if !reflect.DeepEqual(expected.SourceRecords, sourceMapping()) {
 		return errors.New("manifest source mapping differs from canonical input and record paths")
@@ -448,12 +420,4 @@ func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, err
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Path < result[j].Path })
 	return result, nil
-}
-
-func validSHA256(value string) bool {
-	if len(value) != sha256.Size*2 {
-		return false
-	}
-	_, err := hex.DecodeString(value)
-	return err == nil
 }

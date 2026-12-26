@@ -8,10 +8,11 @@ import (
 
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/record_path"
+	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
 func TestCustomPortDirectExcludesPolicyPorts(t *testing.T) {
-	destination := newSets()
+	destination := ruleset.NewSets()
 	mapping, err := policy.Read("../../upstream/aether_sailor_policy_map.json")
 	if err != nil {
 		t.Fatal(err)
@@ -20,10 +21,20 @@ func TestCustomPortDirectExcludesPolicyPorts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := addPortValue(destination, "port", "1-65535", excluded); err != nil {
+	if err := addPortValue(destination, "port", "1-65535"); err != nil {
 		t.Fatal(err)
 	}
 
+	if err := addPortValue(destination, "port", "53,80,443,3478,19302"); err != nil {
+		t.Fatal(err)
+	}
+	destination.Add("source_port", "53")
+	destination.Add("ip_cidr", "2001:db8::/32")
+	destination.Add("ip_cidr", "192.0.2.0/24")
+	filterForBuild(destination, "Custom_Port_Direct.yaml", excluded)
+	if len(destination["source_port"]) != 1 || !reflect.DeepEqual(destination["ip_cidr"], map[string]struct{}{"192.0.2.0/24": {}}) {
+		t.Fatalf("unexpected filtered matchers: %v", destination)
+	}
 	wantRanges := map[string]struct{}{
 		"1:52":        {},
 		"54:79":       {},
@@ -36,21 +47,17 @@ func TestCustomPortDirectExcludesPolicyPorts(t *testing.T) {
 		t.Fatalf("excluded port ranges = %#v, want %#v", destination["port_range"], wantRanges)
 	}
 
-	for _, port := range []string{"53", "80", "443", "3478", "19302"} {
-		if err := addPortValue(destination, "port", port, excluded); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if len(destination["port"]) != 0 {
 		t.Fatalf("explicit excluded ports were retained: %#v", destination["port"])
 	}
 }
 
 func TestOtherRuleFilesKeepExplicitDestinationPorts(t *testing.T) {
-	destination := newSets()
-	if err := addPortValue(destination, "port", "53,80,443", nil); err != nil {
+	destination := ruleset.NewSets()
+	if err := addPortValue(destination, "port", "53,80,443"); err != nil {
 		t.Fatal(err)
 	}
+	filterForBuild(destination, "Custom_Direct_Classical_IP.yaml", []int{53, 80, 443})
 	if len(destination["port"]) != 3 {
 		t.Fatalf("unrelated direct ports = %#v, want 53, 80, and 443", destination["port"])
 	}
@@ -62,15 +69,15 @@ func TestExplicitDomainKindsPreservePunctuation(t *testing.T) {
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := newSets()
+	got := ruleset.NewSets()
 	if err := addMihomoDomainText(path, got); err != nil {
 		t.Fatal(err)
 	}
-	want := newSets()
-	want.add("domain_keyword", ".track.")
-	want.add("domain_regex", ".*[0-9]{1,3}$")
-	want.add("domain_regex", "foo{1,2}$")
-	want.add("domain_suffix", "example.org")
+	want := ruleset.NewSets()
+	want.Add("domain_keyword", ".track.")
+	want.Add("domain_regex", ".*[0-9]{1,3}$")
+	want.Add("domain_regex", "foo{1,2}$")
+	want.Add("domain_suffix", "example.org")
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected matcher conversion: %v", got)
 	}
@@ -80,20 +87,25 @@ func TestExplicitDomainKindsPreservePunctuation(t *testing.T) {
 	if err := os.WriteFile(yamlPath, []byte(yamlData), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	yamlGot := newSets()
-	if err := addClassicalYAML(yamlPath, yamlGot, nil, false); err != nil {
+	yamlGot := ruleset.NewSets()
+	if err := addClassicalYAML(yamlPath, yamlGot); err != nil {
 		t.Fatal(err)
 	}
-	yamlWant := newSets()
-	yamlWant.add("domain", "example.com")
-	yamlWant.add("domain_suffix", "sub.example.org")
-	yamlWant.add("domain_keyword", ".track.")
-	yamlWant.add("domain_regex", `^host[0-9]{1,3}\.example\.org$`)
+	yamlWant := ruleset.NewSets()
+	yamlWant.Add("domain", "example.com")
+	yamlWant.Add("domain_suffix", "sub.example.org")
+	yamlWant.Add("domain_keyword", ".track.")
+	yamlWant.Add("domain_regex", `^host[0-9]{1,3}\.example\.org$`)
 	if !reflect.DeepEqual(yamlGot, yamlWant) {
 		t.Fatalf("unexpected classical YAML conversion: %v", yamlGot)
 	}
 
 	for _, bad := range []string{
+		"payload:\n  - IP-CIDR6,192.0.2.0/24\n",
+		"payload:\n  - IP-CIDR6,2001:db8::/32,unknown\n",
+		"payload:\n  - DST-PORT,0\n",
+		"payload:\n  - SRC-PORT,90-80\n",
+		"payload:\n  - DOMAIN,example.org,no-resolve\n",
 		"payload:\n  - DOMAIN-SUFFIX,.example.org\n",
 		"payload:\n  - DOMAIN-SUFFIX,+..example.org\n",
 		"# missing payload\n",
@@ -111,7 +123,7 @@ func TestExplicitDomainKindsPreservePunctuation(t *testing.T) {
 		if err := os.WriteFile(yamlPath, []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := addClassicalYAML(yamlPath, newSets(), nil, false); err == nil {
+		if err := addClassicalYAML(yamlPath, ruleset.NewSets()); err == nil {
 			t.Fatalf("accepted malformed classical YAML %q", bad)
 		}
 	}
@@ -124,13 +136,13 @@ func TestCommittedClassicalYAMLRecords(t *testing.T) {
 		"Custom_Proxy_Classical_IP.yaml",
 		"Steam_CDN_Classical.yaml",
 	} {
-		got := newSets()
+		got := ruleset.NewSets()
 		source := filepath.Join("..", "..", "upstream", "data", "aether_sailor", "rule", recordpath.PayloadSnapshotName(name))
-		if err := addClassicalYAML(source, got, nil, true); err != nil {
+		if err := addClassicalYAML(source, got); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		out := filepath.Join(t.TempDir(), recordpath.ForSource(name))
-		if err := writeRuleSet(out, got); err != nil {
+		if err := got.Write(out); err != nil {
 			t.Fatal(err)
 		}
 		gotBytes, err := os.ReadFile(out)
@@ -154,7 +166,7 @@ func TestMihomoDomainRejectsSubdomainOnly(t *testing.T) {
 		if err := os.WriteFile(path, []byte(pattern+"\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := addMihomoDomainText(path, newSets()); err == nil {
+		if err := addMihomoDomainText(path, ruleset.NewSets()); err == nil {
 			t.Fatalf("accepted %q", pattern)
 		}
 	}
