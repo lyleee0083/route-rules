@@ -257,6 +257,9 @@ PY
 
 ## Cleanup
 
-Trace references, automatic discovery, shared dependencies, packaging, and license obligations. Consolidate duplicates and retire obsolete files within scope. Update links and verify affected targets against the revised tree.
+1. Compare responsibilities across documentation, code, configuration, tests, scripts, workflows and artifacts. Trace inputs, decisions, consumers and outputs. Look for equivalent behavior even when names and wording differ.
+2. Choose one maintained source for each responsibility. Link to the full explanation, call the shared implementation or derive the output. Keep procedures separate from current project state. Avoid repeated work on the same inputs.
+3. Preserve distinct obligations such as raw evidence, independent verification and notices required in a standalone package. Explain their purpose where it could be mistaken for duplication. Verify derived copies against their source.
+4. Trace references, automatic discovery, dependencies, packaging and licenses before retiring redundant or obsolete paths within scope. Update consumers and test the revised paths, behavior and outputs.
 
 [Repository instructions](../../AGENTS.md)
