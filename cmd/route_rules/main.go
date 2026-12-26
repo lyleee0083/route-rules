@@ -43,7 +43,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("Generated SRS source data; upstream reject values %d -> %d; custom values %d; upstream direct values %d; upstream proxy values %d.\n",
+	for _, set := range policy.RuleSets() {
+		fmt.Printf("%s\t%s\n", set.Tag, set.Stem)
+	}
+	fmt.Fprintf(os.Stderr, "Generated SRS source data; upstream reject values %d -> %d; custom values %d; upstream direct values %d; upstream proxy values %d.\n",
 		stats.upstreamInputValues, stats.upstreamRemaining, stats.customValues, stats.directValues, stats.proxyValues)
 }
 
@@ -111,16 +114,13 @@ func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSe
 	stats.proxyValues = proxyUpstream.Count()
 
 	// DNS and routing share the same domain file for each action.
-	for _, group := range policy.ActionGroups() {
-		for _, family := range policy.Families() {
-			set := make(ruleset.Sets)
-			for _, kind := range family.Matchers {
-				set[kind] = groups[group][kind]
-			}
-			tag := group + "-" + family.Name
-			if err := set.Write(filepath.Join(rulesOutputDir, policy.FileStem(tag)+".json")); err != nil {
-				return stats, fmt.Errorf("write %s: %w", tag, err)
-			}
+	for _, spec := range policy.RuleSets() {
+		set := make(ruleset.Sets)
+		for _, kind := range spec.Family.Matchers {
+			set[kind] = groups[spec.Group][kind]
+		}
+		if err := set.Write(filepath.Join(rulesOutputDir, spec.Stem+".json")); err != nil {
+			return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
 		}
 	}
 	return stats, nil

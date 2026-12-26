@@ -44,9 +44,6 @@ func main() {
 	dataDir := flag.String("data-dir", "upstream/data", "Directory containing retained upstream snapshots")
 	recordsDir := flag.String("records-dir", "upstream/records", "Directory containing normalized upstream data records")
 	adblockJSON := flag.String("adblock-json", "work/ad_block_sing_box.json", "Decompiled upstream adblock SRS JSON")
-	clangPrimary := flag.String("clang-primary", "upstream/data/clang/all_cn.txt", "Clang primary source")
-	clangSecondary := flag.String("clang-secondary", "upstream/data/clang/all_cn_apnic.txt", "Clang secondary source")
-	importDir := flag.String("import-dir", "work/rule_sets", "Directory with normalized Aethersailor/build matcher records")
 	singBoxVersion := flag.String("sing-box-version", "", "sing-box version used to decompile SRS and compile output")
 	mihomoVersion := flag.String("mihomo-version", "", "Mihomo version used to convert MRS")
 	singBoxSHA256 := flag.String("sing-box-sha256", "", "SHA-256 of the sing-box release asset used")
@@ -66,7 +63,7 @@ func main() {
 	} else if *checkAdblock != "" {
 		err = errors.New("-check-adblock-json requires -check")
 	} else {
-		err = generate(*dataDir, *recordsDir, *adblockJSON, *clangPrimary, *clangSecondary, *importDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256, map[string]string{"217_heidai": *adblockRevision, "aether_sailor": *aetherSailorRevision})
+		err = generate(*dataDir, *recordsDir, *adblockJSON, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256, map[string]string{"217_heidai": *adblockRevision, "aether_sailor": *aetherSailorRevision})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "snapshot-records:", err)
@@ -74,7 +71,7 @@ func main() {
 	}
 }
 
-func generate(dataDir, recordsDir, adblockJSON, clangPrimary, clangSecondary, importDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string, revisions map[string]string) error {
+func generate(dataDir, recordsDir, adblockJSON, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string, revisions map[string]string) error {
 	versions := map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion}
 	digests := map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256}
 	if err := provenance.CheckTools(versions, digests); err != nil {
@@ -86,24 +83,9 @@ func generate(dataDir, recordsDir, adblockJSON, clangPrimary, clangSecondary, im
 	if err := writeCanonicalJSON(adblockJSON, filepath.Join(recordsDir, "217_heidai", "ad_block_sing_box.json")); err != nil {
 		return fmt.Errorf("record adblock SRS: %w", err)
 	}
-	for _, input := range []struct{ source, output string }{
-		{clangPrimary, filepath.Join(recordsDir, "clang", "all_cn.txt")},
-		{clangSecondary, filepath.Join(recordsDir, "clang", "all_cn_apnic.txt")},
-	} {
-		if err := normalizeCIDRs(input.source, input.output); err != nil {
+	for _, name := range []string{"all_cn.txt", "all_cn_apnic.txt"} {
+		if err := normalizeCIDRs(filepath.Join(dataDir, "clang", name), filepath.Join(recordsDir, "clang", name)); err != nil {
 			return fmt.Errorf("record IPv4 prefixes: %w", err)
-		}
-	}
-	for _, name := range []string{
-		"route_upstream_direct_source.json",
-		"route_upstream_proxy_source.json",
-	} {
-		source := filepath.Join(importDir, name)
-		if _, err := os.Stat(source); err != nil {
-			return fmt.Errorf("missing normalized build record %s: %w", source, err)
-		}
-		if err := copyFile(source, filepath.Join(recordsDir, "build", name)); err != nil {
-			return err
 		}
 	}
 	raw, records, err := inspectRecords(dataDir, recordsDir)
@@ -367,14 +349,6 @@ func writeJSON(path string, value any) error {
 		return err
 	}
 	return pathcheck.WriteFile(path, append(data, '\n'))
-}
-
-func copyFile(input, output string) error {
-	data, err := os.ReadFile(input)
-	if err != nil {
-		return err
-	}
-	return pathcheck.WriteFile(output, data)
 }
 
 func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, error) {

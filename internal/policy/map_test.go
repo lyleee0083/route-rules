@@ -27,6 +27,26 @@ func TestFileStemSeparatesTagsFromPaths(t *testing.T) {
 	}
 }
 
+func TestRuleSetsCoverRoutesOnce(t *testing.T) {
+	remaining := make(map[string]bool)
+	for _, route := range Routes() {
+		for _, tag := range route.Tags {
+			remaining[tag] = true
+		}
+	}
+	seen := make(map[string]bool)
+	for _, set := range RuleSets() {
+		if !remaining[set.Tag] || seen[set.Stem] || set.Stem != FileStem(set.Tag) {
+			t.Fatalf("unexpected or repeated compiler input %q for %q", set.Stem, set.Tag)
+		}
+		delete(remaining, set.Tag)
+		seen[set.Stem] = true
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("missing compiler inputs for %v", remaining)
+	}
+}
+
 func TestValidatePolicyPriorityRequiresSourceOrderAndPort123(t *testing.T) {
 	policy := Map{
 		Precedence: []string{

@@ -15,6 +15,12 @@ These records are reproducible from the [retained snapshots](../data/README.md).
 
 JSONL rows are sorted and deduplicated. Each row is a complete source data record, so Git diffs show changed categories and matcher values instead of only a binary snapshot hash.
 
+## Generating records
+
+Follow the [sync job](../../.github/workflows/build.yml) for verified downloads, conversion and provenance arguments. Export the index first. Then run `go run ./cmd/upstream_import -records-dir upstream/records` to write the provider records and both aggregates directly to their final locations. The importer requires an explicit destination. Run `go run ./cmd/snapshot_records` with the verified tool and source metadata to normalize adblock and Clang records and write the manifest. Both Clang lists come from the `clang/` subdirectory of `-data-dir`.
+
+For a local replay, use a fresh directory under `work/` for both commands' `-records-dir` and point the index export's `-record` at `aether_sailor/index.json` inside it. Remove the old importer output flag, snapshot import directory and individual Clang path overrides from local scripts.
+
 ## Rule format
 
 The [decoder](../../internal/rule_set/source.go) accepts a scalar or list from sing-box. Each rule must contain exactly one matcher kind. Separating a compound condition could broaden the match. Empty matcher lists, nulls and omitted `rules` arrays fail validation. Adblock and mapped provider inputs require nonempty records. Derived groups may use an explicit empty array. The [writer](../../internal/rule_set/sets.go) emits version 2 with one array per kind, sorting single ports numerically and strings lexically.

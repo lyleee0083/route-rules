@@ -772,7 +772,8 @@ func TestMatchingPolicySourcesAndOutputs(t *testing.T) {
 	}
 }
 
-func TestRejectWrongMatcherFamily(t *testing.T) {
+func sourceFixture(t *testing.T) (string, func(string, string)) {
+	t.Helper()
 	config, _ := makeReferenceFixture(t)
 	dir := t.TempDir()
 	write := func(tag, rules string) {
@@ -787,6 +788,27 @@ func TestRejectWrongMatcherFamily(t *testing.T) {
 	if _, err := loadSourceSets(dir); err != nil {
 		t.Fatal(err)
 	}
+	return dir, write
+}
+
+func TestRejectStaleCompilerInputs(t *testing.T) {
+	dir, _ := sourceFixture(t)
+	for _, name := range []string{"custom-direct-domain.json", "route_upstream_direct_source.json", "backup.json"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(`{"version":2,"rules":[]}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadSourceSets(dir); err == nil {
+			t.Errorf("accepted stale compiler input %q", name)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRejectWrongMatcherFamily(t *testing.T) {
+	dir, write := sourceFixture(t)
 	for tag, rules := range map[string]string{
 		"custom-reject-domain": `[{"domain":"example.org"},{"port":123}]`,
 		"upstream-direct-ip":   `[{"domain_suffix":"example.org"}]`,
@@ -797,6 +819,27 @@ func TestRejectWrongMatcherFamily(t *testing.T) {
 			t.Errorf("expected family check to reject %s, got %v", tag, err)
 		}
 		write(tag, "[]")
+	}
+}
+
+func TestRejectLinkedCompilerInputs(t *testing.T) {
+	dir, _ := sourceFixture(t)
+	linked := filepath.Join(t.TempDir(), "inputs")
+	if err := os.Symlink(dir, linked); err != nil {
+		t.Skip(err)
+	}
+	if _, err := loadSourceSets(linked); err == nil {
+		t.Error("accepted redirected compiler input directory")
+	}
+	file := filepath.Join(dir, "custom_direct_domain.json")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "custom_proxy_domain.json"), file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSourceSets(dir); err == nil {
+		t.Error("accepted linked compiler input")
 	}
 }
 

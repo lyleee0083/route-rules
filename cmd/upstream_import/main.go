@@ -20,17 +20,20 @@ func main() {
 	dataDir := flag.String("data-dir", "work/upstream", "Directory containing downloaded upstream data")
 	policyPath := flag.String("policy", "upstream/aether_sailor_policy_map.json", "Fixed action mapping")
 	geoDir := flag.String("geo-dir", "upstream/data/loyal_soldier", "Verified release metadata and DAT files")
-	outputDir := flag.String("output-dir", "work/rule_sets", "Temporary rule-set source directory")
-	recordsDir := flag.String("records-dir", "", "Directory for normalized per-source data records")
+	recordsDir := flag.String("records-dir", "", "Required destination for normalized provider and build records")
 	flag.Parse()
 
-	if err := importSources(*dataDir, *policyPath, *geoDir, *outputDir, *recordsDir); err != nil {
+	if err := importSources(*dataDir, *policyPath, *geoDir, *recordsDir); err != nil {
 		fmt.Fprintln(os.Stderr, "upstream-import:", err)
 		os.Exit(1)
 	}
 }
 
-func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) error {
+func importSources(dataDir, policyPath, geoDir, recordsDir string) error {
+	if strings.TrimSpace(recordsDir) == "" {
+		return errors.New("supply -records-dir for the complete import")
+	}
+
 	mapping, err := policy.Read(policyPath)
 	if err != nil {
 		return err
@@ -43,10 +46,8 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 	if err != nil {
 		return err
 	}
-	if recordsDir != "" {
-		if err := geo.WriteRecords(filepath.Join(recordsDir, "loyal_soldier")); err != nil {
-			return err
-		}
+	if err := geo.WriteRecords(filepath.Join(recordsDir, "loyal_soldier")); err != nil {
+		return err
 	}
 	direct, proxy := ruleset.NewSets(), ruleset.NewSets()
 	var parents []*geodata.Selection
@@ -82,18 +83,16 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 				if err := addMihomoDomainText(path, sourceMatchers); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
 				}
-			case ".yaml", ".yml":
+			case ".yaml":
 				if err := addClassicalYAML(path, sourceMatchers); err != nil {
 					return fmt.Errorf("%s source %s: %w", action.name, name, err)
 				}
 			default:
 				return fmt.Errorf("unsupported mapped source %q", ref)
 			}
-			if recordsDir != "" {
-				recordName := recordpath.ForSource(name)
-				if err := sourceMatchers.Write(filepath.Join(recordsDir, "aether_sailor", "rules", recordName)); err != nil {
-					return fmt.Errorf("write Aethersailor record %s: %w", name, err)
-				}
+			recordName := recordpath.ForSource(name)
+			if err := sourceMatchers.Write(filepath.Join(recordsDir, "aether_sailor", "rules", recordName)); err != nil {
+				return fmt.Errorf("write Aethersailor record %s: %w", name, err)
 			}
 			// Preserve the full source record before applying build-only filters.
 			filterForBuild(sourceMatchers, name, excludedPorts)
@@ -121,10 +120,10 @@ func importSources(dataDir, policyPath, geoDir, outputDir, recordsDir string) er
 			}
 		}
 	}
-	if err := direct.Write(filepath.Join(outputDir, "route_upstream_direct_source.json")); err != nil {
+	if err := direct.Write(filepath.Join(recordsDir, "build", "route_upstream_direct_source.json")); err != nil {
 		return fmt.Errorf("write direct rules: %w", err)
 	}
-	if err := proxy.Write(filepath.Join(outputDir, "route_upstream_proxy_source.json")); err != nil {
+	if err := proxy.Write(filepath.Join(recordsDir, "build", "route_upstream_proxy_source.json")); err != nil {
 		return fmt.Errorf("write proxy rules: %w", err)
 	}
 	return nil

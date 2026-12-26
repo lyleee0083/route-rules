@@ -38,13 +38,12 @@ PYTHON
 mkdir -p "$build_work" "$artifact_dir"
 mkdir "$artifact_dir/config" "$artifact_dir/notices"
 runtime="$artifact_dir/config/sing_box_runtime.template.json"
-go run ./cmd/route_rules -rules-output-dir "$build_work/rule_sets"
+inputs="$(go run ./cmd/route_rules -rules-output-dir "$build_work/rule_sets")"
 cp licenses/artifact_notice.md "$artifact_dir/notices/notice.md"
 cp LICENSE "$artifact_dir/notices/project_gpl_2.0.txt"
 cp licenses/gpl_3.0.txt "$artifact_dir/notices/gpl_3.0.txt"
 cp config/sing_box_runtime.template.json "$runtime"
-for tag in {custom,upstream}-{reject,direct,proxy}-{domain,ip,port}; do
-  stem="${tag//-/_}"
+while IFS=$'\t' read -r tag stem; do
   source="$build_work/rule_sets/$stem.json"
   count="$(jq '.rules | length' "$source")"
   if [ "$count" -eq 0 ]; then
@@ -66,7 +65,7 @@ for tag in {custom,upstream}-{reject,direct,proxy}-{domain,ip,port}; do
     exit 1
   fi
   "$compiler" rule-set compile --output "$artifact_dir/config/$stem.srs" "$source"
-done
+done <<< "$inputs"
 "$compiler" check -c config/sing_box_outbound_examples.json
 (
   cd "$artifact_dir"

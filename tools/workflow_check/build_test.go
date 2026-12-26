@@ -52,12 +52,12 @@ func TestUpstreamReviewPrecedesPublication(t *testing.T) {
 	}
 }
 
-func TestSnapshotWorkflowUsesClangFlags(t *testing.T) {
+func TestSnapshotImportPrecedesManifest(t *testing.T) {
 	workflow := readWorkflow(t)
-	for _, flag := range []string{"-clang-primary ", "-clang-secondary "} {
-		if !strings.Contains(workflow, flag) {
-			t.Errorf("snapshot workflow lacks %q", flag)
-		}
+	start := strings.Index(workflow, "go run ./cmd/upstream_import -records-dir upstream/records")
+	end := strings.Index(workflow, "go run ./cmd/snapshot_records ")
+	if start < 0 || end <= start || strings.Contains(workflow, "work/rule_sets") {
+		t.Fatal("write all upstream records directly before generating the manifest")
 	}
 }
 

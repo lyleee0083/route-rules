@@ -80,6 +80,9 @@ func TestSourceMappingRequiresEveryRecord(t *testing.T) {
 	if err := validateSources(raw, records); err != nil {
 		t.Fatal(err)
 	}
+	if validateSources(raw, records[:len(records)-1]) == nil {
+		t.Fatal("missing build aggregate accepted")
+	}
 	if validateSources(raw[1:], records) == nil || validateSources(raw, records[1:]) == nil {
 		t.Fatal("incomplete mapping accepted")
 	}

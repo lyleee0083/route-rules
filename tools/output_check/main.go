@@ -185,32 +185,16 @@ func readArtifactConfig(root string) ([]byte, error) {
 // The published notices must be the maintained copies, with no extra files.
 func checkArtifactNotices(root, sourceRoot string) error {
 	dir := filepath.Join(root, "notices")
-	if err := pathcheck.CheckDirectory(dir); err != nil {
-		return err
-	}
 	sources := map[string]string{
 		"notice.md":           "licenses/artifact_notice.md",
 		"project_gpl_2.0.txt": "LICENSE",
 		"gpl_3.0.txt":         "licenses/gpl_3.0.txt",
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	if err := checkFiles(dir, sources); err != nil {
 		return err
 	}
-	if len(entries) != len(sources) {
-		return errors.New("artifact notices must contain exactly the maintained notice and license files")
-	}
-	for _, entry := range entries {
-		source, ok := sources[entry.Name()]
-		if !ok {
-			return fmt.Errorf("unexpected artifact notice %q", entry.Name())
-		}
-		path := filepath.Join(dir, entry.Name())
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			return fmt.Errorf("artifact notice %q must be a regular file", entry.Name())
-		}
-		got, err := os.ReadFile(path)
+	for name, source := range sources {
+		got, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			return err
 		}
@@ -218,8 +202,8 @@ func checkArtifactNotices(root, sourceRoot string) error {
 		if err != nil {
 			return err
 		}
-		if len(want) == 0 || !slices.Equal(got, want) {
-			return fmt.Errorf("artifact notice %q differs from %s", entry.Name(), source)
+		if !slices.Equal(got, want) {
+			return fmt.Errorf("artifact notice %q differs from %s", name, source)
 		}
 	}
 	return nil
@@ -250,19 +234,19 @@ func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 	if err := checkArtifactFiles(rulesDir, config); err != nil {
 		return err
 	}
+	sources, err := loadSourceSets(sourceDir)
+	if err != nil {
+		return err
+	}
+	if err := checkPriority(sources); err != nil {
+		return err
+	}
 	sets, err := loadFinalSets(rulesDir, config.Route.RuleSet, func(input, output string) error {
 		cmd := exec.Command(compiler, "rule-set", "decompile", input, "-o", output)
 		cmd.Stderr = os.Stderr
 		return cmd.Run()
 	})
 	if err != nil {
-		return err
-	}
-	sources, err := loadSourceSets(sourceDir)
-	if err != nil {
-		return err
-	}
-	if err := checkPriority(sources); err != nil {
 		return err
 	}
 	if err := checkPolicySets(sources, sets); err != nil {
@@ -536,21 +520,25 @@ func loadFinalSets(dir string, refs []setReference, decompile func(input, output
 }
 
 func loadSourceSets(dir string) (map[string]ruleset.Sets, error) {
-	sets := make(map[string]ruleset.Sets)
-	for _, group := range policy.ActionGroups() {
-		for _, family := range policy.Families() {
-			tag := group + "-" + family.Name
-			set, err := readMatchers(filepath.Join(dir, policy.FileStem(tag)+".json"))
-			if err != nil {
-				return nil, err
-			}
-			for kind, values := range set {
-				if len(values) > 0 && !slices.Contains(family.Matchers, kind) {
-					return nil, fmt.Errorf("%s contains unexpected %s matchers", tag, kind)
-				}
-			}
-			sets[tag] = set
+	expected := make(map[string]policy.RuleSet)
+	for _, spec := range policy.RuleSets() {
+		expected[spec.Stem+".json"] = spec
+	}
+	if err := checkFiles(dir, expected); err != nil {
+		return nil, fmt.Errorf("compiler inputs: %w", err)
+	}
+	sets := make(map[string]ruleset.Sets, len(expected))
+	for name, src := range expected {
+		set, err := readMatchers(filepath.Join(dir, name))
+		if err != nil {
+			return nil, err
 		}
+		for kind, values := range set {
+			if len(values) > 0 && !slices.Contains(src.Family.Matchers, kind) {
+				return nil, fmt.Errorf("%s contains unexpected %s matchers", src.Tag, kind)
+			}
+		}
+		sets[src.Tag] = set
 	}
 	return sets, nil
 }
@@ -772,9 +760,6 @@ func validateRuleSetReference(ref setReference) (string, error) {
 }
 
 func checkArtifactFiles(dir string, config runtimeConfig) error {
-	if err := pathcheck.CheckDirectory(dir); err != nil {
-		return fmt.Errorf("inspect Artifact directory %q: %w", dir, err)
-	}
 	expected := map[string]struct{}{runtimeFile: {}}
 	for _, ref := range config.Route.RuleSet {
 		name, err := validateRuleSetReference(ref)
@@ -786,6 +771,14 @@ func checkArtifactFiles(dir string, config runtimeConfig) error {
 		}
 		expected[name] = struct{}{}
 	}
+	return checkFiles(dir, expected)
+}
+
+// Require exactly the expected nonempty regular files in a real directory.
+func checkFiles[T any](dir string, expected map[string]T) error {
+	if err := pathcheck.CheckDirectory(dir); err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
@@ -793,24 +786,24 @@ func checkArtifactFiles(dir string, config runtimeConfig) error {
 	actual := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
 		if _, ok := expected[entry.Name()]; !ok {
-			return fmt.Errorf("unexpected Artifact file %q", entry.Name())
+			return fmt.Errorf("unexpected file %q", entry.Name())
 		}
 		entryPath := filepath.Join(dir, entry.Name())
 		info, err := os.Lstat(entryPath)
 		if err != nil {
-			return fmt.Errorf("inspect Artifact entry %q: %w", entry.Name(), err)
+			return fmt.Errorf("inspect entry %q: %w", entry.Name(), err)
 		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("unexpected non-regular output entry %q", entry.Name())
+			return fmt.Errorf("unexpected non-regular entry %q", entry.Name())
 		}
 		if info.Size() == 0 {
-			return fmt.Errorf("empty runtime artifact file %q", entry.Name())
+			return fmt.Errorf("empty file %q", entry.Name())
 		}
 		actual[entry.Name()] = struct{}{}
 	}
 	for name := range expected {
 		if _, ok := actual[name]; !ok {
-			return fmt.Errorf("Artifact is missing expected file %q", name)
+			return fmt.Errorf("missing expected file %q", name)
 		}
 	}
 	return nil

@@ -30,6 +30,25 @@ func Families() []Family {
 	}
 }
 
+// RuleSet identifies one compiler input, including groups with no matchers.
+type RuleSet struct {
+	Group  string
+	Family Family
+	Tag    string
+	Stem   string
+}
+
+func RuleSets() []RuleSet {
+	var sets []RuleSet
+	for _, group := range ActionGroups() {
+		for _, family := range Families() {
+			tag := group + "-" + family.Name
+			sets = append(sets, RuleSet{Group: group, Family: family, Tag: tag, Stem: FileStem(tag)})
+		}
+	}
+	return sets
+}
+
 // MatcherTypes lists all supported matchers in compiler output order.
 func MatcherTypes() []string {
 	var kinds []string

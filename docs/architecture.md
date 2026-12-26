@@ -45,7 +45,9 @@ The publisher compares the commit tree to the reviewed index tree and checks the
 
 ## Runtime verification
 
-After the [local checks](../README.md#本地检查), run `go run ./cmd/route_rules` to inspect the compiler inputs in `work/rule_sets/`.
+After the [local checks](../README.md#本地检查), run `go run ./cmd/route_rules` to inspect the compiler inputs in `work/rule_sets/`. The generator prints one tab-separated tag and file stem per input on standard output and reports counts on standard error. The build script reads these pairs directly. [Policy](../internal/policy/order.go) supplies the complete list, including groups with an empty `rules` array.
+
+The compiler input directory must contain exactly one nonempty JSON file per pair. The [output checker](../tools/output_check/) rejects missing or extra entries, stale names and symbolic links. Keep [imported records](../upstream/records/README.md#generating-records) separate from this directory.
 
 For a temporary integration test, run `bash tools/build_runtime.sh` with `SING_BOX_COMPILER` set to the absolute path of the verified compiler. Use separate `BUILD_WORK_DIR` and `ARTIFACT_DIR` paths under `work/` or `dist/`. The defaults are `work/` and `dist/`. The artifact directory must be new or empty. Choose a fresh directory for a retry to preserve earlier results. Use Bash, Python 3, jq and the Go toolchain declared in `go.mod`.
 

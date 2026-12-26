@@ -4,12 +4,19 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/record_path"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
+
+func TestImportRequiresRecordsDirectory(t *testing.T) {
+	if err := importSources("", "", "", ""); err == nil || !strings.Contains(err.Error(), "-records-dir") {
+		t.Fatalf("expected a missing destination error, got %v", err)
+	}
+}
 
 func TestCustomPortDirectExcludesPolicyPorts(t *testing.T) {
 	destination := ruleset.NewSets()

@@ -216,25 +216,13 @@ jobs:
       - name: Transform snapshots into committed data records
         run: |
           set -euo pipefail
-          mkdir -p upstream/records work/rule_sets
           work/sing_box/sing_box rule-set decompile work/ad_block_sing_box.srs -o work/ad_block_sing_box.json
           for path in work/upstream/*.mrs; do
             work/mihomo convert-ruleset domain mrs "$path" "$path.txt"
           done
           go run ./tools/index_check -export-current
-          go run ./cmd/upstream_import \
-            -data-dir work/upstream \
-            -policy upstream/aether_sailor_policy_map.json \
-            -geo-dir upstream/data/loyal_soldier \
-            -output-dir work/rule_sets \
-            -records-dir upstream/records
+          go run ./cmd/upstream_import -records-dir upstream/records
           go run ./cmd/snapshot_records \
-            -data-dir upstream/data \
-            -records-dir upstream/records \
-            -adblock-json work/ad_block_sing_box.json \
-            -clang-primary upstream/data/clang/all_cn.txt \
-            -clang-secondary upstream/data/clang/all_cn_apnic.txt \
-            -import-dir work/rule_sets \
             -sing-box-version "$SING_BOX_VERSION" \
             -mihomo-version "$MIHOMO_VERSION" \
             -aether-sailor-revision "$AETHERSAILOR_REVISION" \
