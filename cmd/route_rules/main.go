@@ -6,11 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/clang_cidr"
@@ -98,20 +98,8 @@ func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSe
 	if err != nil {
 		return stats, err
 	}
-	directUpstream, proxyUpstream = groups["upstream-direct"], groups["upstream-proxy"]
-	// Deduplicate only within the same upstream action and direction.
-	// The explicit custom destination-port 123 rule stays independent.
-	for _, set := range []ruleset.Sets{directUpstream, proxyUpstream} {
-		for _, kind := range []string{"port", "source_port"} {
-			for value := range set[kind] {
-				if set.PortInRange(kind, value) {
-					delete(set[kind], value)
-				}
-			}
-		}
-	}
-	stats.directValues = directUpstream.Count()
-	stats.proxyValues = proxyUpstream.Count()
+	stats.directValues = groups["upstream-direct"].Count()
+	stats.proxyValues = groups["upstream-proxy"].Count()
 
 	// DNS and routing share the same domain file for each action.
 	for _, spec := range policy.RuleSets() {
@@ -221,7 +209,6 @@ func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy rules
 		}
 	}
 	stats.upstreamInputValues = upstreamRejects.Count()
-	stats.customValues = policies["reject"].Count() + policies["direct"].Count() + policies["proxy"].Count()
 
 	groups := map[string]ruleset.Sets{
 		"custom-reject":   policies["reject"],
@@ -238,6 +225,10 @@ func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy rules
 	for i, name := range order {
 		if i > 0 {
 			groups[name] = withoutCovered(groups[name], higher)
+		}
+		groups[name].Compact()
+		if strings.HasPrefix(name, "custom-") {
+			stats.customValues += groups[name].Count()
 		}
 		if i+1 < len(order) {
 			higher.Merge(groups[name])
@@ -258,24 +249,25 @@ func withoutCovered(candidate, higher ruleset.Sets) ruleset.Sets {
 		}
 	}
 	for typeName, values := range candidate {
-		for value := range values {
-			if typeName == "ip_cidr" {
+		switch typeName {
+		case "port", "source_port", "port_range", "source_port_range":
+			maps.Copy(result[typeName], values)
+		case "ip_cidr":
+			for value := range values {
 				for _, remainder := range subtractCoveredIPCIDR(value, blockers) {
 					result.Add(typeName, remainder)
 				}
-				continue
 			}
-			if typeName == "port_range" || typeName == "source_port_range" {
-				for _, remainder := range subtractCoveredPortRange(typeName, value, higher) {
-					result.Add(typeName, remainder)
+		default:
+			for value := range values {
+				if !higher.Covers(typeName, value) {
+					result.Add(typeName, value)
 				}
-				continue
-			}
-			if !higher.Covers(typeName, value) {
-				result.Add(typeName, value)
 			}
 		}
 	}
+	result.ExcludePorts("port", higher)
+	result.ExcludePorts("source_port", higher)
 	return result
 }
 
@@ -337,56 +329,4 @@ func splitPrefix(prefix netip.Prefix) (netip.Prefix, netip.Prefix) {
 		rightAddress = netip.AddrFrom16(raw)
 	}
 	return netip.PrefixFrom(leftAddress, childBits).Masked(), netip.PrefixFrom(rightAddress, childBits).Masked()
-}
-
-func subtractCoveredPortRange(typeName, value string, higher ruleset.Sets) []string {
-	start, end, ok := ruleset.ParsePortRange(value)
-	if !ok {
-		return nil
-	}
-	baseType := strings.TrimSuffix(typeName, "_range")
-	blocked := make([][2]int, 0, len(higher[baseType])+len(higher[typeName]))
-	for raw := range higher[baseType] {
-		port, err := strconv.Atoi(raw)
-		if err == nil {
-			blocked = append(blocked, [2]int{port, port})
-		}
-	}
-	for raw := range higher[typeName] {
-		low, high, valid := ruleset.ParsePortRange(raw)
-		if valid {
-			blocked = append(blocked, [2]int{low, high})
-		}
-	}
-	sort.Slice(blocked, func(i, j int) bool {
-		if blocked[i][0] == blocked[j][0] {
-			return blocked[i][1] < blocked[j][1]
-		}
-		return blocked[i][0] < blocked[j][0]
-	})
-	segments := [][2]int{{start, end}}
-	for _, exclusion := range blocked {
-		next := make([][2]int, 0, len(segments)+1)
-		for _, segment := range segments {
-			if exclusion[1] < segment[0] || exclusion[0] > segment[1] {
-				next = append(next, segment)
-				continue
-			}
-			if exclusion[0] > segment[0] {
-				next = append(next, [2]int{segment[0], exclusion[0] - 1})
-			}
-			if exclusion[1] < segment[1] {
-				next = append(next, [2]int{exclusion[1] + 1, segment[1]})
-			}
-		}
-		segments = next
-		if len(segments) == 0 {
-			break
-		}
-	}
-	result := make([]string, 0, len(segments))
-	for _, segment := range segments {
-		result = append(result, fmt.Sprintf("%d:%d", segment[0], segment[1]))
-	}
-	return result
 }

@@ -928,3 +928,44 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 		t.Fatalf("temporary files remain: %v, %v", entries, err)
 	}
 }
+
+func TestRejectRedundantCompilerInputs(t *testing.T) {
+	dir, write := sourceFixture(t)
+	for tag, rules := range map[string]string{
+		"custom-direct-domain": `[{"domain_suffix":"example.org"},{"domain":"mail.example.org"}]`,
+		"custom-direct-ip":     `[{"ip_cidr":["192.0.2.0/24","192.0.2.1/32"]}]`,
+		"custom-direct-port":   `[{"port_range":["120:125","124:129"]}]`,
+	} {
+		write(tag, rules)
+		if _, err := loadSourceSets(dir); err == nil || !strings.Contains(err.Error(), tag) {
+			t.Errorf("expected redundant matcher error for %s, got %v", tag, err)
+		}
+		write(tag, "[]")
+	}
+}
+
+func TestDirectRangeCoversPort123(t *testing.T) {
+	config, _ := makeReferenceFixture(t)
+	outputs := makePolicyOutputFixture(config)
+	delete(outputs["custom-direct-port"]["port"], "123")
+	outputs["custom-direct-port"].Add("source_port_range", "120:129")
+	if err := checkDNSDomainRouting(config, outputs); err == nil {
+		t.Fatal("source range cannot guarantee direct destination port 123")
+	}
+	outputs["custom-direct-port"].Add("port_range", "120:129")
+	if err := checkDNSDomainRouting(config, outputs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRejectMalformedCompilerInputs(t *testing.T) {
+	dir, write := sourceFixture(t)
+	for _, raw := range []string{
+		`[{"domain_regex":"["}]`, `[{"domain":"bad..example"}]`, `[{"domain":"Example.Org."}]`,
+	} {
+		write("custom-direct-domain", raw)
+		if _, err := loadSourceSets(dir); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+}

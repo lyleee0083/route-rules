@@ -277,30 +277,9 @@ func filterForBuild(s ruleset.Sets, name string, excluded []int) {
 	if name != "Custom_Port_Direct.yaml" {
 		return
 	}
+	blocked := ruleset.NewSets()
 	for _, port := range excluded {
-		delete(s["port"], strconv.Itoa(port))
+		blocked.Add("port", strconv.Itoa(port))
 	}
-	ranges := s["port_range"]
-	s["port_range"] = make(map[string]struct{})
-	for raw := range ranges {
-		// The YAML parser has already validated and normalized each range.
-		start, end, _ := ruleset.ParsePortRange(raw)
-		addPortRangeExcluding(s, start, end, excluded)
-	}
-}
-
-func addPortRangeExcluding(destination ruleset.Sets, start, end int, excludedPorts []int) {
-	cursor := start
-	for _, excludedPort := range excludedPorts {
-		if excludedPort < cursor || excludedPort > end {
-			continue
-		}
-		if cursor < excludedPort {
-			destination.Add("port_range", fmt.Sprintf("%d:%d", cursor, excludedPort-1))
-		}
-		cursor = excludedPort + 1
-	}
-	if cursor <= end {
-		destination.Add("port_range", fmt.Sprintf("%d:%d", cursor, end))
-	}
+	s.ExcludePorts("port", blocked)
 }

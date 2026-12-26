@@ -29,7 +29,9 @@ flowchart LR
 
 ## Coverage and clipping
 
-The merger subtracts only proven coverage within a family. An earlier IPv4 host inside a later subnet splits the subnet into disjoint prefixes. Source and destination port coverage are independent. Within each upstream direct or proxy group a range replaces individual ports it covers in the same direction. A suffix cannot displace a regex unless complete labels are guaranteed. For example, `example\.org$` also matches `notexample.org`.
+The merger subtracts only proven coverage within a family. An earlier IPv4 host inside a later subnet splits the subnet into disjoint prefixes. Source and destination port coverage are independent. The importer and merger share [port subtraction](../internal/rule_set/coverage.go) for provider exclusions and priority clipping.
+
+Before compilation, each action group drops exact names and narrower suffixes covered by a broader suffix, removes nested IPv4 prefixes and merges overlapping port ranges. An individual port covered by a range in the same direction is redundant. Keywords can cover narrower keywords, names or suffixes. A regex can cover an exact name. A suffix cannot displace a regex unless complete labels are guaranteed. For example, `example\.org$` also matches `notexample.org`.
 
 Commands write generated records, reports and matcher inputs through [temporary sibling files](../internal/path_check/output.go). Output directories must have real directory components. Replacing a file leaves other hard links to the previous contents intact.
 
@@ -47,7 +49,7 @@ The publisher compares the commit tree to the reviewed index tree and checks the
 
 After the [local checks](../README.md#本地检查), run `go run ./cmd/route_rules` to inspect the compiler inputs in `work/rule_sets/`. The generator prints one tab-separated tag and file stem per input on standard output and reports counts on standard error. The build script reads these pairs directly. [Policy](../internal/policy/order.go) supplies the complete list, including groups with an empty `rules` array.
 
-The compiler input directory must contain exactly one nonempty JSON file per pair. The [output checker](../tools/output_check/) rejects missing or extra entries, stale names and symbolic links. Keep [imported records](../upstream/records/README.md#generating-records) separate from this directory.
+The compiler input directory must contain exactly one nonempty JSON file per pair. The [output checker](../tools/output_check/) rejects missing or extra entries, stale names, symbolic links, noncanonical matchers and redundant coverage within a group. Full source records remain available for provenance and independent review. Keep [imported records](../upstream/records/README.md#generating-records) separate from this directory.
 
 For a temporary integration test, run `bash tools/build_runtime.sh` with `SING_BOX_COMPILER` set to the absolute path of the verified compiler. Use separate `BUILD_WORK_DIR` and `ARTIFACT_DIR` paths under `work/` or `dist/`. The defaults are `work/` and `dist/`. The artifact directory must be new or empty. Choose a fresh directory for a retry to preserve earlier results. Use Bash, Python 3, jq and the Go toolchain declared in `go.mod`.
 

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/lyleee0083/route-rules/internal/policy"
@@ -78,6 +79,63 @@ func TestCoverageBoundaries(t *testing.T) {
 	} {
 		if s.Covers(tc.kind, tc.value) != tc.want {
 			t.Errorf("wrong coverage for %v", tc)
+		}
+	}
+}
+
+func TestCompactPreservesDomainBoundaries(t *testing.T) {
+	s := NewSets()
+	s.Add("domain_suffix", "example.org")
+	s.Add("domain_regex", `example\.org$`)
+	s.Add("domain_regex", `^www\.example\.org$`)
+	s.Add("domain_keyword", "track.")
+	s.Add("domain_keyword", "ad.track.")
+	s.Add("domain_suffix", "track.net")
+	s.Add("domain", "tracking.net")
+	s.Add("domain", "notexample.org")
+	s.Add("ip_cidr", "0.0.0.0/0")
+	s.Add("ip_cidr", "255.255.255.255/32")
+	for range 2 {
+		s.Compact()
+		if s.Count() != 5 {
+			t.Fatalf("unexpected compacted sets: %v", s)
+		}
+		for k, v := range map[string]string{
+			"domain_suffix": "example.org", "domain_regex": `example\.org$`,
+			"domain_keyword": "track.", "domain": "tracking.net", "ip_cidr": "0.0.0.0/0",
+		} {
+			if _, ok := s[k][v]; !ok {
+				t.Errorf("missing %s %q", k, v)
+			}
+		}
+	}
+}
+
+func TestPortSubtractionPreservesCoverage(t *testing.T) {
+	s, higher := NewSets(), NewSets()
+	for _, kind := range []string{"port", "source_port"} {
+		for _, span := range []string{"1:200", "180:500", "500:65535", "1:2"} {
+			s.Add(kind+"_range", span)
+		}
+		s.Add(kind, "123")
+	}
+	higher.Add("port", "1")
+	higher.Add("port", "65535")
+	higher.Add("port_range", "90:130")
+	higher.Add("port_range", "100:333")
+	higher.Add("port_range", "400:500")
+	higher.Add("source_port", "123")
+	s.ExcludePorts("port", higher)
+	s.ExcludePorts("source_port", higher)
+	s.Compact()
+	if s.Count() != 5 {
+		t.Fatalf("expected three destination ranges and two source ranges: %v", s)
+	}
+	for n := 1; n <= 65535; n++ {
+		value := strconv.Itoa(n)
+		want := n != 1 && n != 65535 && (n < 90 || n > 333) && (n < 400 || n > 500)
+		if s.Covers("port", value) != want || s.Covers("source_port", value) != (n != 123) {
+			t.Fatalf("unexpected coverage at port %d", n)
 		}
 	}
 }

@@ -4,12 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 
-	"github.com/lyleee0083/route-rules/internal/domain_match"
 	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 )
@@ -93,63 +90,4 @@ func (s Sets) Write(path string) error {
 		return err
 	}
 	return pathcheck.WriteFile(path, append(encoded, '\n'))
-}
-
-// Covers checks individual domain and port matchers. Subnet and range
-// intersections need separate handling because coverage may be partial.
-func (s Sets) Covers(kind, value string) bool {
-	if _, ok := s[kind][value]; ok {
-		return true
-	}
-	switch kind {
-	case "port", "source_port":
-		return s.PortInRange(kind, value)
-	case "domain_regex":
-		return hasCoveringDomainSuffix(domainmatch.RegexSuffix(value), s["domain_suffix"])
-	case "domain", "domain_suffix", "domain_keyword":
-		if kind != "domain_keyword" && hasCoveringDomainSuffix(value, s["domain_suffix"]) {
-			return true
-		}
-		for keyword := range s["domain_keyword"] {
-			if strings.Contains(value, keyword) {
-				return true
-			}
-		}
-		if kind == "domain" {
-			for pattern := range s["domain_regex"] {
-				if matched, err := regexp.MatchString(pattern, value); err == nil && matched {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func hasCoveringDomainSuffix(domain string, suffixes map[string]struct{}) bool {
-	for candidate := domain; candidate != ""; {
-		if _, ok := suffixes[candidate]; ok {
-			return true
-		}
-		dot := strings.IndexByte(candidate, '.')
-		if dot < 0 {
-			break
-		}
-		candidate = candidate[dot+1:]
-	}
-	return false
-}
-
-func (higher Sets) PortInRange(typeName, value string) bool {
-	port, err := strconv.Atoi(value)
-	if err != nil {
-		return false
-	}
-	for rangeValue := range higher[typeName+"_range"] {
-		start, end, ok := ParsePortRange(rangeValue)
-		if ok && start <= port && port <= end {
-			return true
-		}
-	}
-	return false
 }

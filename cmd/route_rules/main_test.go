@@ -268,3 +268,35 @@ func TestDirectCNRequiresIPv4Prefixes(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeRemovesOnlyCoveredMatchersWithinGroup(t *testing.T) {
+	custom := []inputRule{
+		{Type: "domain_suffix", Values: []string{"example.org", "a.example.org", "b.a.example.org"}, Action: "direct"},
+		{Type: "domain", Values: []string{"example.org", "c.example.org", "notexample.org"}, Action: "direct"},
+		{Type: "domain_regex", Values: []string{`example\.org[0-9]+$`}, Action: "direct"},
+		{Type: "ip_cidr", Values: []string{"192.0.2.0/25", "192.0.2.0/26", "192.0.2.127/32", "192.0.2.128/32"}, Action: "direct"},
+		{Type: "port_range", Values: []string{"120:130", "125:135", "126:129"}, Action: "direct"},
+		{Type: "port", Values: []string{"123", "136"}, Action: "direct"},
+		{Type: "source_port", Values: []string{"123"}, Action: "direct"},
+		{Type: "port", Values: []string{"130"}, Action: "reject"},
+	}
+	groups, _, err := mergeRules(custom, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := groups["custom-direct"]
+	for kind, values := range map[string][]string{
+		"domain_suffix": {"example.org"}, "domain": {"notexample.org"},
+		"domain_regex": {`example\.org[0-9]+$`}, "ip_cidr": {"192.0.2.0/25", "192.0.2.128/32"},
+		"port_range": {"120:129", "131:135"}, "port": {"136"}, "source_port": {"123"},
+	} {
+		if len(got[kind]) != len(values) {
+			t.Errorf("%s: got %v, want %v", kind, got[kind], values)
+		}
+		for _, value := range values {
+			if _, ok := got[kind][value]; !ok {
+				t.Errorf("missing %s=%q", kind, value)
+			}
+		}
+	}
+}

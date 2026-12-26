@@ -538,6 +538,11 @@ func loadSourceSets(dir string) (map[string]ruleset.Sets, error) {
 				return nil, fmt.Errorf("%s contains unexpected %s matchers", src.Tag, kind)
 			}
 		}
+		before := set.Count()
+		set.Compact()
+		if removed := before - set.Count(); removed != 0 {
+			return nil, fmt.Errorf("%s contains %d redundant matchers", src.Tag, removed)
+		}
 		sets[src.Tag] = set
 	}
 	return sets, nil
@@ -670,7 +675,7 @@ func cidrRanges(values map[string]struct{}) []ipRange {
 }
 
 func checkDNSDomainRouting(config runtimeConfig, outputs map[string]ruleset.Sets) error {
-	if _, ok := outputs["custom-direct-port"]["port"]["123"]; !ok && !matcherCovered("port", "123", outputs["custom-reject-port"]) {
+	if !outputs["custom-direct-port"].Covers("port", "123") && !outputs["custom-reject-port"].Covers("port", "123") {
 		return errors.New("custom-direct-port must include destination port 123 unless custom reject covers the entire port")
 	}
 	var declarations []string
@@ -810,28 +815,18 @@ func checkFiles[T any](dir string, expected map[string]T) error {
 }
 
 func addUnique(sets ruleset.Sets, kind, value, setName string) error {
-	switch kind {
-	case "domain", "domain_suffix", "domain_keyword":
-		value = strings.ToLower(value)
-	case "ip_cidr":
+	// Decompilation can abbreviate IPv4 host prefixes.
+	if kind == "ip_cidr" {
 		if addr, err := netip.ParseAddr(value); err == nil && addr.Is4() {
 			value += "/32"
 		}
-		prefix, err := netip.ParsePrefix(value)
-		if err != nil || !prefix.Addr().Is4() {
-			return fmt.Errorf("%s contains invalid IPv4 CIDR %q", setName, value)
-		}
-		value = prefix.Masked().String()
-	case "port", "source_port":
-		if value == "0" {
-			return fmt.Errorf("%s contains port zero", setName)
-		}
-	case "port_range", "source_port_range":
-		start, end, valid := ruleset.ParsePortRange(value)
-		if !valid {
-			return fmt.Errorf("%s contains invalid port range %q", setName, value)
-		}
-		value = fmt.Sprintf("%d:%d", start, end)
+	}
+	canonical, err := ruleset.Normalize(kind, value)
+	if err != nil {
+		return fmt.Errorf("%s: %w", setName, err)
+	}
+	if canonical != value {
+		return fmt.Errorf("%s contains noncanonical %s matcher %q", setName, kind, value)
 	}
 	if _, exists := sets[kind][value]; exists {
 		return fmt.Errorf("%s contains duplicate %s matcher %q", setName, kind, value)
