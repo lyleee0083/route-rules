@@ -1,16 +1,16 @@
 {
   "schema_version": 3,
   "tools": {
-    "mihomo": "alpha-518a9b5",
+    "mihomo": "alpha-c37e1a3",
     "sing-box": "1.15.0-beta.7"
   },
   "tool_sha256": {
-    "mihomo": "37c0ff75ae454be1f20ba8048082e08cbcd940318845118f30c98579e94a4e1f",
+    "mihomo": "4439654dda4b80413e51b6593e69c49980680ee9361556f4aabea1fea78a26ac",
     "sing-box": "31cc4599ec26bf4db8b8f71da607dbf7b9ac14de01f1e48086783802f75e6033"
   },
   "source_revisions": {
-    "217_heidai": "a316b19772ba94d89ab46678548741fbd46a1a59",
-    "aether_sailor": "ded9eef0d300a7b6043a96e306158c76bec7a492"
+    "217_heidai": "cf6b877735d21e26798e8d3cd630e77c339a8be4",
+    "aether_sailor": "f87427197bd0a410ceeb99b55e786a0665e43208"
   },
   "source_records": {
     "upstream/data/217_heidai/ad_block_sing_box.srs": [
@@ -56,8 +56,8 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217_heidai/ad_block_sing_box.srs",
-      "size_bytes": 2441919,
-      "sha256": "535bf1795f0c021030a42ea807e31567521eb0f05531fbb47544bb9277314b85"
+      "size_bytes": 2422516,
+      "sha256": "2f8fed69452a77376e0010af71ff8bb8c277f3ec8a58f379c03c401bf0c943c4"
     },
     {
       "path": "upstream/data/aether_sailor/custom_clash_full.ini",
@@ -71,8 +71,8 @@
     },
     {
       "path": "upstream/data/aether_sailor/rule/custom_direct_domain.mrs",
-      "size_bytes": 11991,
-      "sha256": "31f0aae36b690ae6e554b33cf4c1ba9a9ec4c3b4731f4cfc219695007456f890"
+      "size_bytes": 12266,
+      "sha256": "54a473e17616540c94cb39640a3561b003752b7386fbdc25b9984c3d06f49791"
     },
     {
       "path": "upstream/data/aether_sailor/rule/custom_port_direct.yaml",
@@ -96,8 +96,8 @@
     },
     {
       "path": "upstream/data/clang/all_cn.txt",
-      "size_bytes": 66941,
-      "sha256": "f52fb47d665b99fb441a857d046234bf1510f89bf4f110355306e7b384672030"
+      "size_bytes": 66864,
+      "sha256": "ba4b3620bcadadfe00028da2415df44e912d56001927932a7d63038d80f54d0e"
     },
     {
       "path": "upstream/data/clang/all_cn_apnic.txt",
@@ -123,8 +123,8 @@
   "records": [
     {
       "path": "upstream/records/217_heidai/ad_block_sing_box.json",
-      "size_bytes": 9088475,
-      "sha256": "b6aacb0eb42bcd8e3b1a165ae0e9786d7269d9ce6d95b40f950f33f6870153d9"
+      "size_bytes": 9018555,
+      "sha256": "4105fd9c54622d21472f0e33b15b03971e5bcb2f3dd8083aa3b2890b1f25a9e1"
     },
     {
       "path": "upstream/records/aether_sailor/index.json",
@@ -138,8 +138,8 @@
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_direct_domain.json",
-      "size_bytes": 39328,
-      "sha256": "78b898dc507d35bdcdeb17e08bc7625eae20cbbe6e5b0c261a3f97cba8f15de4"
+      "size_bytes": 39493,
+      "sha256": "7aea4fce31524fd02a74626cdb3e45fa85799f34320f716f62333f4c588bf924"
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_port_direct.json",
@@ -163,8 +163,8 @@
     },
     {
       "path": "upstream/records/build/route_upstream_direct_source.json",
-      "size_bytes": 2796475,
-      "sha256": "74503425f131b6e2d594257d035aec982dec62d363e48ab3893679ff4e79c879"
+      "size_bytes": 2796640,
+      "sha256": "d9c607eb61d00b2e0dab84f7a624fe048b7a5c787e5f5f4b832b76b3494bc00a"
     },
     {
       "path": "upstream/records/build/route_upstream_proxy_source.json",
@@ -173,8 +173,8 @@
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
-      "size_bytes": 66942,
-      "sha256": "efb2425d9bdafbcc7540ce0ee7aa273d55934e4a1950c9121e5f714b98debde4"
+      "size_bytes": 66865,
+      "sha256": "1c4566850e282aca3a8aeb92cc5f4e63e5688aa08b8445be0698796a6a687d7f"
     },
     {
       "path": "upstream/records/clang/all_cn_apnic.txt",
