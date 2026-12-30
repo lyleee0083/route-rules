@@ -1,11 +1,11 @@
 {
   "schema_version": 3,
   "tools": {
-    "mihomo": "alpha-5b58931",
+    "mihomo": "alpha-518a9b5",
     "sing-box": "1.15.0-beta.7"
   },
   "tool_sha256": {
-    "mihomo": "45758a086e0f40d9ce063cdd7aaef40b1f91516a12e72c2adb0820ea06155bd8",
+    "mihomo": "37c0ff75ae454be1f20ba8048082e08cbcd940318845118f30c98579e94a4e1f",
     "sing-box": "31cc4599ec26bf4db8b8f71da607dbf7b9ac14de01f1e48086783802f75e6033"
   },
   "source_revisions": {
@@ -111,13 +111,13 @@
     },
     {
       "path": "upstream/data/loyal_soldier/geo_site.dat",
-      "size_bytes": 12782336,
-      "sha256": "46c07fb195f9e03c8c7913236750ac99613e1dbaf9ad7bbfc4c7259026db8530"
+      "size_bytes": 12785352,
+      "sha256": "24de91c4c32051e2f8425a6596b3575374b3afe5a1fd22379d394451d78c977e"
     },
     {
       "path": "upstream/data/loyal_soldier/release.json",
       "size_bytes": 218,
-      "sha256": "85c2ce7a87523ee175d5c6700859d427c233f552990be1c740349ca50aa78c8a"
+      "sha256": "39c771ed686d0559cc512d95cf77140ce04a10ed7e8b0434cbf28fa6a76ec3b0"
     }
   ],
   "records": [
@@ -168,8 +168,8 @@
     },
     {
       "path": "upstream/records/build/route_upstream_proxy_source.json",
-      "size_bytes": 782972,
-      "sha256": "e08aa7d994794bce9cc81e94f7a0c4a249d1fc37a91aa83f0412f945d56cd985"
+      "size_bytes": 783038,
+      "sha256": "587e67a3730a8ad5b399b6ba0f8146a53917f55711e1d8eb86db615d43b00a15"
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
@@ -184,7 +184,7 @@
     {
       "path": "upstream/records/loyal_soldier/geo_data_content_snapshot.json",
       "size_bytes": 12989,
-      "sha256": "0d15a437616c6e6abeaa2c72125850a034558905e0c0b727b34e2d284b86b9e4"
+      "sha256": "49474a561b34f8414fc0ea481ccc1fb2cdcb4a4ff4bed033473c554aaacd2273"
     },
     {
       "path": "upstream/records/loyal_soldier/geo_ip.jsonl",
@@ -193,8 +193,8 @@
     },
     {
       "path": "upstream/records/loyal_soldier/geo_site.jsonl",
-      "size_bytes": 45914047,
-      "sha256": "4837cef5914ddd29910803ece4f795da517c61e24f487afb94ba99c6b1c7ccf8"
+      "size_bytes": 45926628,
+      "sha256": "249937e5b964fc4946d10f3fd560b7e72a066e8480775e3af3d217aa662a8b82"
     }
   ]
 }

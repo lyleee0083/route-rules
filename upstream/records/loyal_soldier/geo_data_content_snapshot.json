@@ -1,9 +1,9 @@
 {
   "release": {
-    "tag": "202612292203",
+    "tag": "202612300323",
     "sha256": {
       "geoip.dat": "ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
-      "geosite.dat": "46c07fb195f9e03c8c7913236750ac99613e1dbaf9ad7bbfc4c7259026db8530"
+      "geosite.dat": "24de91c4c32051e2f8425a6596b3575374b3afe5a1fd22379d394451d78c977e"
     }
   },
   "category_counts": {
@@ -156,7 +156,7 @@
         "apple-tvplus": 4,
         "bahamut": 5,
         "disney": 223,
-        "hbo": 65,
+        "hbo": 66,
         "netflix": 28,
         "primevideo": 24,
         "spotify": 28,
@@ -297,8 +297,8 @@
       },
       "source": "GEOSITE:geolocation-!cn",
       "action": "proxy",
-      "matcher_count": 17791,
-      "sha256": "0ecae089ee70ceed0485e3f3523272ad44c98bea1871e82c5b5186acfd6e3d0a"
+      "matcher_count": 17792,
+      "sha256": "a8ba16d1352d46eb679c574665427796e85e85442243d75caa0bfd91b51a0b08"
     },
     {
       "source": "GEOSITE:gfw",
@@ -337,8 +337,8 @@
     {
       "source": "GEOSITE:hbo",
       "action": "proxy",
-      "matcher_count": 65,
-      "sha256": "ac9b315355b73c6f7503ce6465c2acfcfbb61b1818026797397882bb3fc0fc0b"
+      "matcher_count": 66,
+      "sha256": "a139483c2b789b762c251c0f19712c21ee806a970267f0d4236ccfcaf7dc1188"
     },
     {
       "covered_proxy_matchers": {

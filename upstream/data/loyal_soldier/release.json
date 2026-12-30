@@ -1,7 +1,7 @@
 {
-  "tag": "202612292203",
+  "tag": "202612300323",
   "sha256": {
     "geoip.dat": "ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
-    "geosite.dat": "46c07fb195f9e03c8c7913236750ac99613e1dbaf9ad7bbfc4c7259026db8530"
+    "geosite.dat": "24de91c4c32051e2f8425a6596b3575374b3afe5a1fd22379d394451d78c977e"
   }
 }
