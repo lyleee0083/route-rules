@@ -224,7 +224,7 @@
     "GEOSITE:google proxy domain,domain_regex,domain_suffix",
     "GEOSITE:google-gemini proxy domain,domain_suffix",
     "GEOSITE:googlefcm proxy domain",
-    "GEOSITE:hbo proxy domain_suffix",
+    "GEOSITE:hbo proxy domain,domain_suffix",
     "GEOSITE:microsoft direct domain,domain_regex,domain_suffix",
     "GEOSITE:netflix proxy domain_regex,domain_suffix",
     "GEOSITE:onedrive direct domain_suffix",
