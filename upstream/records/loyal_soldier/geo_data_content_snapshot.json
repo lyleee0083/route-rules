@@ -1,14 +1,14 @@
 {
   "release": {
-    "tag": "202612262203",
+    "tag": "202612292203",
     "sha256": {
       "geoip.dat": "ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
-      "geosite.dat": "93eaac495191bcde81800f0de78d5f48615fb40f5c3aa4a7b1e7d27a26e9f6c2"
+      "geosite.dat": "46c07fb195f9e03c8c7913236750ac99613e1dbaf9ad7bbfc4c7259026db8530"
     }
   },
   "category_counts": {
     "geoip": 261,
-    "geosite": 1572
+    "geosite": 1577
   },
   "mapped_categories": [
     {
@@ -68,8 +68,8 @@
       },
       "source": "GEOSITE:apple",
       "action": "direct",
-      "matcher_count": 1666,
-      "sha256": "8cccc96eaa17c8350ad106667c02acd1609ed736c1c79531f8a39c30083e9579"
+      "matcher_count": 1667,
+      "sha256": "bd2ece1e049807e886f40edf4d55b786667d59fd402dbb3b29fd28ce1838149a"
     },
     {
       "source": "GEOSITE:apple-tvplus",
@@ -97,19 +97,19 @@
       },
       "source": "GEOSITE:category-ai-!cn",
       "action": "proxy",
-      "matcher_count": 198,
-      "sha256": "cd93b44a3c7bf7561d007de0efdcbdfe77559694b0281cc27ad2b08a7cffd055"
+      "matcher_count": 201,
+      "sha256": "3648ae90d6f27d28add1c4ee8fee8764e9add4159af7403812aac18176928e38"
     },
     {
       "source": "GEOSITE:category-ai-cn",
       "action": "direct",
-      "matcher_count": 140,
-      "sha256": "47a4572c66a1a9aad1ec7a26a472f7a06c93e0d50652c14690569a9c4b32de58"
+      "matcher_count": 147,
+      "sha256": "6a7cee33ec28eb0f0610c92919dd246896e4728241295a5693060b7394610366"
     },
     {
       "excluded_by_selector": {
         "discord": 28,
-        "telegram": 21
+        "telegram": 22
       },
       "source": "GEOSITE:category-communication",
       "action": "proxy",
@@ -119,25 +119,25 @@
     {
       "source": "GEOSITE:category-container",
       "action": "proxy",
-      "matcher_count": 10,
-      "sha256": "f143e456fd0cdcd4e1811a6aad7d2790d5824ed9ac78d4a7c2c022ea44f0f27a"
+      "matcher_count": 11,
+      "sha256": "f59f89c86ae99625d480fbcd1163205f5e63974ae38f005c3bec4f37f8779f5b"
     },
     {
       "source": "GEOSITE:category-cryptocurrency",
       "action": "proxy",
-      "matcher_count": 248,
-      "sha256": "7528c01ed6ece4742fc118d4187a023cc4cfff7ddb3ba4729314ee6a1b4982de"
+      "matcher_count": 249,
+      "sha256": "89d59fb330d391236b8ac62526dd97da6e1ff6c7c16b03748283bd6c0d82770b"
     },
     {
       "excluded_by_selector": {
-        "category-container": 8,
+        "category-container": 9,
         "docker": 6,
-        "github": 64
+        "github": 45
       },
       "source": "GEOSITE:category-dev",
       "action": "proxy",
-      "matcher_count": 660,
-      "sha256": "87080deae17edd3c414795968f931713bdc10cf7e11b9a17417f7a3094368487"
+      "matcher_count": 662,
+      "sha256": "ee89cd5ec35980801c258a184b3a37fa705f907d956e1740f067fd5386632897"
     },
     {
       "source": "GEOSITE:category-ecommerce",
@@ -161,13 +161,13 @@
         "primevideo": 24,
         "spotify": 28,
         "steam": 61,
-        "tiktok": 40,
-        "youtube": 179
+        "tiktok": 44,
+        "youtube": 194
       },
       "source": "GEOSITE:category-entertainment",
       "action": "proxy",
-      "matcher_count": 1536,
-      "sha256": "19ae256b1e57cc4a681fe71e5eb4fb5908d7cc2c25436fd27efe421d4154b912"
+      "matcher_count": 1539,
+      "sha256": "439398b3c95b26396ffc18b5771a939b61b28e668ba5f07b2c8812b27c950953"
     },
     {
       "source": "GEOSITE:category-game-platforms-download",
@@ -181,8 +181,8 @@
       },
       "source": "GEOSITE:category-games",
       "action": "proxy",
-      "matcher_count": 1159,
-      "sha256": "0cd6b3b5a3d76f877130f415f2b9838fe1bce0eac407218ff4873e3c294d6a65"
+      "matcher_count": 1160,
+      "sha256": "6fc4a24ebbeb36cbe5da069c892202eb1653ca58479a0cbb859ea9c38d4963d4"
     },
     {
       "excluded_by_selector": {
@@ -220,8 +220,8 @@
     {
       "source": "GEOSITE:category-social-media-!cn",
       "action": "proxy",
-      "matcher_count": 625,
-      "sha256": "295530b4e73c97bd087b1632d58577f12c6d1d5a17bdedbb864fbe7988e58af8"
+      "matcher_count": 629,
+      "sha256": "6614e776d29ef8fb2b764cc81acca2c50dea7654e9be5a15ed6684e14cec8e4e"
     },
     {
       "source": "GEOSITE:category-speedtest",
@@ -231,13 +231,13 @@
     },
     {
       "excluded_by_selector": {
-        "category-ai-cn": 82,
+        "category-ai-cn": 84,
         "tiktok": 2
       },
       "source": "GEOSITE:cn",
       "action": "direct",
-      "matcher_count": 107975,
-      "sha256": "6d4cddc885010a8735a6ff1b272ac1132e30e5a5b66b3ecf6485b4c99a36e6b7"
+      "matcher_count": 108481,
+      "sha256": "93e8840aec2317cdfcd6af2a65b7ac9049012ba2edb80e8fb286fc30d73ee482"
     },
     {
       "source": "GEOSITE:discord",
@@ -259,46 +259,46 @@
     },
     {
       "excluded_by_selector": {
-        "anthropic": 19,
-        "apple": 1343,
+        "anthropic": 20,
+        "apple": 1347,
         "apple-tvplus": 0,
         "bahamut": 2,
         "bing": 30,
-        "category-ai-!cn": 169,
-        "category-communication": 156,
+        "category-ai-!cn": 177,
+        "category-communication": 157,
         "category-container": 6,
-        "category-cryptocurrency": 241,
-        "category-dev": 619,
-        "category-ecommerce": 1213,
-        "category-entertainment": 1848,
+        "category-cryptocurrency": 242,
+        "category-dev": 646,
+        "category-ecommerce": 1248,
+        "category-entertainment": 1884,
         "category-media": 1573,
         "category-scholar-!cn": 386,
-        "category-social-media-!cn": 600,
+        "category-social-media-!cn": 623,
         "discord": 26,
-        "disney": 216,
+        "disney": 217,
         "docker": 4,
-        "github": 32,
-        "google": 827,
-        "googlefcm": 0,
+        "github": 37,
+        "google": 863,
+        "googlefcm": 7,
         "hbo": 62,
-        "microsoft": 497,
+        "microsoft": 511,
         "netflix": 27,
         "onedrive": 9,
-        "openai": 19,
+        "openai": 23,
         "paypal": 232,
         "primevideo": 11,
-        "spotify": 18,
+        "spotify": 21,
         "steam": 30,
-        "telegram": 21,
-        "tiktok": 33,
+        "telegram": 22,
+        "tiktok": 44,
         "xai": 4,
-        "youtube": 171,
+        "youtube": 186,
         "zoom": 3
       },
       "source": "GEOSITE:geolocation-!cn",
       "action": "proxy",
-      "matcher_count": 17668,
-      "sha256": "24cef17b28cea266e06c412e564bc438efacd8310cda335c57cda90aab0a52a1"
+      "matcher_count": 17791,
+      "sha256": "0ecae089ee70ceed0485e3f3523272ad44c98bea1871e82c5b5186acfd6e3d0a"
     },
     {
       "source": "GEOSITE:gfw",
@@ -309,24 +309,24 @@
     {
       "source": "GEOSITE:github",
       "action": "proxy",
-      "matcher_count": 64,
-      "sha256": "b92b08df279e5bead636625a326282d71567520c3b0e3a6fcdd62f1352e75b89"
+      "matcher_count": 45,
+      "sha256": "4b3a936eac63ec2cc0d8e4665c6ab51ee66c6cb5345be850112f79402ee371e3"
     },
     {
       "excluded_by_selector": {
         "googlefcm": 7,
-        "youtube": 174
+        "youtube": 188
       },
       "source": "GEOSITE:google",
       "action": "proxy",
-      "matcher_count": 790,
-      "sha256": "6c7d2d98e9d03aa2247102d708fae16e47259de9020e771e4441838fb847c5ff"
+      "matcher_count": 791,
+      "sha256": "657526c37a53df576fff36660b83b9333ee176d36cdcf841714f24587772db1c"
     },
     {
       "source": "GEOSITE:google-gemini",
       "action": "proxy",
-      "matcher_count": 61,
-      "sha256": "79a5e621a05586507c5827e79fe25cd5d1d8cff79b8396760a3c6b771896d42f"
+      "matcher_count": 64,
+      "sha256": "f28f73155dd00e2a1d7c79b221011dd11a65d78c23e3b6f0f2893c54c2c20900"
     },
     {
       "source": "GEOSITE:googlefcm",
@@ -343,17 +343,17 @@
     {
       "covered_proxy_matchers": {
         "bing": 4,
-        "github": 22
+        "github": 3
       },
       "excluded_by_selector": {
         "bing": 38,
-        "github": 42,
+        "github": 43,
         "onedrive": 9
       },
       "source": "GEOSITE:microsoft",
       "action": "direct",
-      "matcher_count": 624,
-      "sha256": "6702d6c45dd01079f880e3cb1b7cb1ea7fa4fd249d0ead97a01882c80edf1c09"
+      "matcher_count": 625,
+      "sha256": "2ff3c7f8198104c59a64d214e5c6b5e1698add1f3362b317b2372609e4143d90"
     },
     {
       "source": "GEOSITE:netflix",
@@ -412,14 +412,14 @@
     {
       "source": "GEOSITE:telegram",
       "action": "proxy",
-      "matcher_count": 21,
-      "sha256": "ec495f15804ad2662a86e0d6840b26814a5968b6f65a7fa6db9ad4bd28498e7c"
+      "matcher_count": 22,
+      "sha256": "66183effe9ada215a3c7a96e33e4628344b39f73065ab39fec9ad357bb2c1b67"
     },
     {
       "source": "GEOSITE:tiktok",
       "action": "proxy",
-      "matcher_count": 40,
-      "sha256": "b2502395856dc796117e6f93afb81a8e29d833e3c98d9a5851ab8d7368ecc9ce"
+      "matcher_count": 44,
+      "sha256": "734de5ce2d99f24411c2ba3045fdc45de4699a9b82f1795ee38646bf5cd4893d"
     },
     {
       "source": "GEOSITE:xai",
@@ -430,8 +430,8 @@
     {
       "source": "GEOSITE:youtube",
       "action": "proxy",
-      "matcher_count": 179,
-      "sha256": "0c02f959d390e4a758aa21afef862d9f506a36144c0e8aab3490bbcfcd392901"
+      "matcher_count": 194,
+      "sha256": "a77e2071086fe3c0baa58e18f5867479fff787d66d4d5c520292c94dbade4c80"
     },
     {
       "source": "GEOSITE:zoom",
