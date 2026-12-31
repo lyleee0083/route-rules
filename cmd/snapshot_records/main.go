@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/lyleee0083/route-rules/internal/adblock"
+	"github.com/lyleee0083/route-rules/internal/ad_block"
 	"github.com/lyleee0083/route-rules/internal/clang_cidr"
 	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
@@ -44,7 +44,7 @@ type recordManifest struct {
 func main() {
 	dataDir := flag.String("data-dir", "upstream/data", "Directory containing retained upstream snapshots")
 	recordsDir := flag.String("records-dir", "upstream/records", "Directory containing normalized upstream data records")
-	singBoxVersion := flag.String("sing-box-version", "", "sing-box version used to decompile SRS and compile output")
+	singBoxVersion := flag.String("sing-box-version", "", "sing-box version used to compile and verify output")
 	mihomoVersion := flag.String("mihomo-version", "", "Mihomo version used to convert MRS")
 	singBoxSHA256 := flag.String("sing-box-sha256", "", "SHA-256 of the sing-box release asset used")
 	mihomoSHA256 := flag.String("mihomo-sha256", "", "SHA-256 of the Mihomo release asset used")
@@ -74,7 +74,7 @@ func generate(dataDir, recordsDir, singBoxVersion, mihomoVersion, singBoxSHA256,
 	if err := provenance.CheckSourceRevisions(revisions); err != nil {
 		return err
 	}
-	if err := writeAdblockRecords(dataDir, recordsDir); err != nil {
+	if err := processAdblockRecords(dataDir, recordsDir, true); err != nil {
 		return err
 	}
 	for _, name := range []string{"all_cn.txt", "all_cn_apnic.txt"} {
@@ -100,16 +100,20 @@ func generate(dataDir, recordsDir, singBoxVersion, mihomoVersion, singBoxSHA256,
 
 func sourceMapping() map[string][]string {
 	sourceRecords := map[string][]string{
-		"upstream/data/217_heidai/ad_block_dns.txt":     {"upstream/records/217_heidai/ad_block_dns_rules.jsonl", "upstream/records/217_heidai/ad_block_dns_import.json"},
-		"upstream/data/217_heidai/ad_block_filters.txt": {"upstream/records/217_heidai/ad_block_filter_rules.jsonl", "upstream/records/217_heidai/ad_block_filter_import.json"},
-		"upstream/data/clang/all_cn.txt":                {"upstream/records/clang/all_cn.txt"},
-		"upstream/data/clang/all_cn_apnic.txt":          {"upstream/records/clang/all_cn_apnic.txt"},
-		"upstream/data/loyal_soldier/geo_site.dat":      {"upstream/records/loyal_soldier/geo_site.jsonl"},
-		"upstream/data/loyal_soldier/geo_ip.dat":        {"upstream/records/loyal_soldier/geo_ip.jsonl"},
-		"upstream/data/loyal_soldier/release.json":      {"upstream/records/loyal_soldier/geo_data_content_snapshot.json"},
+		"upstream/data/clang/all_cn.txt":           {"upstream/records/clang/all_cn.txt"},
+		"upstream/data/clang/all_cn_apnic.txt":     {"upstream/records/clang/all_cn_apnic.txt"},
+		"upstream/data/loyal_soldier/geo_site.dat": {"upstream/records/loyal_soldier/geo_site.jsonl"},
+		"upstream/data/loyal_soldier/geo_ip.dat":   {"upstream/records/loyal_soldier/geo_ip.jsonl"},
+		"upstream/data/loyal_soldier/release.json": {"upstream/records/loyal_soldier/geo_data_content_snapshot.json"},
 		"upstream/data/aether_sailor/custom_clash_full.ini": {
 			"upstream/records/aether_sailor/index.json",
 		},
+	}
+	for _, source := range adblock.Sources() {
+		sourceRecords["upstream/data/217_heidai/"+source.Snapshot] = []string{
+			"upstream/records/217_heidai/" + source.Rules,
+			"upstream/records/217_heidai/" + source.Report,
+		}
 	}
 	for _, name := range policy.PayloadNames() {
 		sourceRecords["upstream/data/aether_sailor/rule/"+recordpath.PayloadSnapshotName(name)] = []string{
@@ -169,98 +173,65 @@ func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, err
 	for _, entry := range records {
 		name := strings.TrimPrefix(entry.Path, "upstream/records/")
 		switch {
-		case strings.HasPrefix(name, "217_heidai/ad_block_"):
-			continue
 		case strings.HasPrefix(name, "clang/"):
 			if err := checkCIDRRecord(filepath.Join(dataDir, name), filepath.Join(recordsDir, name)); err != nil {
 				return nil, nil, err
 			}
-		case strings.HasPrefix(name, "217_heidai/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.AdblockVersion, true); err != nil {
-				return nil, nil, err
-			}
 		case strings.HasPrefix(name, "aether_sailor/rules/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.GeneratedVersion, true); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), true); err != nil {
 				return nil, nil, err
 			}
 		case strings.HasPrefix(name, "build/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), ruleset.GeneratedVersion, false); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), false); err != nil {
 				return nil, nil, err
 			}
 		}
 	}
-	if err := checkAdblockRecords(dataDir, recordsDir); err != nil {
+	if err := processAdblockRecords(dataDir, recordsDir, false); err != nil {
 		return nil, nil, err
 	}
 	return raw, records, nil
 }
 
-func adblockSources(dataDir string) ([]adblock.Snapshot, error) {
-	snapshots := []adblock.Snapshot{}
-	for _, item := range []struct{ name, file string }{{"ad_block_dns", "ad_block_dns.txt"}, {"ad_block_filters", "ad_block_filters.txt"}} {
-		data, err := os.ReadFile(filepath.Join(dataDir, "217_heidai", item.file))
+// Replay in memory so verification never writes generated files.
+func processAdblockRecords(dataDir, recordsDir string, write bool) error {
+	var snapshots []adblock.Snapshot
+	for _, source := range adblock.Sources() {
+		data, err := os.ReadFile(filepath.Join(dataDir, "217_heidai", source.Snapshot))
 		if err != nil {
-			return nil, fmt.Errorf("read adblock source %s: %w", item.file, err)
+			return err
 		}
-		snapshots = append(snapshots, adblock.Snapshot{Name: item.name, Data: data})
-	}
-	return snapshots, nil
-}
-
-func writeAdblockRecords(dataDir, recordsDir string) error {
-	snapshots, err := adblockSources(dataDir)
-	if err != nil {
-		return err
+		snapshots = append(snapshots, adblock.Snapshot{Name: source.Snapshot, Data: data})
 	}
 	parsed, err := adblock.ParseSnapshots(snapshots)
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"ad_block_dns", "ad_block_filters"} {
-		item := parsed[name]
-		rawName := strings.TrimPrefix(name, "ad_block_")
-		recordName := "ad_block_" + map[string]string{"dns": "dns", "filters": "filter"}[rawName]
-		data, err := adblock.EncodeJSONL(item.Records)
+	for _, source := range adblock.Sources() {
+		item := parsed[source.Snapshot]
+		rules, err := adblock.EncodeJSONL(item.Records)
 		if err != nil {
-			return err
-		}
-		if err := pathcheck.WriteFile(filepath.Join(recordsDir, "217_heidai", recordName+"_rules.jsonl"), data); err != nil {
 			return err
 		}
 		report, err := adblock.EncodeReport(item.Report)
 		if err != nil {
 			return err
 		}
-		if err := pathcheck.WriteFile(filepath.Join(recordsDir, "217_heidai", recordName+"_import.json"), report); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func checkAdblockRecords(dataDir, recordsDir string) error {
-	if err := pathcheck.EnsureDirectory("work"); err != nil {
-		return err
-	}
-	temporary, err := os.MkdirTemp("work", "adblock_records_")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(temporary)
-	if err := writeAdblockRecords(dataDir, temporary); err != nil {
-		return err
-	}
-	for _, name := range []string{"ad_block_dns_rules.jsonl", "ad_block_dns_import.json", "ad_block_filter_rules.jsonl", "ad_block_filter_import.json"} {
-		want, err := os.ReadFile(filepath.Join(temporary, "217_heidai", name))
-		if err != nil {
-			return err
-		}
-		got, err := os.ReadFile(filepath.Join(recordsDir, "217_heidai", name))
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(got, want) {
-			return fmt.Errorf("%s differs from normalized adblock snapshot", name)
+		for name, data := range map[string][]byte{source.Rules: rules, source.Report: report} {
+			path := filepath.Join(recordsDir, "217_heidai", name)
+			if write {
+				if err := pathcheck.WriteFile(path, data); err != nil {
+					return err
+				}
+				continue
+			}
+			got, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(got, data) {
+				return fmt.Errorf("%s differs from normalized snapshots", path)
+			}
 		}
 	}
 	return nil
@@ -288,12 +259,12 @@ func checkCIDRRecord(input, record string) error {
 
 // Required provider inputs must contain matchers. Derived policy groups may be empty.
 // Repository-generated records always use rule-set version 2.
-func checkRuleRecord(path string, version int, requireNonEmpty bool) error {
+func checkRuleRecord(path string, requireNonEmpty bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	source, err := ruleset.Decode(data, version)
+	source, err := ruleset.Decode(data, ruleset.GeneratedVersion)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}

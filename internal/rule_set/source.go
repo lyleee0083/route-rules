@@ -11,10 +11,7 @@ import (
 	"github.com/lyleee0083/route-rules/internal/path_check"
 )
 
-const (
-	GeneratedVersion = 2
-	AdblockVersion   = 3
-)
+const GeneratedVersion = 2
 
 type Document struct {
 	Version int    `json:"version"`
@@ -74,9 +71,6 @@ func Decode(data []byte, wantVersion int) (Document, error) {
 	if d.Version != wantVersion {
 		return Document{}, fmt.Errorf("rule-set version %d, want %d", d.Version, wantVersion)
 	}
-	if d.Rules == nil {
-		return Document{}, errors.New("missing or null rules array")
-	}
 	if err := d.Validate(); err != nil {
 		return Document{}, err
 	}
@@ -124,32 +118,6 @@ func (r Rule) hasMatchers() bool {
 	return len(r.Domain) != 0 || len(r.DomainSuffix) != 0 || len(r.DomainKeyword) != 0 ||
 		len(r.DomainRegex) != 0 || len(r.IPCIDR) != 0 || len(r.SourcePort) != 0 ||
 		len(r.SourcePortRange) != 0 || len(r.Port) != 0 || len(r.PortRange) != 0
-}
-
-func RuleForMatcher(kind string, matcherValues []string) (Rule, error) {
-	if len(matcherValues) == 0 {
-		return Rule{}, errors.New("matcher values must not be empty")
-	}
-	items := append(values[string](nil), matcherValues...)
-	var rule Rule
-	switch kind {
-	case "domain":
-		rule.Domain = items
-	case "domain_suffix":
-		rule.DomainSuffix = items
-	case "domain_keyword":
-		rule.DomainKeyword = items
-	case "domain_regex":
-		rule.DomainRegex = items
-	case "ip_cidr":
-		rule.IPCIDR = items
-	default:
-		return Rule{}, fmt.Errorf("unsupported matcher %q", kind)
-	}
-	if err := rule.Validate(); err != nil {
-		return Rule{}, err
-	}
-	return rule, nil
 }
 
 func Logical(mode string, rules []Rule, invert bool) Rule {

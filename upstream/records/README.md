@@ -20,7 +20,7 @@ JSONL rows are sorted and deduplicated. Each row is a complete source data recor
 
 Follow the [sync job](../../.github/workflows/build.yml) for verified downloads, conversion and provenance arguments. Export the index first. Then run `go run ./cmd/upstream_import -records-dir upstream/records` to write the provider records and both aggregates directly to their final locations. The importer requires an explicit destination. Run `go run ./cmd/snapshot_records` with verified tool and source metadata to normalize both adblock text files and the Clang records, then write the manifest. Both Clang lists come from the `clang/` subdirectory of `-data-dir`.
 
-For a local replay, use a fresh directory under `work/` for both commands' `-records-dir` and point the index export's `-record` at `aether_sailor/index.json` inside it. Remove the old importer output flag, snapshot import directory and individual Clang path overrides from local scripts.
+For a local replay, use a fresh directory under `work/` for both commands' `-records-dir` and point the index export's `-record` at `aether_sailor/index.json` inside it.
 
 ## Rule format
 
@@ -32,13 +32,17 @@ The [decoder](../../internal/rule_set/source.go) accepts a scalar or list from s
 
 The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot_records -check` before compiling. It also checks the snapshots against their recorded GitHub commits and release digests with `go run ./tools/source_check`, which requires GitHub API access. Set `GH_TOKEN` for authenticated requests when needed. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
 
-Both generation and verification replay the adblock parser and the two Clang lists from raw snapshots, then compare normalized records byte for byte. The adblock parser imports host-wide domain and IPv4 rules. IPv4 addresses become `/32` CIDRs. It applies exact `$badfilter` directives across both files, deduplicates within each source record, and preserves exceptions and `$important` priority metadata. The route generator encodes normal exceptions as logical exclusions, lets important blocks override normal exceptions, and lets important exceptions override all blocks. It excludes higher-priority repository matchers from upstream reject rules.
-
-Cosmetic and scriptlet rules, URL/path or wildcard patterns, request-context and browser-only modifiers, unsupported plain keyword rules, and IPv6 rules are reported and skipped. These rules cannot be represented as accurate domain-wide TUN matches. The current pinned snapshots import 224,425 records from `adblockdns.txt` and one record from `adblockfilters.txt`; the report JSON contains the category counts. The DNS source contributes 224,176 domain blocks, 195 domain exceptions and 54 IPv4 blocks. The filter source contributes one important domain exception. No port matcher is generated.
-
-The output checker decompiles the final domain and IP SRS files and compares their logical rule trees with the exact compiler input, so exception handling cannot silently flatten into independent allow/block entries.
+Both generation and verification replay the adblock parser and the two Clang lists from raw snapshots, then compare normalized records byte for byte.
 
 `go run ./tools/provider_check` independently decodes the retained Aethersailor domain MRS files and compares their matchers with the committed records. The workflow runs it against both candidates and committed snapshots. The Go tests also replay the classical YAML records. The MRS reader uses `github.com/klauspost/compress` for bounded Zstandard decoding and rejects unsupported trie formats.
+
+## Adblock text records
+
+The [parser](../../internal/ad_block/parse.go) reads both files at the same Git revision. It normalizes ASCII host names, including underscores, and represents individual IPv4 addresses as `/32` prefixes. It applies exact `$badfilter` directives across both files and removes duplicate records within each input. The route generator reads both JSONL files from `-ad-block-dir` (default `upstream/records/217_heidai`).
+
+For each match, the highest priority wins. In descending order these are important exception, important block, normal exception and normal block. A domain suffix matches the name itself and its descendants. An exception suppresses an upstream rejection and allows subsequent policy checks. IPv4 conflicts are resolved before subtracting rejected addresses from lower-priority ranges. See [coverage and clipping](../../docs/architecture.md#coverage-and-clipping).
+
+Cosmetic rules, scriptlets, URL paths, wildcards, request context, browser-only modifiers, plain keywords, IPv6 and port-specific patterns cannot be imported as host-wide matches. See the [DNS report](217_heidai/ad_block_dns_import.json) and [filter report](217_heidai/ad_block_filter_import.json) for current import and exclusion totals.
 
 ## Tool releases
 

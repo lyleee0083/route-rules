@@ -1,7 +1,7 @@
 # Current project handoff
 
-- **Updated** — 2026-12-30 UTC after upstream data commit `a6e5e31160d9ae3c521bc0f0582f1cea3d659eeb`.
-- **Branch state** — `sing-box` includes the data refresh commit `a6e5e31160d9ae3c521bc0f0582f1cea3d659eeb`. The merged local `fix_geo_review_baseline` branch was deleted. No remote branch with that name existed.
-- **Upstream refresh** — [Run 52678219479](https://github.com/lyleee0083/route-rules/actions/runs/52678219479) synchronized and published the latest records. The manifest now records Mihomo `alpha-518a9b5` with SHA-256 `37c0ff75ae454be1f20ba8048082e08cbcd940318845118f30c98579e94a4e1f`, and sing-box `1.15.0-beta.7` with SHA-256 `31cc4599ec26bf4db8b8f71da607dbf7b9ac14de01f1e48086783802f75e6033`. Loyalsoldier release `202612300323` is recorded. The accepted Geo baseline includes the new `domain` matcher in `GEOSITE:hbo`, which remains proxy. The Aethersailor index review found no semantic changes.
-- **Official verification** — All four jobs in Run 52678219479 passed. The build job checked out `a6e5e31160d9ae3c521bc0f0582f1cea3d659eeb` and validated the committed records, source releases, Geo review, index, and runtime artifact.
-- **Next** — TUN operation and recovery on a device remain unverified.
+- **Updated** — 2026-12-31 UTC. The reviewed remote baseline on `sing-box` was `f98489a1245689600ba505855ad408ca63d84b6e`, built by [run 52918987561](https://github.com/lyleee0083/route-rules/actions/runs/52918987561).
+- **Changes since the baseline** — Resolve both text inputs before clipping fallback routes. Retain hosts with underscores, verify compiled exception expressions and restrict publication to reviewed paths. See the [record contract](../upstream/records/README.md#adblock-text-records) and [manifest](../upstream/records/manifest.json) for the current formats and source identities.
+- **Local evidence** — The baseline lost direct and proxy fallbacks in regression cases. Replaying the same snapshots with the correction restored two direct and five proxy suffixes. The temporary Linux AMD64 test confirmed that a blocked parent and its exempt child produce different matches.
+- **Verification** — Check the [branch workflow](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml?query=branch%3Asing-box) for the exact post-sync revision and artifact before deployment. Local outputs are test-only.
+- **Next** — Verify TUN operation and recovery on a device using the verified artifact and a private configuration.

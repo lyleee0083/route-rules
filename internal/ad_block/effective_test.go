@@ -1,17 +1,17 @@
 package adblock
 
 import (
-	"net/netip"
 	"strings"
 	"testing"
 
-	"github.com/lyleee0083/route-rules/internal/policy"
 	ruleset "github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
 func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testing.T) {
 	parsed, err := ParseSnapshots([]Snapshot{{Name: "dns", Data: []byte(strings.Join([]string{
 		"||example.org^",
+		"||ads.safe.example.org^$important",
+		"@@||allowed.ads.safe.example.org^$important",
 		"@@||safe.example.org^",
 		"||important.example.org^$important",
 		"@@||important.example.org^",
@@ -23,10 +23,8 @@ func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testi
 	}
 	higher := ruleset.NewSets()
 	higher.Add("domain_suffix", "local.example.org")
-	doc, err := EffectiveDocument(parsed["dns"].Records, policy.Families()[0], higher)
-	if err != nil {
-		t.Fatal(err)
-	}
+	layers, _ := Resolve(parsed["dns"].Records, higher)
+	doc := layers.Document()
 	if err := doc.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +33,8 @@ func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testi
 		want   bool
 	}{
 		{"example.org", true},
+		{"ads.safe.example.org", true},
+		{"allowed.ads.safe.example.org", false},
 		{"other.example.org", true},
 		{"safe.example.org", false},
 		{"child.safe.example.org", false},
@@ -44,50 +44,41 @@ func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testi
 		{"notexample.org", false},
 	}
 	for _, tc := range cases {
-		if got := documentMatches(doc, tc.domain, ""); got != tc.want {
+		if got := documentMatches(doc, tc.domain); got != tc.want {
 			t.Errorf("%s matched = %t, want %t", tc.domain, got, tc.want)
 		}
 	}
 }
 
-func TestEffectiveIPDocumentSubtractsIPExceptions(t *testing.T) {
+func TestEffectiveIPv4Hosts(t *testing.T) {
 	records := []Record{
-		{Kind: "ip_cidr", Value: "192.0.2.0/24", Action: Block},
-		{Kind: "ip_cidr", Value: "192.0.2.5/32", Action: Exception},
+		{"ip_cidr", "192.0.2.1/32", Block, false},
+		{"ip_cidr", "192.0.2.1/32", Exception, false},
+		{"ip_cidr", "192.0.2.2/32", Exception, false},
+		{"ip_cidr", "192.0.2.2/32", Block, true},
+		{"ip_cidr", "192.0.2.3/32", Exception, true},
+		{"ip_cidr", "192.0.2.3/32", Block, true},
 	}
-	doc, err := EffectiveDocument(records, policy.Families()[1], ruleset.NewSets())
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := []struct {
-		ip   string
-		want bool
-	}{
-		{"192.0.2.1", true},
-		{"192.0.2.5", false},
-		{"192.0.3.1", false},
-	}
-	for _, tc := range cases {
-		if got := documentMatches(doc, "", tc.ip); got != tc.want {
-			t.Errorf("%s matched = %t, want %t", tc.ip, got, tc.want)
-		}
+	_, ips := Resolve(records, nil)
+	if ips.Count() != 1 || !ips.Covers("ip_cidr", "192.0.2.2/32") {
+		t.Fatal(ips)
 	}
 }
 
-func documentMatches(doc ruleset.Document, domain, ip string) bool {
+func documentMatches(doc ruleset.Document, domain string) bool {
 	for _, rule := range doc.Rules {
-		if ruleMatches(rule, domain, ip) {
+		if ruleMatches(rule, domain) {
 			return true
 		}
 	}
 	return false
 }
 
-func ruleMatches(rule ruleset.Rule, domain, ip string) bool {
+func ruleMatches(rule ruleset.Rule, domain string) bool {
 	if rule.Type == "logical" {
 		matched := rule.Mode == "and"
 		for _, child := range rule.Rules {
-			value := ruleMatches(child, domain, ip)
+			value := ruleMatches(child, domain)
 			if rule.Mode == "and" {
 				matched = matched && value
 			} else {
@@ -107,14 +98,6 @@ func ruleMatches(rule ruleset.Rule, domain, ip string) bool {
 		}
 		for _, value := range rule.DomainSuffix {
 			if domain == value || strings.HasSuffix(domain, "."+value) {
-				return true
-			}
-		}
-	}
-	if ip != "" {
-		address := netip.MustParseAddr(ip)
-		for _, value := range rule.IPCIDR {
-			if netip.MustParsePrefix(value).Contains(address) {
 				return true
 			}
 		}

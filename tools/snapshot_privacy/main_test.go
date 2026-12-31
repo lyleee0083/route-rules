@@ -89,19 +89,25 @@ func TestCheckRejectsSignedURLParameters(t *testing.T) {
 	}
 }
 
-func TestCheckReviewsAdguardURLPatternsAsRules(t *testing.T) {
-	root := t.TempDir()
-	path := filepath.Join(root, "ad_block_filters.txt")
-	if err := os.WriteFile(path, []byte("||example.org^/api?token=public_key$all\n"), 0600); err != nil {
+func TestReviewedFilterOperands(t *testing.T) {
+	for _, line := range []string{"||example.org/path?token=$script", "?key=*&other=1"} {
+		if hasSensitiveParameter([]byte(line), true) || !hasSensitiveParameter([]byte(line), false) {
+			t.Fatal("filter exception applied outside its scope")
+		}
+	}
+}
+
+func TestFilterFileCannotHideCredentials(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "217_heidai")
+	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := check(root); err != nil {
-		t.Fatalf("treated a short query filter operand as a fetched URL credential: %v", err)
-	}
-	if err := os.WriteFile(path, []byte("||example.org^/api?token="+strings.Repeat("a", 32)+"$all\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := check(root); err == nil {
-		t.Fatal("accepted a long opaque token in an AdGuard URL rule")
+	for _, line := range []string{"! https://example.org/sub?token=synthetic", "||example.org/path?key=synthetic$all", "||example.org/path?token=$script=synthetic", "@@||example.org^?token=synthetic*", "||example.org^?key=*&token=synthetic"} {
+		if err := os.WriteFile(filepath.Join(root, "ad_block_filters.txt"), []byte(line), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := check(root); err == nil || strings.Contains(err.Error(), "synthetic") {
+			t.Error("expected redacted rejection")
+		}
 	}
 }

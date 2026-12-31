@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/lyleee0083/route-rules/internal/adblock"
+	"github.com/lyleee0083/route-rules/internal/ad_block"
 	"github.com/lyleee0083/route-rules/internal/clang_cidr"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
@@ -31,8 +31,7 @@ type inputRule struct {
 
 func main() {
 	inputPath := flag.String("input", "custom/rules.json", "Path to custom rules JSON")
-	dnsRulesPath := flag.String("adblock-dns", "upstream/records/217_heidai/ad_block_dns_rules.jsonl", "Normalized AdGuard DNS source records")
-	filterRulesPath := flag.String("adblock-filters", "upstream/records/217_heidai/ad_block_filter_rules.jsonl", "Normalized AdGuard filter source records")
+	recordsDir := flag.String("ad-block-dir", "upstream/records/217_heidai", "Directory containing both normalized filter lists")
 	rulesOutputDir := flag.String("rules-output-dir", "work/rule_sets", "Directory for temporary rule-set source JSON files")
 	clangPrimaryPath := flag.String("clang-primary", "upstream/records/clang/all_cn.txt", "Clang primary China IPv4 CIDR source")
 	clangSecondaryPath := flag.String("clang-secondary", "upstream/records/clang/all_cn_apnic.txt", "Clang secondary China IPv4 CIDR source")
@@ -40,7 +39,11 @@ func main() {
 	proxyUpstreamPath := flag.String("proxy-upstream", "upstream/records/build/route_upstream_proxy_source.json", "Merged upstream proxy matcher JSON")
 	flag.Parse()
 
-	stats, err := generate(*inputPath, *dnsRulesPath, *filterRulesPath, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath)
+	var paths []string
+	for _, source := range adblock.Sources() {
+		paths = append(paths, filepath.Join(*recordsDir, source.Rules))
+	}
+	stats, err := generate(*inputPath, paths, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
@@ -48,7 +51,7 @@ func main() {
 	for _, set := range policy.RuleSets() {
 		fmt.Printf("%s\t%s\n", set.Tag, set.Stem)
 	}
-	fmt.Fprintf(os.Stderr, "Generated SRS source data; upstream reject values %d -> %d; custom values %d; upstream direct values %d; upstream proxy values %d.\n",
+	fmt.Fprintf(os.Stderr, "Generated SRS source data; ad block records %d, effective block entries %d; custom values %d; upstream direct values %d; upstream proxy values %d.\n",
 		stats.upstreamInputValues, stats.upstreamRemaining, stats.customValues, stats.directValues, stats.proxyValues)
 }
 
@@ -60,7 +63,7 @@ type generationStats struct {
 	proxyValues         int
 }
 
-func generate(inputPath, dnsRulesPath, filterRulesPath, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
+func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -74,15 +77,10 @@ func generate(inputPath, dnsRulesPath, filterRulesPath, rulesOutputDir, clangPri
 	if input.Rules == nil {
 		return stats, errors.New("missing or null custom rules array")
 	}
-	upstreamRecords, err := readAdblockRecords(dnsRulesPath, filterRulesPath)
+	upstreamRecords, err := readAdblockRecords(paths...)
 	if err != nil {
 		return stats, err
 	}
-	upstream, err := blockRules(upstreamRecords)
-	if err != nil {
-		return stats, err
-	}
-
 	directUpstream, err := readMatcherRuleSet(directUpstreamPath)
 	if err != nil {
 		return stats, fmt.Errorf("read upstream direct rules: %w", err)
@@ -96,7 +94,7 @@ func generate(inputPath, dnsRulesPath, filterRulesPath, rulesOutputDir, clangPri
 		return stats, err
 	}
 	directUpstream.Merge(directCN)
-	groups, stats, err := mergeRules(input.Rules, upstream, directUpstream, proxyUpstream)
+	groups, domains, stats, err := mergeRules(input.Rules, upstreamRecords, directUpstream, proxyUpstream)
 	if err != nil {
 		return stats, err
 	}
@@ -110,15 +108,8 @@ func generate(inputPath, dnsRulesPath, filterRulesPath, rulesOutputDir, clangPri
 			set[kind] = groups[spec.Group][kind]
 		}
 		path := filepath.Join(rulesOutputDir, spec.Stem+".json")
-		if strings.HasPrefix(spec.Tag, "upstream-reject-") {
-			higher := ruleset.NewSets()
-			for _, tag := range []string{"custom-reject-" + spec.Family.Name, "custom-direct-" + spec.Family.Name, "custom-proxy-" + spec.Family.Name, "upstream-direct-" + spec.Family.Name, "upstream-proxy-" + spec.Family.Name} {
-				higher.Merge(groups[tag])
-			}
-			document, err := adblock.EffectiveDocument(upstreamRecords, spec.Family, higher)
-			if err != nil {
-				return stats, fmt.Errorf("build %s exceptions: %w", spec.Tag, err)
-			}
+		if spec.Tag == "upstream-reject-domain" {
+			document := domains.Document()
 			if err := ruleset.WriteDocument(path, document); err != nil {
 				return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
 			}
@@ -145,33 +136,6 @@ func readAdblockRecords(paths ...string) ([]adblock.Record, error) {
 		records = append(records, parsed...)
 	}
 	return records, nil
-}
-
-func blockRules(records []adblock.Record) ([]ruleset.Rule, error) {
-	sets := ruleset.NewSets()
-	for _, record := range records {
-		if record.Action == adblock.Block {
-			sets.Add(record.Kind, record.Value)
-		}
-	}
-	var rules []ruleset.Rule
-	for _, family := range policy.Families() {
-		for _, kind := range family.Matchers {
-			if len(sets[kind]) == 0 {
-				continue
-			}
-			values := make([]string, 0, len(sets[kind]))
-			for value := range sets[kind] {
-				values = append(values, value)
-			}
-			rule, err := ruleset.RuleForMatcher(kind, values)
-			if err != nil {
-				return nil, fmt.Errorf("convert adblock matcher %s: %w", kind, err)
-			}
-			rules = append(rules, rule)
-		}
-	}
-	return rules, nil
 }
 
 func readDirectCN(paths []string) (ruleset.Sets, error) {
@@ -212,16 +176,6 @@ func upstreamMatchers(rules []ruleset.Rule) (ruleset.Sets, error) {
 			return nil, fmt.Errorf("upstream rule %d: %w", i+1, err)
 		}
 		for _, raw := range values {
-			if kind == "ip_cidr" {
-				raw = strings.TrimSpace(raw)
-				// The decompiler writes single hosts without the prefix length.
-				if addr, err := netip.ParseAddr(raw); err == nil && addr.Zone() == "" {
-					raw = netip.PrefixFrom(addr, addr.BitLen()).String()
-				}
-				if p, err := netip.ParsePrefix(raw); err == nil && p.Addr().Is6() {
-					continue
-				}
-			}
 			value, err := ruleset.Normalize(kind, raw)
 			if err != nil {
 				return nil, fmt.Errorf("upstream rule %d: %w", i+1, err)
@@ -236,12 +190,9 @@ func decodeStrict(data []byte, destination any) error {
 	return jsonv2.Unmarshal(data, destination, jsonv2.RejectUnknownMembers(true))
 }
 
-func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy ruleset.Sets) (map[string]ruleset.Sets, generationStats, error) {
-	stats := generationStats{}
-	upstreamRejects, err := upstreamMatchers(upstream)
-	if err != nil {
-		return nil, stats, err
-	}
+func mergeRules(custom []inputRule, records []adblock.Record, direct, proxy ruleset.Sets) (map[string]ruleset.Sets, adblock.Layers, generationStats, error) {
+	var stats generationStats
+	var domains adblock.Layers
 	policies := map[string]ruleset.Sets{
 		"reject": ruleset.NewSets(),
 		"direct": ruleset.NewSets(),
@@ -251,30 +202,30 @@ func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy rules
 	for ruleIndex, rule := range custom {
 		typeName := strings.ToLower(strings.TrimSpace(rule.Type))
 		action := strings.ToLower(strings.TrimSpace(rule.Action))
-		if _, ok := upstreamRejects[typeName]; !ok {
-			return nil, stats, fmt.Errorf("custom rule %d: unsupported type %q", ruleIndex+1, rule.Type)
+		if _, ok := policies["reject"][typeName]; !ok {
+			return nil, nil, stats, fmt.Errorf("custom rule %d: unsupported type %q", ruleIndex+1, rule.Type)
 		}
 		if _, ok := policies[action]; !ok {
-			return nil, stats, fmt.Errorf("custom rule %d: unsupported action %q", ruleIndex+1, rule.Action)
+			return nil, nil, stats, fmt.Errorf("custom rule %d: unsupported action %q", ruleIndex+1, rule.Action)
 		}
 		if len(rule.Values) == 0 {
-			return nil, stats, fmt.Errorf("custom rule %d: values must not be empty", ruleIndex+1)
+			return nil, nil, stats, fmt.Errorf("custom rule %d: values must not be empty", ruleIndex+1)
 		}
 		for _, raw := range rule.Values {
 			value, err := ruleset.Normalize(typeName, raw)
 			if err != nil {
-				return nil, stats, fmt.Errorf("custom rule %d: %w", ruleIndex+1, err)
+				return nil, nil, stats, fmt.Errorf("custom rule %d: %w", ruleIndex+1, err)
 			}
 			policies[action].Add(typeName, value)
 		}
 	}
-	stats.upstreamInputValues = upstreamRejects.Count()
+	stats.upstreamInputValues = len(records)
 
 	groups := map[string]ruleset.Sets{
 		"custom-reject":   policies["reject"],
 		"custom-direct":   policies["direct"],
 		"custom-proxy":    policies["proxy"],
-		"upstream-reject": upstreamRejects,
+		"upstream-reject": ruleset.NewSets(),
 		"upstream-direct": direct,
 		"upstream-proxy":  proxy,
 	}
@@ -283,8 +234,12 @@ func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy rules
 	higher := ruleset.NewSets()
 	order := policy.ActionGroups()
 	for i, name := range order {
-		if i > 0 {
-			groups[name] = withoutCovered(groups[name], higher)
+		if name == "upstream-reject" {
+			var ips ruleset.Sets
+			domains, ips = adblock.Resolve(records, higher)
+			groups[name] = withoutCovered(ips, higher, nil)
+		} else if i > 0 {
+			groups[name] = withoutCovered(groups[name], higher, domains)
 		}
 		groups[name].Compact()
 		if strings.HasPrefix(name, "custom-") {
@@ -295,10 +250,15 @@ func mergeRules(custom []inputRule, upstream []ruleset.Rule, direct, proxy rules
 		}
 	}
 	stats.upstreamRemaining = groups["upstream-reject"].Count()
-	return groups, stats, nil
+	for i, layer := range domains {
+		if i%2 == 0 {
+			stats.upstreamRemaining += layer.Count()
+		}
+	}
+	return groups, domains, stats, nil
 }
 
-func withoutCovered(candidate, higher ruleset.Sets) ruleset.Sets {
+func withoutCovered(candidate, higher ruleset.Sets, domains adblock.Layers) ruleset.Sets {
 	result := ruleset.NewSets()
 	var blockers []netip.Prefix
 	if len(candidate["ip_cidr"]) > 0 {
@@ -320,7 +280,7 @@ func withoutCovered(candidate, higher ruleset.Sets) ruleset.Sets {
 			}
 		default:
 			for value := range values {
-				if !higher.Covers(typeName, value) {
+				if !higher.Covers(typeName, value) && !domains.Covers(typeName, value) {
 					result.Add(typeName, value)
 				}
 			}

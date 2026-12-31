@@ -133,13 +133,13 @@
   "records": [
     {
       "path": "upstream/records/217_heidai/ad_block_dns_import.json",
-      "size_bytes": 288,
-      "sha256": "361006f4cf263a28bd2a4acb2d6e92dcd7a972f27f61f33068c3c16a6734718c"
+      "size_bytes": 253,
+      "sha256": "9d95726200f48924359c1e844f0c7cb316ab0b34462d1478414f85886a365227"
     },
     {
       "path": "upstream/records/217_heidai/ad_block_dns_rules.jsonl",
-      "size_bytes": 20430541,
-      "sha256": "03f7add59ef8fdceb2d9a4baaecde910e102fb7e90f5cec54daee20fd82b2cd4"
+      "size_bytes": 20430637,
+      "sha256": "d704f2cc64a006df31098e5d77d604643a967c8429838e54c9c270b6f35b0ced"
     },
     {
       "path": "upstream/records/217_heidai/ad_block_filter_import.json",

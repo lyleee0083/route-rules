@@ -97,11 +97,25 @@ func TestArchiveAndCheckoutGates(t *testing.T) {
 	}
 	for _, gate := range []string{
 		"skip-decompress: true", "digest-mismatch: error", "steps.snapshots.outputs.artifact-digest",
+		"git add -u -- upstream/data upstream/records", "path not in reviewed",
 		"needs.sync-upstream.outputs.artifact_sha256", "git write-tree", "git rev-parse HEAD^{tree}",
 		"git rev-parse HEAD^", "test \"$actual\" = \"$EXPECTED_SHA\"",
 	} {
 		if !strings.Contains(workflow, gate) {
 			t.Errorf("missing gate %q", gate)
+		}
+	}
+}
+
+func TestFilterSnapshotsUseOneRevision(t *testing.T) {
+	workflow := readWorkflow(t)
+	const base = "https://raw.githubusercontent.com/217heidai/adblockfilters/"
+	if strings.Count(workflow, base) != 2 || strings.Count(workflow, "gh api repos/217heidai/adblockfilters/commits/dist") != 1 {
+		t.Fatal("expected two snapshots pinned to one dist commit")
+	}
+	for _, name := range []string{"adblockdns.txt", "adblockfilters.txt"} {
+		if !strings.Contains(workflow, base+"$adblock_revision/"+name) {
+			t.Errorf("missing pinned filter %s", name)
 		}
 	}
 }

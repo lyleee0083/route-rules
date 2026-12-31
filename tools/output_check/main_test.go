@@ -12,21 +12,40 @@ import (
 	ruleset "github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
-func TestSameRuleTreePreservesLogicalSemanticsAndCIDRUnion(t *testing.T) {
-	left := ruleset.Logical("and", []ruleset.Rule{
-		ruleset.Logical("or", []ruleset.Rule{{IPCIDR: []string{"192.0.2.0/25", "192.0.2.128/25"}}}, false),
-		ruleset.Logical("or", []ruleset.Rule{{IPCIDR: []string{"192.0.2.9/32"}}}, true),
-	}, false)
-	right := ruleset.Logical("and", []ruleset.Rule{
-		ruleset.Logical("or", []ruleset.Rule{{IPCIDR: []string{"192.0.2.0/24"}}}, false),
-		ruleset.Logical("or", []ruleset.Rule{{IPCIDR: []string{"192.0.2.9"}}}, true),
-	}, false)
-	if !sameRuleTree(left, right) {
-		t.Fatal("accepted-equivalent compiler CIDR forms were rejected")
+func TestRejectExpressionValidation(t *testing.T) {
+	dir, write := sourceFixture(t)
+	const tag = "upstream-reject-domain"
+	const rule = `{"type":"logical","mode":"and","rules":[{"domain_suffix":"example.org"},{"type":"logical","mode":"or","invert":true,"rules":[{"domain_suffix":"safe.example.org"}]}]}`
+	write(tag, "["+rule+"]")
+	write("upstream-direct-domain", `[{"domain":"safe.example.org"}]`)
+	inputs, err := loadSourceSets(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	right.Rules[1].Invert = false
-	if sameRuleTree(left, right) {
-		t.Fatal("accepted a changed exception inversion")
+	if err := checkPriority(inputs.sets, inputs.layers); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	flattened := func(_, path string) error {
+		return os.WriteFile(path, []byte(`{"version":2,"rules":[{"domain_suffix":"example.org"}]}`), 0600)
+	}
+	if _, err := loadFinalSets("config", []setReference{{Tag: tag}}, inputs.layers, flattened); err == nil || !strings.Contains(err.Error(), "source expression") {
+		t.Fatalf("expected missing exception failure, got %v", err)
+	}
+	inputs.sets["upstream-direct-domain"].Add("domain", "ads.example.org")
+	if checkPriority(inputs.sets, inputs.layers) == nil {
+		t.Fatal("accepted a shadowed fallback")
+	}
+	for _, bad := range []string{
+		strings.Replace(rule, "true", "false", 1), strings.Replace(rule, "and", "or", 1),
+		strings.Replace(rule, "safe.example.org", "unrelated.org", 1),
+		strings.Replace(rule, "safe.example.org", "example.org", 1),
+		rule + "," + rule,
+	} {
+		write(tag, "["+bad+"]")
+		if _, err := loadSourceSets(dir); err == nil {
+			t.Fatal("accepted invalid logical reject")
+		}
 	}
 }
 
@@ -444,7 +463,7 @@ func TestRejectShadowedUpstreamMatcher(t *testing.T) {
 		custom, upstream := ruleset.NewSets(), ruleset.NewSets()
 		custom["domain_suffix"]["example.org"] = struct{}{}
 		upstream["domain"]["sub.example.org"] = struct{}{}
-		if checkPriority(map[string]ruleset.Sets{"custom-proxy-domain": custom, name: upstream}) == nil {
+		if checkPriority(map[string]ruleset.Sets{"custom-proxy-domain": custom, name: upstream}, nil) == nil {
 			t.Errorf("accepted %s matcher covered by custom proxy", name)
 		}
 	}
@@ -756,7 +775,7 @@ func TestRejectUnmodeledConditions(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"version":2,"rules":[{"domain":"example.org","port":123}]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readMatchers(file); err == nil {
+	if _, _, err := readMatchers(file, "custom-direct-domain"); err == nil {
 		t.Fatal("accepted conditional port rule")
 	}
 }
@@ -825,16 +844,18 @@ func TestRejectStaleCompilerInputs(t *testing.T) {
 	}
 }
 
-func TestRejectWrongMatcherFamily(t *testing.T) {
+func TestRejectUnsupportedCompilerMatchers(t *testing.T) {
 	dir, write := sourceFixture(t)
 	for tag, rules := range map[string]string{
 		"custom-reject-domain": `[{"domain":"example.org"},{"port":123}]`,
 		"upstream-direct-ip":   `[{"domain_suffix":"example.org"}]`,
 		"upstream-direct-port": `[{"ip_cidr":"192.0.2.0/24"}]`,
+		"upstream-reject-ip":   `[{"ip_cidr":"192.0.2.0/24"}]`,
+		"upstream-reject-port": `[{"port":8080}]`,
 	} {
 		write(tag, rules)
 		if _, err := loadSourceSets(dir); err == nil || !strings.Contains(err.Error(), tag) {
-			t.Errorf("expected family check to reject %s, got %v", tag, err)
+			t.Errorf("expected compiler input check to reject %s, got %v", tag, err)
 		}
 		write(tag, "[]")
 	}
@@ -866,7 +887,7 @@ func TestPriorityAllowsExplicitProviderPorts(t *testing.T) {
 		set := ruleset.NewSets()
 		set["source_port"][port] = struct{}{}
 		set["port"][port] = struct{}{}
-		if err := checkPriority(map[string]ruleset.Sets{"upstream-direct-port": set}); err != nil {
+		if err := checkPriority(map[string]ruleset.Sets{"upstream-direct-port": set}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -886,7 +907,7 @@ func TestPriorityRequiresDisjointIPv4Sets(t *testing.T) {
 		higher, lower := ruleset.NewSets(), ruleset.NewSets()
 		higher["ip_cidr"][tc.higher] = struct{}{}
 		lower["ip_cidr"][tc.lower] = struct{}{}
-		err := checkPriority(map[string]ruleset.Sets{"custom-proxy-ip": higher, "upstream-direct-ip": lower})
+		err := checkPriority(map[string]ruleset.Sets{"custom-proxy-ip": higher, "upstream-direct-ip": lower}, nil)
 		if (err != nil) != tc.overlap {
 			t.Errorf("higher %s, lower %s: overlap=%v, err=%v", tc.higher, tc.lower, tc.overlap, err)
 		}
@@ -930,7 +951,7 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 		if err := os.WriteFile(input, b, 0600); err != nil {
 			t.Fatal(err)
 		}
-		got, err := loadFinalSets("config", refs, decode)
+		got, err := loadFinalSets("config", refs, nil, decode)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -939,7 +960,7 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 			t.Fatalf("port %s: %v", port, err)
 		}
 	}
-	if _, err := loadFinalSets("config", refs, func(string, string) error { return nil }); err == nil {
+	if _, err := loadFinalSets("config", refs, nil, func(string, string) error { return nil }); err == nil {
 		t.Fatal("accepted missing decoder output")
 	}
 	if entries, err := os.ReadDir("work"); err != nil || len(entries) != 0 {

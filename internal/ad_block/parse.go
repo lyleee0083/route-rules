@@ -29,6 +29,17 @@ type Record struct {
 	Important bool   `json:"important"`
 }
 
+type Source struct {
+	Upstream, Snapshot, Rules, Report string
+}
+
+func Sources() []Source {
+	return []Source{
+		{"adblockdns.txt", "ad_block_dns.txt", "ad_block_dns_rules.jsonl", "ad_block_dns_import.json"},
+		{"adblockfilters.txt", "ad_block_filters.txt", "ad_block_filter_rules.jsonl", "ad_block_filter_import.json"},
+	}
+}
+
 type Snapshot struct {
 	Name string
 	Data []byte
@@ -50,7 +61,6 @@ type Parsed struct {
 
 type candidate struct {
 	Record  Record
-	Key     string
 	Disable bool
 }
 
@@ -68,30 +78,24 @@ func ParseSnapshots(snapshots []Snapshot) (map[string]Parsed, error) {
 	}
 	byName := make(map[string][]candidate, len(snapshots))
 	reports := make(map[string]Report, len(snapshots))
-	seenNames := make(map[string]bool, len(snapshots))
+	all := make(map[Record]bool)
 	results := make(map[string]Parsed, len(snapshots))
-	var disabled = make(map[string]bool)
+	disabled := make(map[Record]bool)
 	for _, snapshot := range snapshots {
-		if snapshot.Name == "" || seenNames[snapshot.Name] {
+		if _, seen := byName[snapshot.Name]; snapshot.Name == "" || seen {
 			return nil, fmt.Errorf("invalid or duplicate AdGuard snapshot name %q", snapshot.Name)
 		}
-		seenNames[snapshot.Name] = true
-		entries, report, targets, err := parseSnapshot(snapshot)
+		entries, report, err := parseSnapshot(snapshot)
 		if err != nil {
 			return nil, err
 		}
 		byName[snapshot.Name] = entries
 		reports[snapshot.Name] = report
-		for _, target := range targets {
-			disabled[target] = true
-		}
-	}
-
-	all := make(map[string]bool)
-	for _, entries := range byName {
 		for _, entry := range entries {
-			if !entry.Disable {
-				all[entry.Key] = true
+			if entry.Disable {
+				disabled[entry.Record] = true
+			} else {
+				all[entry.Record] = true
 			}
 		}
 	}
@@ -100,42 +104,39 @@ func ParseSnapshots(snapshots []Snapshot) (map[string]Parsed, error) {
 		report := reports[name]
 		for _, entry := range entries {
 			if entry.Disable {
-				if all[entry.Key] {
+				if all[entry.Record] {
 					continue
 				}
 				report.OrphanBadfilter++
 				continue
 			}
-			if disabled[entry.Key] {
+			if disabled[entry.Record] {
 				report.Disabled++
 				continue
 			}
 			kept = append(kept, entry.Record)
 		}
 		kept = uniqueSorted(kept)
-		report.RecordsSummary(kept)
-		reports[name] = report
-		parsed := Parsed{Records: kept, Report: report}
-		if reports[name].Lines == 0 {
+		report.recordsSummary(kept)
+		if report.Lines == 0 {
 			return nil, fmt.Errorf("%s is empty", name)
 		}
-		if parsed.Report.Imported == 0 {
+		if report.Imported == 0 {
 			return nil, fmt.Errorf("%s produced no supported host rules", name)
 		}
-		results[name] = parsed
+		results[name] = Parsed{Records: kept, Report: report}
 	}
 	return results, nil
 }
 
-func parseSnapshot(snapshot Snapshot) ([]candidate, Report, []string, error) {
+func parseSnapshot(snapshot Snapshot) ([]candidate, Report, error) {
 	if !utf8.Valid(snapshot.Data) {
-		return nil, Report{}, nil, fmt.Errorf("%s is not valid UTF-8", snapshot.Name)
+		return nil, Report{}, fmt.Errorf("%s is not valid UTF-8", snapshot.Name)
 	}
 	report := Report{Ignored: make(map[string]int), Matchers: make(map[string]int)}
 	scanner := bufio.NewScanner(bytes.NewReader(snapshot.Data))
 	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
 	var entries []candidate
-	var targets []string
 	for lineNumber := 1; scanner.Scan(); lineNumber++ {
 		line := strings.TrimSuffix(scanner.Text(), "\r")
 		if lineNumber == 1 {
@@ -154,18 +155,13 @@ func parseSnapshot(snapshot Snapshot) ([]candidate, Report, []string, error) {
 			report.Ignored["cosmetic_or_scriptlet"]++
 			continue
 		}
-		entry, modifier, key, matched, err := parseHostRule(text)
-		if err != nil {
-			return nil, Report{}, nil, fmt.Errorf("%s line %d: %w", snapshot.Name, lineNumber, err)
-		}
-		if matched {
+		if entry, modifier := parseHostRule(text); modifier != "" {
 			switch modifier {
 			case "import":
-				entries = append(entries, candidate{Record: entry, Key: key})
+				entries = append(entries, candidate{Record: entry})
 			case "badfilter":
 				report.Ignored["badfilter_directive"]++
-				targets = append(targets, key)
-				entries = append(entries, candidate{Record: entry, Key: key, Disable: true})
+				entries = append(entries, candidate{Record: entry, Disable: true})
 			case "unsupported_modifier":
 				report.Ignored["request_context_modifier"]++
 			case "ipv6":
@@ -183,18 +179,21 @@ func parseSnapshot(snapshot Snapshot) ([]candidate, Report, []string, error) {
 			report.Ignored["keyword_or_plain_rule"]++
 			continue
 		}
-		return nil, Report{}, nil, fmt.Errorf("%s line %d has unrecognized filter syntax", snapshot.Name, lineNumber)
+		return nil, Report{}, fmt.Errorf("%s line %d has unrecognized filter syntax", snapshot.Name, lineNumber)
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, Report{}, nil, fmt.Errorf("read %s: %w", snapshot.Name, err)
+		return nil, Report{}, fmt.Errorf("read %s: %w", snapshot.Name, err)
 	}
-	return entries, report, targets, nil
+	return entries, report, nil
 }
 
-func parseHostRule(text string) (Record, string, string, bool, error) {
+func parseHostRule(text string) (Record, string) {
 	match := hostRule.FindStringSubmatch(text)
 	if match == nil {
-		return Record{}, "", "", false, nil
+		return Record{}, ""
+	}
+	if !isASCII(match[2]) {
+		return Record{}, "unsupported_pattern"
 	}
 	host := strings.ToLower(strings.TrimSuffix(match[2], "."))
 	mods := match[3]
@@ -215,10 +214,7 @@ func parseHostRule(text string) (Record, string, string, bool, error) {
 				disable = true
 				continue
 			}
-			return Record{}, "unsupported_modifier", "", true, nil
-		}
-		if disable && len(parts) != 1 && !(len(parts) == 2 && important) {
-			return Record{}, "unsupported_modifier", "", true, nil
+			return Record{}, "unsupported_modifier"
 		}
 	}
 
@@ -226,24 +222,23 @@ func parseHostRule(text string) (Record, string, string, bool, error) {
 	value := host
 	if address, err := netip.ParseAddr(host); err == nil {
 		if address.Is6() {
-			return Record{}, "ipv6", "", true, nil
+			return Record{}, "ipv6"
 		}
 		kind = "ip_cidr"
 		value = netip.PrefixFrom(address, 32).String()
 	} else if !validDomain(host) {
-		return Record{}, "unsupported_pattern", "", true, nil
+		return Record{}, "unsupported_pattern"
 	}
 	record := Record{Kind: kind, Value: value, Action: action, Important: important}
-	key := recordKey(record)
 	modifier := "import"
 	if disable {
 		modifier = "badfilter"
 	}
-	return record, modifier, key, true, nil
+	return record, modifier
 }
 
 func validDomain(value string) bool {
-	if value == "" || len(value) > 253 || !isASCII(value) {
+	if value == "" || len(value) > 253 {
 		return false
 	}
 	for _, label := range strings.Split(value, ".") {
@@ -251,7 +246,7 @@ func validDomain(value string) bool {
 			return false
 		}
 		for _, char := range label {
-			if !(char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '-') {
+			if !(char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '-' || char == '_') {
 				return false
 			}
 		}
@@ -297,17 +292,12 @@ func hasAny(value string, candidates []string) bool {
 	return false
 }
 
-func recordKey(record Record) string {
-	return fmt.Sprintf("%s\x00%s\x00%s\x00%t", record.Kind, record.Value, record.Action, record.Important)
-}
-
 func uniqueSorted(records []Record) []Record {
-	seen := make(map[string]bool, len(records))
+	seen := make(map[Record]bool, len(records))
 	result := make([]Record, 0, len(records))
 	for _, record := range records {
-		key := recordKey(record)
-		if !seen[key] {
-			seen[key] = true
+		if !seen[record] {
+			seen[record] = true
 			result = append(result, record)
 		}
 	}
@@ -326,7 +316,7 @@ func uniqueSorted(records []Record) []Record {
 	return result
 }
 
-func (r *Report) RecordsSummary(records []Record) {
+func (r *Report) recordsSummary(records []Record) {
 	r.Imported = len(records)
 	for _, record := range records {
 		r.Matchers[record.Kind+"_"+string(record.Action)]++
@@ -347,8 +337,8 @@ func EncodeJSONL(records []Record) ([]byte, error) {
 }
 
 func DecodeJSONL(data []byte) ([]Record, error) {
-	if !utf8.Valid(data) {
-		return nil, errors.New("record is not valid UTF-8")
+	if len(data) == 0 || !utf8.Valid(data) {
+		return nil, errors.New("empty or invalid UTF-8 record")
 	}
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
@@ -385,12 +375,12 @@ func validateRecord(record Record) error {
 	}
 	switch record.Kind {
 	case "domain_suffix":
-		if !validDomain(record.Value) {
+		if _, err := netip.ParseAddr(record.Value); err == nil || !validDomain(record.Value) {
 			return fmt.Errorf("invalid domain suffix %q", record.Value)
 		}
 	case "ip_cidr":
 		prefix, err := netip.ParsePrefix(record.Value)
-		if err != nil || !prefix.Addr().Is4() || prefix != prefix.Masked() {
+		if err != nil || !prefix.Addr().Is4() || prefix.Bits() != 32 || prefix.String() != record.Value {
 			return fmt.Errorf("invalid IPv4 prefix %q", record.Value)
 		}
 	default:

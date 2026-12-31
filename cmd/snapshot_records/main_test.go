@@ -10,7 +10,7 @@ import (
 func TestAdblockRecordsReplayFromRawSnapshots(t *testing.T) {
 	root := t.TempDir()
 	dataDir, recordsDir := filepath.Join(root, "data"), filepath.Join(root, "records")
-	for _, path := range []string{filepath.Join(dataDir, "217_heidai"), filepath.Join(recordsDir, "217_heidai"), filepath.Join(root, "work")} {
+	for _, path := range []string{filepath.Join(dataDir, "217_heidai"), filepath.Join(recordsDir, "217_heidai")} {
 		if err := os.MkdirAll(path, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -20,25 +20,17 @@ func TestAdblockRecordsReplayFromRawSnapshots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	old, err := os.Getwd()
-	if err != nil {
+	if err := processAdblockRecords(dataDir, recordsDir, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(root); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chdir(old)
-	if err := writeAdblockRecords(dataDir, recordsDir); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkAdblockRecords(dataDir, recordsDir); err != nil {
+	if err := processAdblockRecords(dataDir, recordsDir, false); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(recordsDir, "217_heidai", "ad_block_dns_rules.jsonl")
 	if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkAdblockRecords(dataDir, recordsDir); err == nil {
+	if err := processAdblockRecords(dataDir, recordsDir, false); err == nil {
 		t.Fatal("accepted a modified normalized source record")
 	}
 }
@@ -151,29 +143,26 @@ func TestCIDRRecordReplay(t *testing.T) {
 func TestRuleRecordValidation(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "record.json")
 	for _, tc := range []struct {
-		input           string
-		version         int
+		input string
+
 		requireNonEmpty bool
 		valid           bool
 	}{
-		{`{"version":1,"rules":[{"domain":"example.org"}]}`, 3, true, false},
-		{`{"version":2,"rules":[{"domain":"example.org"}]}`, 3, true, false},
-		{`{"version":3,"rules":[{"domain":"example.org"}]}`, 3, true, true},
-		{`{"version":3,"rules":[{"domain":"example.org"}]}`, 2, true, false},
-		{`{"version":1,"rules":[{"domain":"example.org"}]}`, 2, true, false},
-		{`{"version":2,"rules":[{"source_port":[41641]}]}`, 2, true, true},
-		{`{"version":2,"rules":[]}`, 2, true, false},
-		{`{"version":2,"rules":[]}`, 2, false, true},
-		{`{"version":1,"rules":[]}`, 2, false, false},
-		{`{"version":2,"rules":[{}]}`, 2, false, false},
-		{`{"version":2,"rules":[{"domain":null}]}`, 2, true, false},
-		{`{"version":2,"rules":[{"domain":"example.org","port":443}]}`, 2, true, false},
+		{`{"version":3,"rules":[{"domain":"example.org"}]}`, true, false},
+		{`{"version":1,"rules":[{"domain":"example.org"}]}`, true, false},
+		{`{"version":2,"rules":[{"source_port":[41641]}]}`, true, true},
+		{`{"version":2,"rules":[]}`, true, false},
+		{`{"version":2,"rules":[]}`, false, true},
+		{`{"version":1,"rules":[]}`, false, false},
+		{`{"version":2,"rules":[{}]}`, false, false},
+		{`{"version":2,"rules":[{"domain":null}]}`, true, false},
+		{`{"version":2,"rules":[{"domain":"example.org","port":443}]}`, true, false},
 	} {
 		if err := os.WriteFile(file, []byte(tc.input), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := checkRuleRecord(file, tc.version, tc.requireNonEmpty); (err == nil) != tc.valid {
-			t.Errorf("version=%v requireNonEmpty=%v %s: %v", tc.version, tc.requireNonEmpty, tc.input, err)
+		if err := checkRuleRecord(file, tc.requireNonEmpty); (err == nil) != tc.valid {
+			t.Errorf("requireNonEmpty=%v %s: %v", tc.requireNonEmpty, tc.input, err)
 		}
 	}
 }

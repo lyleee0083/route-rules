@@ -341,7 +341,7 @@ jobs:
 
           cp -R work/upstream_artifact/data/. upstream/data/
           cp -R work/upstream_artifact/records/. upstream/records/
-          git add -A -- upstream/data upstream/records
+          git add -u -- upstream/data upstream/records
           python3 - <<'PY'
           from pathlib import Path
           import subprocess
@@ -351,17 +351,18 @@ jobs:
               return subprocess.check_output(["git", *args])
 
           changed = git("diff", "--cached", "--no-renames", "--name-only", "-z").split(b"\0")
-          allowed = (b"upstream/data/", b"upstream/records/")
-          if any(path and not path.startswith(allowed) for path in changed):
-              sys.exit("Staged paths exceed the upstream data allowlist")
           source = Path("work/upstream_artifact")
+          reviewed = set()
           for path in source.rglob("*"):
               if path.is_file():
                   target = Path("upstream") / path.relative_to(source)
+                  reviewed.add(bytes(target))
                   blob = git("hash-object", "--no-filters", "--", path).strip()
                   expected = b"100644 " + blob + b" 0\t" + bytes(target) + b"\0"
                   if git("ls-files", "--stage", "-z", "--", target) != expected:
                       sys.exit(f"Staged content or mode differs from the reviewed file: {target}")
+          if any(path and path not in reviewed for path in changed):
+              sys.exit("Staged paths exceed the reviewed upstream artifact")
           PY
           reviewed_tree="$(git write-tree)"
           echo "REVIEWED_TREE=$reviewed_tree" >> "$GITHUB_ENV"

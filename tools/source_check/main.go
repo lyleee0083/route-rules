@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lyleee0083/route-rules/internal/ad_block"
 	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/provenance"
@@ -74,9 +75,10 @@ func run(dataDir, manifest string) error {
 		return err
 	}
 	sources := []source{
-		{"217heidai/adblockfilters", m.Revisions["217_heidai"], "adblockdns.txt", "217_heidai/ad_block_dns.txt"},
-		{"217heidai/adblockfilters", m.Revisions["217_heidai"], "adblockfilters.txt", "217_heidai/ad_block_filters.txt"},
 		{"Aethersailor/Custom_OpenClash_Rules", m.Revisions["aether_sailor"], "cfg/Custom_Clash_Full.ini", "aether_sailor/custom_clash_full.ini"},
+	}
+	for _, item := range adblock.Sources() {
+		sources = append(sources, source{"217heidai/adblockfilters", m.Revisions["217_heidai"], item.Upstream, "217_heidai/" + item.Snapshot})
 	}
 	for _, name := range policy.PayloadNames() {
 		sources = append(sources, source{

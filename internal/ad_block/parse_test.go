@@ -13,18 +13,18 @@ func TestParseSnapshotsImportsHostRulesAndAppliesExceptionsAndBadfilter(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{
-		"domain_suffix\x00example.org\x00block\x00false":          true,
-		"domain_suffix\x00safe.example.org\x00exception\x00false": true,
-		"ip_cidr\x00192.0.2.9/32\x00block\x00false":               true,
-		"ip_cidr\x00192.0.2.10/32\x00exception\x00false":          true,
-		"domain_suffix\x00important.example\x00block\x00true":     true,
-		"domain_suffix\x00important.example\x00exception\x00true": true,
+	want := map[Record]bool{
+		{"domain_suffix", "example.org", Block, false}:          true,
+		{"domain_suffix", "safe.example.org", Exception, false}: true,
+		{"ip_cidr", "192.0.2.9/32", Block, false}:               true,
+		{"ip_cidr", "192.0.2.10/32", Exception, false}:          true,
+		{"domain_suffix", "important.example", Block, true}:     true,
+		{"domain_suffix", "important.example", Exception, true}: true,
 	}
-	got := make(map[string]bool)
+	got := make(map[Record]bool)
 	for _, source := range parsed {
 		for _, record := range source.Records {
-			got[recordKey(record)] = true
+			got[record] = true
 		}
 	}
 	if len(got) != len(want) {
@@ -32,7 +32,7 @@ func TestParseSnapshotsImportsHostRulesAndAppliesExceptionsAndBadfilter(t *testi
 	}
 	for key := range want {
 		if !got[key] {
-			t.Errorf("missing record %q", key)
+			t.Errorf("missing record %#v", key)
 		}
 	}
 	if parsed["dns"].Report.Disabled != 1 {
@@ -98,5 +98,24 @@ func TestJSONLIsCanonicalAndRejectsInvalidRecords(t *testing.T) {
 	}
 	if _, err := DecodeJSONL([]byte("{\"kind\":\"ip_cidr\",\"value\":\"2001:db8::/32\",\"action\":\"block\",\"important\":false}\n")); err == nil {
 		t.Fatal("accepted IPv6 in the upstream IPv4 record")
+	}
+}
+
+func TestHostBoundaries(t *testing.T) {
+	parsed, err := ParseSnapshots([]Snapshot{{Name: "dns", Data: []byte("||A_B.example.org^\n||a_b.example.org^\n||K.example.org^\n||example.org:8080^\n")}})
+	if err != nil || len(parsed["dns"].Records) != 1 || parsed["dns"].Records[0].Value != "a_b.example.org" {
+		t.Fatalf("unexpected host import: %v, %v", parsed, err)
+	}
+	if _, err := DecodeJSONL(nil); err == nil {
+		t.Fatal("accepted an empty record")
+	}
+	for _, record := range []Record{{"domain_suffix", "192.0.2.1", Block, false}, {"ip_cidr", "192.0.2.0/24", Block, false}} {
+		data, err := EncodeJSONL([]Record{record})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := DecodeJSONL(data); err == nil {
+			t.Errorf("accepted %#v", record)
+		}
 	}
 }

@@ -10,8 +10,8 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
 - Inputs: [`adblockdns.txt`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblockdns.txt) and [`adblockfilters.txt`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblockfilters.txt).
-- Use: retain byte-for-byte source snapshots, normalize supported host-wide domain and IPv4 rules, then compile effective reject rule sets for sing-box. Normal exceptions are represented as exclusions from matching block rules. Important blocks override normal exceptions, and important exceptions override blocks. Higher-priority repository rules are excluded from upstream reject matching.
-- Scope: cosmetic, scriptlet, URL/path, wildcard, request-context, browser-only, and IPv6 rules are counted in source import reports and omitted from TUN rule sets. IPv4 addresses become `/32` matchers. The source files contain no port matchers, so no reject-port set is generated. See [normalized record handling](upstream/records/README.md#adblock-text-records) for exact counts and replay checks.
+- Use: retain byte-for-byte source snapshots, normalize supported host-wide domain and IPv4 rules, then compile effective reject rule sets for sing-box. Normal exceptions are represented as exclusions from matching block rules. Important blocks override normal exceptions, and important exceptions override blocks. Custom policy takes precedence at runtime.
+- Scope: cosmetic, scriptlet, URL/path, wildcard, request-context, browser-only, and IPv6 rules are counted in source import reports and omitted from TUN rule sets. IPv4 addresses become `/32` matchers. The importer does not convert port-specific patterns or produce a reject-port set. See [normalized record handling](upstream/records/README.md#adblock-text-records) for exact counts and replay checks.
 - License: upstream identifies GPL-3.0; its identical license text is retained once at [`licenses/gpl_3.0.txt`](licenses/gpl_3.0.txt), which also applies to Loyalsoldier's source below.
 
 ## China IPv4 direct sources

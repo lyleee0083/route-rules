@@ -1,13 +1,12 @@
 {
   "lines": 224436,
-  "imported": 224425,
+  "imported": 224426,
   "disabled_by_badfilter": 0,
   "ignored": {
-    "comment": 10,
-    "wildcard_or_invalid_host": 1
+    "comment": 10
   },
   "matchers": {
-    "domain_suffix_block": 224176,
+    "domain_suffix_block": 224177,
     "domain_suffix_exception": 195,
     "ip_cidr_block": 54
   },

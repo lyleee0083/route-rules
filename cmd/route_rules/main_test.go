@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/lyleee0083/route-rules/internal/ad_block"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
@@ -17,26 +19,29 @@ func TestEveryEarlierGroupWins(t *testing.T) {
 			t.Run(first+"-over-"+order[j], func(t *testing.T) {
 				const domain = "overlap.example"
 				var custom []inputRule
-				var rejects []ruleset.Rule
+				var rejects []adblock.Record
 				direct, proxy := ruleset.NewSets(), ruleset.NewSets()
 				for _, index := range []int{j, i} {
 					switch index {
 					case 0, 1, 2:
-						custom = append(custom, inputRule{Type: "domain", Values: []string{domain}, Action: []string{"reject", "direct", "proxy"}[index]})
+						custom = append(custom, inputRule{Type: "domain_suffix", Values: []string{domain}, Action: []string{"reject", "direct", "proxy"}[index]})
 					case 3:
-						rejects = append(rejects, ruleset.Rule{Domain: []string{domain}})
+						rejects = append(rejects, adblock.Record{Kind: "domain_suffix", Value: domain, Action: adblock.Block})
 					case 4:
-						direct.Add("domain", domain)
+						direct.Add("domain_suffix", domain)
 					case 5:
-						proxy.Add("domain", domain)
+						proxy.Add("domain_suffix", domain)
 					}
 				}
-				groups, _, err := mergeRules(custom, rejects, direct, proxy)
+				groups, layers, _, err := mergeRules(custom, rejects, direct, proxy)
 				if err != nil {
 					t.Fatal(err)
 				}
+				if len(layers) > 0 {
+					groups["upstream-reject"] = layers[0]
+				}
 				for _, name := range order {
-					if _, ok := groups[name]["domain"][domain]; ok != (name == first) {
+					if _, ok := groups[name]["domain_suffix"][domain]; ok != (name == first) {
 						t.Fatalf("unexpected presence in %s: %v", name, ok)
 					}
 				}
@@ -50,16 +55,15 @@ func TestCustomPortAndAddressOverrides(t *testing.T) {
 		{Type: "port", Values: []string{"123"}, Action: "direct"},
 		{Type: "ip_cidr", Values: []string{"192.0.2.0/25"}, Action: "proxy"},
 	}
-	rejects := []ruleset.Rule{
-		{Port: []uint16{123}}, {PortRange: []string{"121:125"}},
-		{SourcePort: []uint16{123}}, {IPCIDR: []string{"192.0.2.0/24"}},
-		{Domain: []string{"blocked.example"}},
+	direct := ruleset.NewSets()
+	for kind, value := range map[string]string{"port": "123", "port_range": "121:125", "source_port": "123", "ip_cidr": "192.0.2.0/24", "domain": "blocked.example"} {
+		direct.Add(kind, value)
 	}
-	groups, _, err := mergeRules(custom, rejects, nil, nil)
+	groups, _, _, err := mergeRules(custom, nil, direct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := groups["upstream-reject"]
+	r := groups["upstream-direct"]
 	if r.Count() != 5 || groups["custom-direct"].Count() != 1 || groups["custom-proxy"].Count() != 1 {
 		t.Fatalf("unexpected matcher counts: %v", groups)
 	}
@@ -105,7 +109,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 		{Type: "domain", Values: []string{"proxy-over-direct.example"}, Action: "proxy"},
 	}})
 	upstreamRejectPath := filepath.Join(root, "upstream_reject.jsonl")
-	if err := os.WriteFile(upstreamRejectPath, nil, 0o600); err != nil {
+	if err := os.WriteFile(upstreamRejectPath, []byte(`{"kind":"domain_suffix","value":"example.org","action":"exception","important":false}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	newSet := func(entries ...struct{ kind, value string }) ruleset.Sets {
@@ -130,7 +134,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	}
 	rulesDir := filepath.Join(root, "rules")
 
-	_, err := generate(customPath, upstreamRejectPath, upstreamRejectPath, rulesDir,
+	_, err := generate(customPath, []string{upstreamRejectPath, upstreamRejectPath}, rulesDir,
 		cnPath, cnPath, directPath, proxyPath)
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +183,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 }
 
 func TestRejectCompoundUpstreamMatchers(t *testing.T) {
-	_, _, err := mergeRules(nil, []ruleset.Rule{{Domain: []string{"blocked.example"}, Port: []uint16{123}}}, nil, nil)
+	_, err := upstreamMatchers([]ruleset.Rule{{Domain: []string{"blocked.example"}, Port: []uint16{123}}})
 	if err == nil {
 		t.Fatal("compound reject would block every connection on the port")
 	}
@@ -209,8 +213,8 @@ func TestRejectAmbiguousInputs(t *testing.T) {
 	}
 }
 
-func TestDecompiledMatchers(t *testing.T) {
-	d, err := ruleset.Decode([]byte(`{"version":2,"rules":[{"domain_keyword":"Track."},{"domain_keyword":".ad."},{"domain":"Example.Org."},{"ip_cidr":"192.0.2.1"},{"ip_cidr":"2001:db8::1"},{"source_port":995},{"port":123}]}`), ruleset.GeneratedVersion)
+func TestNormalizedBuildMatchers(t *testing.T) {
+	d, err := ruleset.Decode([]byte(`{"version":2,"rules":[{"domain_keyword":"Track."},{"domain_keyword":".ad."},{"domain":"Example.Org."},{"ip_cidr":"192.0.2.1/32"},{"source_port":995},{"port":123}]}`), ruleset.GeneratedVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +259,7 @@ func TestCommittedCustomRules(t *testing.T) {
 	if input.Rules == nil {
 		t.Fatal("missing custom rules array")
 	}
-	if _, _, err := mergeRules(input.Rules, nil, nil, nil); err != nil {
+	if _, _, _, err := mergeRules(input.Rules, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -283,7 +287,7 @@ func TestMergeRemovesOnlyCoveredMatchersWithinGroup(t *testing.T) {
 		{Type: "source_port", Values: []string{"123"}, Action: "direct"},
 		{Type: "port", Values: []string{"130"}, Action: "reject"},
 	}
-	groups, _, err := mergeRules(custom, nil, nil, nil)
+	groups, _, _, err := mergeRules(custom, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,5 +305,54 @@ func TestMergeRemovesOnlyCoveredMatchersWithinGroup(t *testing.T) {
 				t.Errorf("missing %s=%q", kind, value)
 			}
 		}
+	}
+}
+
+func TestExceptionFallback(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, content string) string {
+		p := filepath.Join(root, name)
+		if err := os.WriteFile(p, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	custom := write("custom.json", `{"rules":[{"type":"domain_suffix","values":["custom.example"],"action":"proxy"}]}`)
+	dns := write("dns.jsonl", `{"kind":"domain_suffix","value":"custom.example","action":"block","important":true}
+{"kind":"domain_suffix","value":"example.org","action":"block","important":false}
+{"kind":"ip_cidr","value":"192.0.2.1/32","action":"block","important":false}
+`)
+	filters := write("filters.jsonl", `{"kind":"domain_suffix","value":"safe.example.org","action":"exception","important":false}
+{"kind":"ip_cidr","value":"192.0.2.1/32","action":"exception","important":false}
+`)
+	cn := write("cn.txt", "192.0.2.0/24\n")
+	direct := write("direct.json", `{"version":2,"rules":[{"domain":["safe.example.org","other.example.org"]}]}`)
+	proxy := write("proxy.json", `{"version":2,"rules":[{"domain_suffix":"safe.example.org"}]}`)
+	dir := filepath.Join(root, "rules")
+	if _, err := generate(custom, []string{dns, filters}, dir, cn, cn, direct, proxy); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]struct{ kind, value string }{
+		"direct_domain": {"domain", "safe.example.org"},
+		"direct_ip":     {"ip_cidr", "192.0.2.0/24"},
+		"proxy_domain":  {"domain_suffix", "safe.example.org"},
+		"reject_ip":     {},
+	} {
+		got, err := readMatcherRuleSet(filepath.Join(dir, "upstream_"+name+".json"))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if want.kind == "" {
+			if got.Count() != 0 {
+				t.Errorf("%s = %v, want empty", name, got)
+			}
+		} else if _, ok := got[want.kind][want.value]; !ok || got.Count() != 1 {
+			t.Errorf("%s = %v, want only %v", name, got, want)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "upstream_reject_domain.json"))
+	if err != nil || strings.Contains(string(data), "custom.example") {
+		t.Errorf("custom override was not clipped: %v", err)
 	}
 }

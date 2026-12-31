@@ -33,6 +33,8 @@ The first matching connection policy wins.
 5. Evaluate upstream domains, then upstream IPs, then upstream ports. Within each family, evaluate reject, direct and proxy in that order.
 6. Send remaining connections to `PROXY` via `route.final`.
 
+An upstream filter exception skips the corresponding rejection. It does not select a DNS resolver or outbound. For example, an exempt child of a blocked suffix may match a direct domain, a proxy domain or a later IP rule. An exempt IP cannot cancel a domain rejection that already matched.
+
 DNS reverse mapping and sniffing can associate a domain with an IP connection. When the domain is available, an upstream proxy domain such as `github.com` wins over an upstream direct IP even on port 22. Without a matching domain, an upstream proxy IP still wins over an upstream direct port. A custom reject IP can block a custom direct domain. A custom proxy can override an upstream reject.
 
 `upstream-direct-port` includes the provider's source-port rules and the broad destination ranges from `Custom_Port_Direct`. Those ranges exclude 53, 80, 443, 3478 and 19302. Port 123 is already covered by custom policy. For example, with no earlier match, destination port 8096 goes direct and 443 falls through to `PROXY`. This fallback applies to any service on a covered port, including peer-to-peer traffic. Add an explicit [custom proxy domain or IP](custom_rules.md) for a service that needs an exception.

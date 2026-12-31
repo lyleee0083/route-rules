@@ -14,11 +14,13 @@
 
 接管指定 DNS 流量并拦截 IPv6 目标后，普通连接先匹配自定义规则，再匹配上游规则。自定义规则按动作优先，上游规则按域名、IP、端口依次匹配，未命中时走代理。DNS 只共享域名规则。端口 123、域名与 IP 冲突等情况见[匹配顺序和示例](docs/runtime_configuration.md#route-order-and-domain-association)。
 
+上游广告例外只取消对应的拦截，之后仍按分流顺序匹配。例如，父域被拦截时，例外子域可以继续匹配直连或代理，同一父域下的其他子域仍受拦截。重要规则和导入范围见[转换说明](upstream/records/README.md#adblock-text-records)。
+
 ## 上游来源
 
 | 来源 | 用途 |
 | --- | --- |
-| [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) | DNS 与过滤文本中的 host/IP 拦截规则，转换为 sing-box reject 规则集 |
+| [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) | 从同一提交的两份文本导入适用于整个域名或单个 IPv4 地址的拦截与例外规则 |
 | [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | 按固定映射导入 GeoSite/GeoIP DAT 分类 |
 | [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | 固定映射的域名、IP、端口和服务分类 |
 | [Clang 列表 1](https://ispip.clang.cn/all_cn.txt)、[Clang 列表 2](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |
