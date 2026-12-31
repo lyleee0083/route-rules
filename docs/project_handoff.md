@@ -1,7 +1,8 @@
 # Current project handoff
 
-- **Updated** — 2026-12-31 UTC. The reviewed remote baseline on `sing-box` was `f98489a1245689600ba505855ad408ca63d84b6e`, built by [run 52918987561](https://github.com/lyleee0083/route-rules/actions/runs/52918987561).
-- **Changes since the baseline** — Resolve both text inputs before clipping fallback routes. Retain hosts with underscores, verify compiled exception expressions and restrict publication to reviewed paths. See the [record contract](../upstream/records/README.md#adblock-text-records) and [manifest](../upstream/records/manifest.json) for the current formats and source identities.
-- **Local evidence** — The baseline lost direct and proxy fallbacks in regression cases. Replaying the same snapshots with the correction restored two direct and five proxy suffixes. The temporary Linux AMD64 test confirmed that a blocked parent and its exempt child produce different matches.
-- **Verification** — Check the [branch workflow](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml?query=branch%3Asing-box) for the exact post-sync revision and artifact before deployment. Local outputs are test-only.
-- **Next** — Verify TUN operation and recovery on a device using the verified artifact and a private configuration.
+- **Updated** — 2026-12-31 UTC. The reviewed `sing-box` baseline was `06c602ec58f914cdac0b38062491193850f66b66`, built by [run 52921573679](https://github.com/lyleee0083/route-rules/actions/runs/52921573679).
+- **Objective** — Reject incomplete filter pairs and stale provider records before publication. The [record contract](../upstream/records/README.md) describes the required headers, supported formats and replay checks.
+- **Regression evidence** — The baseline accepted seven incomplete or inconsistent filter pairs and missed substitutions in all four YAML records during provider verification. The focused tests now reject these inputs.
+- **Local evidence** — Replayed the pinned MRS conversions, provider records and Geo aggregates on Linux AMD64. The temporary runtime package matched the baseline artifact byte for byte. The fixed mappings and retained snapshots are unchanged.
+- **Verification** — Use the [branch workflow](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml?query=branch%3Asing-box) to identify the successful build and post-sync commit for deployment. Local builds are test-only.
+- **Next** — Verify TUN operation and recovery on a device with private settings and the verified package.

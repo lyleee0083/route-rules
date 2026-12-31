@@ -242,7 +242,7 @@ jobs:
         continue-on-error: true
         run: go run ./tools/geo_data_check
 
-      - name: Verify candidate MRS records
+      - name: Verify candidate provider records
         run: go run ./tools/provider_check
 
       - name: Review candidate index before publication
@@ -446,7 +446,7 @@ jobs:
           GH_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: go run ./tools/source_check
 
-      - name: Verify committed MRS records
+      - name: Verify committed provider records
         run: go run ./tools/provider_check
 
       - name: Audit Loyalsoldier data, category coverage and provider ports

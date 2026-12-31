@@ -5,10 +5,27 @@ import (
 	"testing"
 )
 
+type fixture struct {
+	Name string
+	Data []byte
+}
+
+func parseFixtures(fixtures []fixture) (map[string]Parsed, error) {
+	inputs := make(map[string]rawSnapshot)
+	for _, f := range fixtures {
+		entries, report, err := parseSnapshot(f.Name, f.Data)
+		if err != nil {
+			return nil, err
+		}
+		inputs[f.Name] = rawSnapshot{entries, report}
+	}
+	return resolveSnapshots(inputs)
+}
+
 func TestParseSnapshotsImportsHostRulesAndAppliesExceptionsAndBadfilter(t *testing.T) {
-	parsed, err := ParseSnapshots([]Snapshot{
+	parsed, err := parseFixtures([]fixture{
 		{Name: "dns", Data: []byte("! title\n||EXAMPLE.ORG^\n@@||safe.example.org^\n||192.0.2.9^\n@@||192.0.2.10^\n||disabled.example^\n||important.example^$important\n")},
-		{Name: "filters", Data: []byte("||disabled.example^$badfilter\n@@||important.example^$important\n")},
+		{Name: "filters", Data: []byte("||disabled.example^$badfilter\n||other.example^$badfilter\n@@||important.example^$important\n")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -35,13 +52,13 @@ func TestParseSnapshotsImportsHostRulesAndAppliesExceptionsAndBadfilter(t *testi
 			t.Errorf("missing record %#v", key)
 		}
 	}
-	if parsed["dns"].Report.Disabled != 1 {
+	if parsed["dns"].Report.Disabled != 1 || parsed["filters"].Report.OrphanBadfilter != 1 {
 		t.Fatalf("badfilter did not disable exactly one source rule: %#v", parsed["dns"].Report)
 	}
 }
 
 func TestParseSnapshotsReportsUnsupportedClasses(t *testing.T) {
-	parsed, err := ParseSnapshots([]Snapshot{{Name: "filters", Data: []byte(strings.Join([]string{
+	parsed, err := parseFixtures([]fixture{{Name: "filters", Data: []byte(strings.Join([]string{
 		"! title",
 		"example.org##.ad",
 		"||ads.example/path$script,third-party",
@@ -70,13 +87,13 @@ func TestParseSnapshotsReportsUnsupportedClasses(t *testing.T) {
 }
 
 func TestParseSnapshotsRejectsUnknownSyntax(t *testing.T) {
-	if _, err := ParseSnapshots([]Snapshot{{Name: "filters", Data: []byte("bare unexpected text\n")}}); err == nil {
+	if _, err := parseFixtures([]fixture{{Name: "filters", Data: []byte("bare unexpected text\n")}}); err == nil {
 		t.Fatal("accepted an unrecognized line")
 	}
 }
 
 func TestParseSnapshotsRequiresSomeSupportedRulesPerSource(t *testing.T) {
-	if _, err := ParseSnapshots([]Snapshot{
+	if _, err := parseFixtures([]fixture{
 		{Name: "dns", Data: []byte("||example.org^\n")},
 		{Name: "filters", Data: []byte("example.org##.ad\n")},
 	}); err == nil {
@@ -96,13 +113,24 @@ func TestJSONLIsCanonicalAndRejectsInvalidRecords(t *testing.T) {
 	if _, err := DecodeJSONL(data); err != nil {
 		t.Fatal(err)
 	}
+	for _, invalid := range []string{
+		string(data) + string(data),
+		strings.ReplaceAll(string(data), "\n", "\r\n"),
+		strings.TrimSuffix(string(data), "\n"),
+		strings.Replace(string(data), "example.org", "z.example.org", 1),
+		strings.Replace(string(data), "block", "block ", 1),
+	} {
+		if _, err := DecodeJSONL([]byte(invalid)); err == nil {
+			t.Error("accepted noncanonical JSONL")
+		}
+	}
 	if _, err := DecodeJSONL([]byte("{\"kind\":\"ip_cidr\",\"value\":\"2001:db8::/32\",\"action\":\"block\",\"important\":false}\n")); err == nil {
 		t.Fatal("accepted IPv6 in the upstream IPv4 record")
 	}
 }
 
 func TestHostBoundaries(t *testing.T) {
-	parsed, err := ParseSnapshots([]Snapshot{{Name: "dns", Data: []byte("||A_B.example.org^\n||a_b.example.org^\n||K.example.org^\n||example.org:8080^\n")}})
+	parsed, err := parseFixtures([]fixture{{Name: "dns", Data: []byte("||A_B.example.org^\n||a_b.example.org^\n||K.example.org^\n||example.org:8080^\n")}})
 	if err != nil || len(parsed["dns"].Records) != 1 || parsed["dns"].Records[0].Value != "a_b.example.org" {
 		t.Fatalf("unexpected host import: %v, %v", parsed, err)
 	}

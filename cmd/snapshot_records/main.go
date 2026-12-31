@@ -195,15 +195,7 @@ func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, err
 
 // Replay in memory so verification never writes generated files.
 func processAdblockRecords(dataDir, recordsDir string, write bool) error {
-	var snapshots []adblock.Snapshot
-	for _, source := range adblock.Sources() {
-		data, err := os.ReadFile(filepath.Join(dataDir, "217_heidai", source.Snapshot))
-		if err != nil {
-			return err
-		}
-		snapshots = append(snapshots, adblock.Snapshot{Name: source.Snapshot, Data: data})
-	}
-	parsed, err := adblock.ParseSnapshots(snapshots)
+	parsed, err := adblock.ReadSources(filepath.Join(dataDir, "217_heidai"))
 	if err != nil {
 		return err
 	}

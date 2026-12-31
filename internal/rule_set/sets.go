@@ -36,8 +36,16 @@ func (s Sets) Count() int {
 	return total
 }
 
-// Write emits one rule per kind. Sort ports numerically and strings lexically.
 func (s Sets) Write(path string) error {
+	doc, err := s.Document()
+	if err != nil {
+		return err
+	}
+	return WriteDocument(path, doc)
+}
+
+// Document emits one rule per kind. Sort ports numerically and strings lexically.
+func (s Sets) Document() (Document, error) {
 	doc := Document{Version: GeneratedVersion, Rules: []Rule{}}
 	for _, kind := range policy.MatcherTypes() {
 		values := s[kind]
@@ -50,7 +58,7 @@ func (s Sets) Write(path string) error {
 			for raw := range values {
 				n, err := strconv.ParseUint(raw, 10, 16)
 				if err != nil || n == 0 {
-					return fmt.Errorf("invalid %s %q", kind, raw)
+					return Document{}, fmt.Errorf("invalid %s %q", kind, raw)
 				}
 				ports = append(ports, uint16(n))
 			}
@@ -78,10 +86,10 @@ func (s Sets) Write(path string) error {
 			case "port_range":
 				rule.PortRange = list
 			default:
-				return fmt.Errorf("unsupported matcher %q", kind)
+				return Document{}, fmt.Errorf("unsupported matcher %q", kind)
 			}
 		}
 		doc.Rules = append(doc.Rules, rule)
 	}
-	return WriteDocument(path, doc)
+	return doc, nil
 }

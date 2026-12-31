@@ -27,7 +27,7 @@ func TestUpstreamReviewPrecedesPublication(t *testing.T) {
 	for _, step := range []string{
 		"Transform snapshots into committed data records",
 		"Review candidate Geo data before publication",
-		"Verify candidate MRS records",
+		"Verify candidate provider records",
 		"Review candidate index before publication",
 		"Require candidate reviews before publishing snapshots",
 		"Verify candidate GitHub source revisions",
@@ -66,13 +66,18 @@ func TestRuntimeValidationAndPrivacyGates(t *testing.T) {
 	for _, pair := range [][2]string{
 		{"Check downloaded snapshots for credentials", "Transform snapshots into committed data records"},
 		{"Check candidate records for credentials", "Review candidate Geo data before publication"},
-		{"Check committed snapshots and records for credentials", "Verify committed MRS records"},
+		{"Check committed snapshots and records for credentials", "Verify committed provider records"},
 		{"Verify committed GitHub source revisions", "Build and validate runtime artifact"},
 	} {
 		first := strings.Index(workflow, "      - name: "+pair[0]+"\n")
 		second := strings.Index(workflow, "      - name: "+pair[1]+"\n")
 		if first < 0 || second <= first {
 			t.Errorf("missing or out-of-order steps %q and %q", pair[0], pair[1])
+		}
+	}
+	for _, stage := range []string{"candidate", "committed"} {
+		if !strings.Contains(workflow, "- name: Verify "+stage+" provider records\n        run: go run ./tools/provider_check\n") {
+			t.Errorf("missing %s provider replay", stage)
 		}
 	}
 	if got := strings.Count(workflow, "run: bash tools/build_runtime.sh"); got != 2 {

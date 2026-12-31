@@ -125,14 +125,22 @@ func Logical(mode string, rules []Rule, invert bool) Rule {
 }
 
 func WriteDocument(path string, doc Document) error {
-	if err := doc.Validate(); err != nil {
-		return err
-	}
-	encoded, err := jsonv1.MarshalIndent(doc, "", "  ")
+	data, err := doc.Encode()
 	if err != nil {
 		return err
 	}
-	return pathcheck.WriteFile(path, append(encoded, '\n'))
+	return pathcheck.WriteFile(path, data)
+}
+
+func (doc Document) Encode() ([]byte, error) {
+	if err := doc.Validate(); err != nil {
+		return nil, err
+	}
+	encoded, err := jsonv1.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(encoded, '\n'), nil
 }
 
 // Matcher rejects conjunctions instead of splitting them into independent rules.

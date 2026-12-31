@@ -34,11 +34,15 @@ The sync job generates `manifest.json` only after all records are written. The b
 
 Both generation and verification replay the adblock parser and the two Clang lists from raw snapshots, then compare normalized records byte for byte.
 
-`go run ./tools/provider_check` independently decodes the retained Aethersailor domain MRS files and compares their matchers with the committed records. The workflow runs it against both candidates and committed snapshots. The Go tests also replay the classical YAML records. The MRS reader uses `github.com/klauspost/compress` for bounded Zstandard decoding and rejects unsupported trie formats.
+`go run ./tools/provider_check` replays every mapped provider snapshot and compares the canonical JSON byte for byte before publication and again on the build commit. It independently decodes MRS domain tries with bounded Zstandard decompression and reuses the [classical YAML parser](../../internal/provider/classical.go) for the other payloads. These comparisons cover complete records before build-only IPv6 and port filtering.
+
+The mapped MRS files support exact names and inclusive suffixes. Use the pinned Mihomo conversion output directly. For example, a suffix is written as `+.example.org`. Typed text such as `DOMAIN-SUFFIX,example.org` is rejected in MRS conversion output. The classical YAML format still uses typed entries.
 
 ## Adblock text records
 
-The [parser](../../internal/ad_block/parse.go) reads both files at the same Git revision. It normalizes ASCII host names, including underscores, and represents individual IPv4 addresses as `/32` prefixes. It applies exact `$badfilter` directives across both files and removes duplicate records within each input. The route generator reads both JSONL files from `-ad-block-dir` (default `upstream/records/217_heidai`).
+The [parser](../../internal/ad_block/parse.go) reads both files at the same Git revision. Both headers must declare the same nonempty version. The parser checks the DNS block and exception totals separately and counts all filter rules, including unsupported browser rules. It checks these totals before deduplication and cross-file cancellation. A missing or repeated required declaration, count mismatch or unsupported DNS line stops the import. Review any upstream format change against both original files before updating the parser.
+
+It normalizes ASCII host names, including underscores, and represents individual IPv4 addresses as `/32` prefixes. It applies exact `$badfilter` directives across both files and removes duplicate records within each input. The route generator reads both JSONL files from `-ad-block-dir` (default `upstream/records/217_heidai`).
 
 For each match, the highest priority wins. In descending order these are important exception, important block, normal exception and normal block. A domain suffix matches the name itself and its descendants. An exception suppresses an upstream rejection and allows subsequent policy checks. IPv4 conflicts are resolved before subtracting rejected addresses from lower-priority ranges. See [coverage and clipping](../../docs/architecture.md#coverage-and-clipping).
 

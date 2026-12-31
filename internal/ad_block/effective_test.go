@@ -8,7 +8,7 @@ import (
 )
 
 func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testing.T) {
-	parsed, err := ParseSnapshots([]Snapshot{{Name: "dns", Data: []byte(strings.Join([]string{
+	parsed, err := parseFixtures([]fixture{{Name: "dns", Data: []byte(strings.Join([]string{
 		"||example.org^",
 		"||ads.safe.example.org^$important",
 		"@@||allowed.ads.safe.example.org^$important",

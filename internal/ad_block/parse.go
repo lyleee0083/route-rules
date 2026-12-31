@@ -5,12 +5,16 @@ package adblock
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -29,20 +33,22 @@ type Record struct {
 	Important bool   `json:"important"`
 }
 
+const dnsFile = "ad_block_dns.txt"
+
 type Source struct {
 	Upstream, Snapshot, Rules, Report string
 }
 
 func Sources() []Source {
 	return []Source{
-		{"adblockdns.txt", "ad_block_dns.txt", "ad_block_dns_rules.jsonl", "ad_block_dns_import.json"},
+		{"adblockdns.txt", dnsFile, "ad_block_dns_rules.jsonl", "ad_block_dns_import.json"},
 		{"adblockfilters.txt", "ad_block_filters.txt", "ad_block_filter_rules.jsonl", "ad_block_filter_import.json"},
 	}
 }
 
-type Snapshot struct {
-	Name string
-	Data []byte
+type rawSnapshot struct {
+	entries []candidate
+	report  Report
 }
 
 type Report struct {
@@ -70,53 +76,110 @@ var cosmeticMarkers = []string{
 	"#@?#", "#@#$", "#@$#", "#@%#", "#@#", "#?#", "#$#", "#%#", "##",
 }
 
-// ParseSnapshots parses each source independently, then applies exact
-// $badfilter directives across the combined imported host-rule set.
-func ParseSnapshots(snapshots []Snapshot) (map[string]Parsed, error) {
-	if len(snapshots) == 0 {
-		return nil, errors.New("no AdGuard snapshots supplied")
-	}
-	byName := make(map[string][]candidate, len(snapshots))
-	reports := make(map[string]Report, len(snapshots))
-	all := make(map[Record]bool)
-	results := make(map[string]Parsed, len(snapshots))
-	disabled := make(map[Record]bool)
-	for _, snapshot := range snapshots {
-		if _, seen := byName[snapshot.Name]; snapshot.Name == "" || seen {
-			return nil, fmt.Errorf("invalid or duplicate AdGuard snapshot name %q", snapshot.Name)
-		}
-		entries, report, err := parseSnapshot(snapshot)
+// ReadSources checks the release pair before deduplication or $badfilter
+// processing can change the number of rules from either file.
+func ReadSources(dir string) (map[string]Parsed, error) {
+	inputs := make(map[string]rawSnapshot)
+	var version string
+	for _, source := range Sources() {
+		name := source.Snapshot
+		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			return nil, err
 		}
-		byName[snapshot.Name] = entries
-		reports[snapshot.Name] = report
-		for _, entry := range entries {
+		entries, report, err := parseSnapshot(name, data)
+		if err != nil {
+			return nil, err
+		}
+		raw := rawSnapshot{entries, report}
+		release, err := raw.checkHeader(data, name == dnsFile)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		if version != "" && version != release {
+			return nil, errors.New("filter snapshot versions differ")
+		}
+		version = release
+		inputs[name] = raw
+	}
+	return resolveSnapshots(inputs)
+}
+
+func (raw rawSnapshot) checkHeader(data []byte, dns bool) (string, error) {
+	fields := make(map[string]string)
+	for line := range bytes.Lines(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))) {
+		text := strings.TrimSpace(string(line))
+		if text == "" {
+			continue
+		}
+		if !strings.HasPrefix(text, "!") {
+			break
+		}
+		key, value, ok := strings.Cut(strings.TrimSpace(text[1:]), ":")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "Version", "Blocked domains", "unBlocked domains", "Blocked Filters":
+			if _, exists := fields[key]; exists {
+				return "", fmt.Errorf("duplicate %s header", key)
+			}
+			fields[key] = strings.TrimSpace(value)
+		}
+	}
+	version := fields["Version"]
+	if version == "" {
+		return "", errors.New("missing filter version")
+	}
+	lines := raw.report.Lines - raw.report.Ignored["comment"]
+	if dns {
+		if len(raw.entries) != lines {
+			return "", errors.New("unsupported DNS rule")
+		}
+		exceptions := 0
+		for _, entry := range raw.entries {
+			if entry.Record.Action == Exception {
+				exceptions++
+			}
+		}
+		if fields["Blocked domains"] != strconv.Itoa(lines-exceptions) || fields["unBlocked domains"] != strconv.Itoa(exceptions) || len(fields) != 3 {
+			return "", errors.New("DNS block or exception count differs from the header")
+		}
+	} else if fields["Blocked Filters"] != strconv.Itoa(lines) || len(fields) != 2 {
+		return "", errors.New("filter count differs from the header")
+	}
+	return version, nil
+}
+
+// Apply exact $badfilter directives across both host-rule sets.
+func resolveSnapshots(inputs map[string]rawSnapshot) (map[string]Parsed, error) {
+	results := make(map[string]Parsed, len(inputs))
+	// Keep the declaring sources until a matching rule is found. A nil
+	// list still disables the rule but no longer counts as orphaned.
+	disabled := make(map[Record][]string)
+	for name, raw := range inputs {
+		for _, entry := range raw.entries {
 			if entry.Disable {
-				disabled[entry.Record] = true
-			} else {
-				all[entry.Record] = true
+				disabled[entry.Record] = append(disabled[entry.Record], name)
 			}
 		}
 	}
-	for name, entries := range byName {
+	for name, raw := range inputs {
+		entries, report := raw.entries, raw.report
 		kept := make([]Record, 0, len(entries))
-		report := reports[name]
 		for _, entry := range entries {
 			if entry.Disable {
-				if all[entry.Record] {
-					continue
-				}
-				report.OrphanBadfilter++
 				continue
 			}
-			if disabled[entry.Record] {
+			if _, found := disabled[entry.Record]; found {
+				disabled[entry.Record] = nil
 				report.Disabled++
 				continue
 			}
 			kept = append(kept, entry.Record)
 		}
-		kept = uniqueSorted(kept)
+		slices.SortFunc(kept, compareRecords)
+		kept = slices.Compact(kept)
 		report.recordsSummary(kept)
 		if report.Lines == 0 {
 			return nil, fmt.Errorf("%s is empty", name)
@@ -126,15 +189,22 @@ func ParseSnapshots(snapshots []Snapshot) (map[string]Parsed, error) {
 		}
 		results[name] = Parsed{Records: kept, Report: report}
 	}
+	for _, sources := range disabled {
+		for _, name := range sources {
+			item := results[name]
+			item.Report.OrphanBadfilter++
+			results[name] = item
+		}
+	}
 	return results, nil
 }
 
-func parseSnapshot(snapshot Snapshot) ([]candidate, Report, error) {
-	if !utf8.Valid(snapshot.Data) {
-		return nil, Report{}, fmt.Errorf("%s is not valid UTF-8", snapshot.Name)
+func parseSnapshot(name string, data []byte) ([]candidate, Report, error) {
+	if !utf8.Valid(data) {
+		return nil, Report{}, fmt.Errorf("%s is not valid UTF-8", name)
 	}
 	report := Report{Ignored: make(map[string]int), Matchers: make(map[string]int)}
-	scanner := bufio.NewScanner(bytes.NewReader(snapshot.Data))
+	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
 	var entries []candidate
 	for lineNumber := 1; scanner.Scan(); lineNumber++ {
@@ -179,10 +249,10 @@ func parseSnapshot(snapshot Snapshot) ([]candidate, Report, error) {
 			report.Ignored["keyword_or_plain_rule"]++
 			continue
 		}
-		return nil, Report{}, fmt.Errorf("%s line %d has unrecognized filter syntax", snapshot.Name, lineNumber)
+		return nil, Report{}, fmt.Errorf("%s line %d has unrecognized filter syntax", name, lineNumber)
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, Report{}, fmt.Errorf("read %s: %w", snapshot.Name, err)
+		return nil, Report{}, fmt.Errorf("read %s: %w", name, err)
 	}
 	return entries, report, nil
 }
@@ -292,28 +362,23 @@ func hasAny(value string, candidates []string) bool {
 	return false
 }
 
-func uniqueSorted(records []Record) []Record {
-	seen := make(map[Record]bool, len(records))
-	result := make([]Record, 0, len(records))
-	for _, record := range records {
-		if !seen[record] {
-			seen[record] = true
-			result = append(result, record)
-		}
+func compareRecords(a, b Record) int {
+	if c := cmp.Compare(a.Kind, b.Kind); c != 0 {
+		return c
 	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Kind != result[j].Kind {
-			return result[i].Kind < result[j].Kind
-		}
-		if result[i].Value != result[j].Value {
-			return result[i].Value < result[j].Value
-		}
-		if result[i].Action != result[j].Action {
-			return result[i].Action < result[j].Action
-		}
-		return !result[i].Important && result[j].Important
-	})
-	return result
+	if c := cmp.Compare(a.Value, b.Value); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.Action, b.Action); c != 0 {
+		return c
+	}
+	if a.Important == b.Important {
+		return 0
+	}
+	if a.Important {
+		return 1
+	}
+	return -1
 }
 
 func (r *Report) recordsSummary(records []Record) {
@@ -325,7 +390,10 @@ func (r *Report) recordsSummary(records []Record) {
 
 func EncodeJSONL(records []Record) ([]byte, error) {
 	var output bytes.Buffer
-	for _, record := range uniqueSorted(records) {
+	for i, record := range records {
+		if i > 0 && compareRecords(records[i-1], record) >= 0 {
+			return nil, fmt.Errorf("record line %d is duplicated or out of order", i+1)
+		}
 		encoded, err := json.Marshal(record)
 		if err != nil {
 			return nil, err
@@ -364,7 +432,7 @@ func DecodeJSONL(data []byte) ([]Record, error) {
 		return nil, err
 	}
 	if !bytes.Equal(data, canonical) {
-		return nil, errors.New("record is not sorted, unique, or canonical JSONL")
+		return nil, errors.New("record is not canonical JSONL")
 	}
 	return records, nil
 }

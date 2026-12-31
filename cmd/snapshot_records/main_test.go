@@ -7,6 +7,9 @@ import (
 	"testing"
 )
 
+const dnsInput = "! Version: 20261231000000-abcdef0\n! Blocked domains: 3\n! unBlocked domains: 1\n||EXAMPLE.org^\n@@||safe.example.org^\n||192.0.2.1^\n||disabled.example^\n"
+const filterInput = "! Version: 20261231000000-abcdef0\n! Blocked Filters: 2\n||filter.example^\n||disabled.example^$badfilter\n"
+
 func TestAdblockRecordsReplayFromRawSnapshots(t *testing.T) {
 	root := t.TempDir()
 	dataDir, recordsDir := filepath.Join(root, "data"), filepath.Join(root, "records")
@@ -15,7 +18,7 @@ func TestAdblockRecordsReplayFromRawSnapshots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, content := range map[string]string{"ad_block_dns.txt": "||EXAMPLE.org^\n@@||safe.example.org^\n||192.0.2.1^\n||disabled.example^\n", "ad_block_filters.txt": "||filter.example^\n||disabled.example^$badfilter\n"} {
+	for name, content := range map[string]string{"ad_block_dns.txt": dnsInput, "ad_block_filters.txt": filterInput} {
 		if err := os.WriteFile(filepath.Join(dataDir, "217_heidai", name), []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -164,5 +167,33 @@ func TestRuleRecordValidation(t *testing.T) {
 		if err := checkRuleRecord(file, tc.requireNonEmpty); (err == nil) != tc.valid {
 			t.Errorf("requireNonEmpty=%v %s: %v", tc.requireNonEmpty, tc.input, err)
 		}
+	}
+}
+
+func TestRejectIncompleteFilterPair(t *testing.T) {
+	for name, pair := range map[string][2]string{
+		"truncated DNS":         {strings.TrimSuffix(dnsInput, "||disabled.example^\n"), filterInput},
+		"lost exception":        {strings.Replace(dnsInput, "@@", "", 1), filterInput},
+		"unsupported DNS":       {strings.Replace(dnsInput, "||EXAMPLE.org^", "||EXAMPLE.org^$script", 1), filterInput},
+		"truncated filter":      {dnsInput, strings.TrimSuffix(filterInput, "||disabled.example^$badfilter\n")},
+		"mixed release":         {dnsInput, strings.Replace(filterInput, "abcdef0", "abcdef1", 1)},
+		"duplicate declaration": {"! Blocked domains: 3\n" + dnsInput, filterInput},
+		"missing header":        {dnsInput, "||filter.example^\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "217_heidai")
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			for file, content := range map[string]string{"ad_block_dns.txt": pair[0], "ad_block_filters.txt": pair[1]} {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := processAdblockRecords(root, filepath.Join(root, "records"), true); err == nil {
+				t.Fatal("accepted an invalid pair")
+			}
+		})
 	}
 }

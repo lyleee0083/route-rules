@@ -23,7 +23,7 @@ flowchart LR
 ## Component boundaries
 
 - **Import.** [Snapshot names](../upstream/data/README.md) preserve the mapping to original files. The [importer](../cmd/upstream_import/) applies the fixed provider map and derives build inputs alongside source records. The [record contract](../upstream/records/README.md) defines the formats and replay checks.
-- **Review.** The [review tools](../upstream/README.md#review) compare the candidate with accepted semantic baselines. They replay source data independently so a converter error cannot validate itself.
+- **Review.** The [review tools](../upstream/README.md#review) compare the candidate with accepted semantic baselines. The [provider checker](../tools/provider_check/) decodes binary domains independently of Mihomo. It shares the YAML parser with the importer and checks each stored record. The Geo review compares the aggregate against policy.
 - **Merge.** [Route generation](../cmd/route_rules/) combines [custom input](custom_rules.md) with reviewed records. The importer and generator use [one matcher collection and writer](../internal/rule_set/sets.go) for deduplication, stable ordering and JSON encoding. [Policy](../internal/policy/order.go) defines the families and precedence used by generation and validation.
 - **Render.** [The runtime build](../tools/build_runtime.sh) compiles each nonempty set once. It removes absent tags from DNS and routing and omits a rule only when no tags remain. The [runtime template](runtime_configuration.md) assigns actions and resolves matches across families. SRS files hold matchers only.
 
