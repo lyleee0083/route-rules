@@ -2,10 +2,13 @@
 package ruleset
 
 import (
+	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strconv"
+
+	"github.com/lyleee0083/route-rules/internal/path_check"
 )
 
 const (
@@ -19,6 +22,10 @@ type Document struct {
 }
 
 type Rule struct {
+	Type            string         `json:"type,omitempty"`
+	Mode            string         `json:"mode,omitempty"`
+	Rules           []Rule         `json:"rules,omitempty"`
+	Invert          bool           `json:"invert,omitempty"`
 	Domain          values[string] `json:"domain,omitempty"`
 	DomainSuffix    values[string] `json:"domain_suffix,omitempty"`
 	DomainKeyword   values[string] `json:"domain_keyword,omitempty"`
@@ -70,11 +77,101 @@ func Decode(data []byte, wantVersion int) (Document, error) {
 	if d.Rules == nil {
 		return Document{}, errors.New("missing or null rules array")
 	}
+	if err := d.Validate(); err != nil {
+		return Document{}, err
+	}
 	return d, nil
+}
+
+func (d Document) Validate() error {
+	if d.Rules == nil {
+		return errors.New("missing or null rules array")
+	}
+	for i, rule := range d.Rules {
+		if err := rule.Validate(); err != nil {
+			return fmt.Errorf("rule %d: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+func (r Rule) Validate() error {
+	if r.Type == "logical" {
+		if r.Mode != "and" && r.Mode != "or" {
+			return fmt.Errorf("logical rule has invalid mode %q", r.Mode)
+		}
+		if len(r.Rules) == 0 {
+			return errors.New("logical rule must contain at least one sub-rule")
+		}
+		if r.hasMatchers() {
+			return errors.New("logical rule cannot also contain matcher fields")
+		}
+		for i, subrule := range r.Rules {
+			if err := subrule.Validate(); err != nil {
+				return fmt.Errorf("logical sub-rule %d: %w", i+1, err)
+			}
+		}
+		return nil
+	}
+	if r.Type != "" || r.Mode != "" || r.Rules != nil || r.Invert {
+		return errors.New("non-logical rule contains logical fields")
+	}
+	_, _, err := r.Matcher()
+	return err
+}
+
+func (r Rule) hasMatchers() bool {
+	return len(r.Domain) != 0 || len(r.DomainSuffix) != 0 || len(r.DomainKeyword) != 0 ||
+		len(r.DomainRegex) != 0 || len(r.IPCIDR) != 0 || len(r.SourcePort) != 0 ||
+		len(r.SourcePortRange) != 0 || len(r.Port) != 0 || len(r.PortRange) != 0
+}
+
+func RuleForMatcher(kind string, matcherValues []string) (Rule, error) {
+	if len(matcherValues) == 0 {
+		return Rule{}, errors.New("matcher values must not be empty")
+	}
+	items := append(values[string](nil), matcherValues...)
+	var rule Rule
+	switch kind {
+	case "domain":
+		rule.Domain = items
+	case "domain_suffix":
+		rule.DomainSuffix = items
+	case "domain_keyword":
+		rule.DomainKeyword = items
+	case "domain_regex":
+		rule.DomainRegex = items
+	case "ip_cidr":
+		rule.IPCIDR = items
+	default:
+		return Rule{}, fmt.Errorf("unsupported matcher %q", kind)
+	}
+	if err := rule.Validate(); err != nil {
+		return Rule{}, err
+	}
+	return rule, nil
+}
+
+func Logical(mode string, rules []Rule, invert bool) Rule {
+	return Rule{Type: "logical", Mode: mode, Rules: rules, Invert: invert}
+}
+
+func WriteDocument(path string, doc Document) error {
+	if err := doc.Validate(); err != nil {
+		return err
+	}
+	encoded, err := jsonv1.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	return pathcheck.WriteFile(path, append(encoded, '\n'))
 }
 
 // Matcher rejects conjunctions instead of splitting them into independent rules.
 func (r Rule) Matcher() (string, []string, error) {
+	if r.Type == "logical" {
+		return "", nil, errors.New("logical rule cannot be flattened into one matcher")
+	}
 	var kind string
 	var items []string
 	for _, field := range []struct {

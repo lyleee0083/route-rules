@@ -18,7 +18,7 @@
 
 | 来源 | 用途 |
 | --- | --- |
-| [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) | sing-box SRS reject 规则 |
+| [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters) | DNS 与过滤文本中的 host/IP 拦截规则，转换为 sing-box reject 规则集 |
 | [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | 按固定映射导入 GeoSite/GeoIP DAT 分类 |
 | [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) | 固定映射的域名、IP、端口和服务分类 |
 | [Clang 列表 1](https://ispip.clang.cn/all_cn.txt)、[Clang 列表 2](https://ispip.clang.cn/all_cn_apnic.txt) | 中国 IPv4 直连 CIDR |

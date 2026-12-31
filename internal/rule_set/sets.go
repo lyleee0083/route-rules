@@ -1,13 +1,11 @@
 package ruleset
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 
-	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 )
 
@@ -85,9 +83,5 @@ func (s Sets) Write(path string) error {
 		}
 		doc.Rules = append(doc.Rules, rule)
 	}
-	encoded, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		return err
-	}
-	return pathcheck.WriteFile(path, append(encoded, '\n'))
+	return WriteDocument(path, doc)
 }

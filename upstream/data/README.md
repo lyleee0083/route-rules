@@ -4,7 +4,8 @@ Preserve each download byte for byte, including line endings. The [source notice
 
 | Stored path | Upstream filename |
 | --- | --- |
-| `217_heidai/ad_block_sing_box.srs` | `adblocksingbox.srs` |
+| `217_heidai/ad_block_dns.txt` | `adblockdns.txt` |
+| `217_heidai/ad_block_filters.txt` | `adblockfilters.txt` |
 | `aether_sailor/custom_clash_full.ini` | `Custom_Clash_Full.ini` |
 | `clang/all_cn.txt` | `all_cn.txt` |
 | `clang/all_cn_apnic.txt` | `all_cn_apnic.txt` |

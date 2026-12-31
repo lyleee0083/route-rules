@@ -74,7 +74,8 @@ func run(dataDir, manifest string) error {
 		return err
 	}
 	sources := []source{
-		{"217heidai/adblockfilters", m.Revisions["217_heidai"], "adblocksingbox.srs", "217_heidai/ad_block_sing_box.srs"},
+		{"217heidai/adblockfilters", m.Revisions["217_heidai"], "adblockdns.txt", "217_heidai/ad_block_dns.txt"},
+		{"217heidai/adblockfilters", m.Revisions["217_heidai"], "adblockfilters.txt", "217_heidai/ad_block_filters.txt"},
 		{"Aethersailor/Custom_OpenClash_Rules", m.Revisions["aether_sailor"], "cfg/Custom_Clash_Full.ini", "aether_sailor/custom_clash_full.ini"},
 	}
 	for _, name := range policy.PayloadNames() {

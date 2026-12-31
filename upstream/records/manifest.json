@@ -1,20 +1,25 @@
 {
   "schema_version": 3,
   "tools": {
-    "mihomo": "alpha-c37e1a3",
+    "mihomo": "alpha-4629332",
     "sing-box": "1.15.0-beta.7"
   },
   "tool_sha256": {
-    "mihomo": "4439654dda4b80413e51b6593e69c49980680ee9361556f4aabea1fea78a26ac",
+    "mihomo": "d6110951235a2fbb3a2dfa4a5c90d0911608e5a0331aeeb6db6867182418d54b",
     "sing-box": "31cc4599ec26bf4db8b8f71da607dbf7b9ac14de01f1e48086783802f75e6033"
   },
   "source_revisions": {
-    "217_heidai": "cf6b877735d21e26798e8d3cd630e77c339a8be4",
+    "217_heidai": "df85bff2565e8e7d806214664ac8bb5a54295895",
     "aether_sailor": "f87427197bd0a410ceeb99b55e786a0665e43208"
   },
   "source_records": {
-    "upstream/data/217_heidai/ad_block_sing_box.srs": [
-      "upstream/records/217_heidai/ad_block_sing_box.json"
+    "upstream/data/217_heidai/ad_block_dns.txt": [
+      "upstream/records/217_heidai/ad_block_dns_rules.jsonl",
+      "upstream/records/217_heidai/ad_block_dns_import.json"
+    ],
+    "upstream/data/217_heidai/ad_block_filters.txt": [
+      "upstream/records/217_heidai/ad_block_filter_rules.jsonl",
+      "upstream/records/217_heidai/ad_block_filter_import.json"
     ],
     "upstream/data/aether_sailor/custom_clash_full.ini": [
       "upstream/records/aether_sailor/index.json"
@@ -55,9 +60,14 @@
   },
   "raw_snapshots": [
     {
-      "path": "upstream/data/217_heidai/ad_block_sing_box.srs",
-      "size_bytes": 2422516,
-      "sha256": "2f8fed69452a77376e0010af71ff8bb8c277f3ec8a58f379c03c401bf0c943c4"
+      "path": "upstream/data/217_heidai/ad_block_dns.txt",
+      "size_bytes": 5394581,
+      "sha256": "400ea9d50e0b0db473ba919d3770a80c23aba745011b93ef68b8ba1cde077c49"
+    },
+    {
+      "path": "upstream/data/217_heidai/ad_block_filters.txt",
+      "size_bytes": 6234921,
+      "sha256": "fd4a7da2af3959b5fe512b1d98c437a90f4881713b3064301d900639402fe0dc"
     },
     {
       "path": "upstream/data/aether_sailor/custom_clash_full.ini",
@@ -122,9 +132,24 @@
   ],
   "records": [
     {
-      "path": "upstream/records/217_heidai/ad_block_sing_box.json",
-      "size_bytes": 9018555,
-      "sha256": "4105fd9c54622d21472f0e33b15b03971e5bcb2f3dd8083aa3b2890b1f25a9e1"
+      "path": "upstream/records/217_heidai/ad_block_dns_import.json",
+      "size_bytes": 288,
+      "sha256": "361006f4cf263a28bd2a4acb2d6e92dcd7a972f27f61f33068c3c16a6734718c"
+    },
+    {
+      "path": "upstream/records/217_heidai/ad_block_dns_rules.jsonl",
+      "size_bytes": 20430541,
+      "sha256": "03f7add59ef8fdceb2d9a4baaecde910e102fb7e90f5cec54daee20fd82b2cd4"
+    },
+    {
+      "path": "upstream/records/217_heidai/ad_block_filter_import.json",
+      "size_bytes": 506,
+      "sha256": "09bb7744b640359253a6f94990879ccc21e2b1b0d4c5bd80f049764a38ed6ae7"
+    },
+    {
+      "path": "upstream/records/217_heidai/ad_block_filter_rules.jsonl",
+      "size_bytes": 103,
+      "sha256": "89b25a7b154346ef72d0cd7eed7a97cac311cd59a09fa94c6380f036a2c0c1da"
     },
     {
       "path": "upstream/records/aether_sailor/index.json",

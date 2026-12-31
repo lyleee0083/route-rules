@@ -9,8 +9,9 @@ GitHub-hosted projects are fetched from GitHub's official raw or release URLs. N
 ## Reject source
 
 - Project: [`217heidai/adblockfilters`](https://github.com/217heidai/adblockfilters)
-- Build input (sing-box SRS / Rule 13): [`https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs)
-- Use: decompile with the official sing-box CLI to temporary JSON, normalize and deduplicate matchers, remove matchers covered by custom rules, then split the remaining matchers by type.
+- Inputs: [`adblockdns.txt`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblockdns.txt) and [`adblockfilters.txt`](https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblockfilters.txt).
+- Use: retain byte-for-byte source snapshots, normalize supported host-wide domain and IPv4 rules, then compile effective reject rule sets for sing-box. Normal exceptions are represented as exclusions from matching block rules. Important blocks override normal exceptions, and important exceptions override blocks. Higher-priority repository rules are excluded from upstream reject matching.
+- Scope: cosmetic, scriptlet, URL/path, wildcard, request-context, browser-only, and IPv6 rules are counted in source import reports and omitted from TUN rule sets. IPv4 addresses become `/32` matchers. The source files contain no port matchers, so no reject-port set is generated. See [normalized record handling](upstream/records/README.md#adblock-text-records) for exact counts and replay checks.
 - License: upstream identifies GPL-3.0; its identical license text is retained once at [`licenses/gpl_3.0.txt`](licenses/gpl_3.0.txt), which also applies to Loyalsoldier's source below.
 
 ## China IPv4 direct sources
@@ -64,7 +65,7 @@ APNIC is identified as a source by Clang. See the [APNIC RIR statistics specific
 
 ## Transformation tools
 
-- [SagerNet/sing-box](https://github.com/SagerNet/sing-box/releases): the CLI decompiles the 217heidai SRS input and compiles the final SRS files.
+- [SagerNet/sing-box](https://github.com/SagerNet/sing-box/releases): the CLI compiles the final SRS files. The project output checker verifies that logical exception rules survive compilation.
 - [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo/releases): the CLI converts the mapped Aethersailor MRS files to text.
 - See [tool selection](upstream/records/README.md#tool-releases) and the [record manifest](upstream/records/manifest.json) for the verified versions, digests and source commits. Neither CLI ships in the runtime artifact.
 - The Go MRS reader uses [klauspost/compress](https://github.com/klauspost/compress) for Zstandard decoding. The dependency version and checksums are recorded in `go.mod` and `go.sum`. The dependency is licensed under [BSD-3-Clause](https://github.com/klauspost/compress/blob/v1.21.0/LICENSE).

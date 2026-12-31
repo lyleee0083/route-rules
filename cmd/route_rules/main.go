@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/lyleee0083/route-rules/internal/adblock"
 	"github.com/lyleee0083/route-rules/internal/clang_cidr"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
@@ -30,7 +31,8 @@ type inputRule struct {
 
 func main() {
 	inputPath := flag.String("input", "custom/rules.json", "Path to custom rules JSON")
-	upstreamPath := flag.String("upstream", "upstream/records/217_heidai/ad_block_sing_box.json", "Path to upstream sing-box source rules JSON")
+	dnsRulesPath := flag.String("adblock-dns", "upstream/records/217_heidai/ad_block_dns_rules.jsonl", "Normalized AdGuard DNS source records")
+	filterRulesPath := flag.String("adblock-filters", "upstream/records/217_heidai/ad_block_filter_rules.jsonl", "Normalized AdGuard filter source records")
 	rulesOutputDir := flag.String("rules-output-dir", "work/rule_sets", "Directory for temporary rule-set source JSON files")
 	clangPrimaryPath := flag.String("clang-primary", "upstream/records/clang/all_cn.txt", "Clang primary China IPv4 CIDR source")
 	clangSecondaryPath := flag.String("clang-secondary", "upstream/records/clang/all_cn_apnic.txt", "Clang secondary China IPv4 CIDR source")
@@ -38,7 +40,7 @@ func main() {
 	proxyUpstreamPath := flag.String("proxy-upstream", "upstream/records/build/route_upstream_proxy_source.json", "Merged upstream proxy matcher JSON")
 	flag.Parse()
 
-	stats, err := generate(*inputPath, *upstreamPath, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath)
+	stats, err := generate(*inputPath, *dnsRulesPath, *filterRulesPath, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
@@ -58,7 +60,7 @@ type generationStats struct {
 	proxyValues         int
 }
 
-func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
+func generate(inputPath, dnsRulesPath, filterRulesPath, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -72,13 +74,13 @@ func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSe
 	if input.Rules == nil {
 		return stats, errors.New("missing or null custom rules array")
 	}
-	upstreamData, err := os.ReadFile(upstreamPath)
+	upstreamRecords, err := readAdblockRecords(dnsRulesPath, filterRulesPath)
 	if err != nil {
-		return stats, fmt.Errorf("read upstream source: %w", err)
+		return stats, err
 	}
-	upstream, err := ruleset.Decode(upstreamData, ruleset.AdblockVersion)
+	upstream, err := blockRules(upstreamRecords)
 	if err != nil {
-		return stats, fmt.Errorf("parse upstream source: %w", err)
+		return stats, err
 	}
 
 	directUpstream, err := readMatcherRuleSet(directUpstreamPath)
@@ -94,7 +96,7 @@ func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSe
 		return stats, err
 	}
 	directUpstream.Merge(directCN)
-	groups, stats, err := mergeRules(input.Rules, upstream.Rules, directUpstream, proxyUpstream)
+	groups, stats, err := mergeRules(input.Rules, upstream, directUpstream, proxyUpstream)
 	if err != nil {
 		return stats, err
 	}
@@ -107,11 +109,69 @@ func generate(inputPath, upstreamPath, rulesOutputDir, clangPrimaryPath, clangSe
 		for _, kind := range spec.Family.Matchers {
 			set[kind] = groups[spec.Group][kind]
 		}
-		if err := set.Write(filepath.Join(rulesOutputDir, spec.Stem+".json")); err != nil {
-			return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
+		path := filepath.Join(rulesOutputDir, spec.Stem+".json")
+		if strings.HasPrefix(spec.Tag, "upstream-reject-") {
+			higher := ruleset.NewSets()
+			for _, tag := range []string{"custom-reject-" + spec.Family.Name, "custom-direct-" + spec.Family.Name, "custom-proxy-" + spec.Family.Name, "upstream-direct-" + spec.Family.Name, "upstream-proxy-" + spec.Family.Name} {
+				higher.Merge(groups[tag])
+			}
+			document, err := adblock.EffectiveDocument(upstreamRecords, spec.Family, higher)
+			if err != nil {
+				return stats, fmt.Errorf("build %s exceptions: %w", spec.Tag, err)
+			}
+			if err := ruleset.WriteDocument(path, document); err != nil {
+				return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
+			}
+		} else {
+			if err := set.Write(path); err != nil {
+				return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
+			}
 		}
 	}
 	return stats, nil
+}
+
+func readAdblockRecords(paths ...string) ([]adblock.Record, error) {
+	var records []adblock.Record
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read upstream source %s: %w", path, err)
+		}
+		parsed, err := adblock.DecodeJSONL(data)
+		if err != nil {
+			return nil, fmt.Errorf("parse upstream source %s: %w", path, err)
+		}
+		records = append(records, parsed...)
+	}
+	return records, nil
+}
+
+func blockRules(records []adblock.Record) ([]ruleset.Rule, error) {
+	sets := ruleset.NewSets()
+	for _, record := range records {
+		if record.Action == adblock.Block {
+			sets.Add(record.Kind, record.Value)
+		}
+	}
+	var rules []ruleset.Rule
+	for _, family := range policy.Families() {
+		for _, kind := range family.Matchers {
+			if len(sets[kind]) == 0 {
+				continue
+			}
+			values := make([]string, 0, len(sets[kind]))
+			for value := range sets[kind] {
+				values = append(values, value)
+			}
+			rule, err := ruleset.RuleForMatcher(kind, values)
+			if err != nil {
+				return nil, fmt.Errorf("convert adblock matcher %s: %w", kind, err)
+			}
+			rules = append(rules, rule)
+		}
+	}
+	return rules, nil
 }
 
 func readDirectCN(paths []string) (ruleset.Sets, error) {

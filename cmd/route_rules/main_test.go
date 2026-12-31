@@ -104,7 +104,10 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 		{Type: "domain_regex", Values: []string{"^regex"}, Action: "direct"},
 		{Type: "domain", Values: []string{"proxy-over-direct.example"}, Action: "proxy"},
 	}})
-	upstreamRejectPath := writeJSON("upstream_reject.json", ruleset.Document{Version: ruleset.AdblockVersion, Rules: []ruleset.Rule{}})
+	upstreamRejectPath := filepath.Join(root, "upstream_reject.jsonl")
+	if err := os.WriteFile(upstreamRejectPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	newSet := func(entries ...struct{ kind, value string }) ruleset.Sets {
 		set := ruleset.NewSets()
 		for _, entry := range entries {
@@ -127,7 +130,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	}
 	rulesDir := filepath.Join(root, "rules")
 
-	_, err := generate(customPath, upstreamRejectPath, rulesDir,
+	_, err := generate(customPath, upstreamRejectPath, upstreamRejectPath, rulesDir,
 		cnPath, cnPath, directPath, proxyPath)
 	if err != nil {
 		t.Fatal(err)

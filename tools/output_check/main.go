@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -238,7 +239,7 @@ func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 	if err != nil {
 		return err
 	}
-	if err := checkPriority(sources); err != nil {
+	if err := checkPriorityWithLogical(sources, true); err != nil {
 		return err
 	}
 	sets, err := loadFinalSets(rulesDir, config.Route.RuleSet, func(input, output string) error {
@@ -250,6 +251,9 @@ func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 		return err
 	}
 	if err := checkPolicySets(sources, sets); err != nil {
+		return err
+	}
+	if err := checkLogicalRuleSets(sourceDir, rulesDir, compiler); err != nil {
 		return err
 	}
 	if err := checkDNSDomainRouting(config, sets); err != nil {
@@ -475,15 +479,39 @@ func readMatchers(file string) (ruleset.Sets, error) {
 		return nil, fmt.Errorf("parse %s: %w", file, err)
 	}
 	set := ruleset.NewSets()
-	for i, rule := range source.Rules {
+	allowRepeatedLeaves := documentHasLogical(source.Rules)
+	var visit func(ruleset.Rule, string) error
+	visit = func(rule ruleset.Rule, location string) error {
+		if rule.Type == "logical" {
+			for i, child := range rule.Rules {
+				if err := visit(child, fmt.Sprintf("%s.%d", location, i+1)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		kind, values, err := rule.Matcher()
 		if err != nil {
-			return nil, fmt.Errorf("%s rule %d: %w", file, i, err)
+			return fmt.Errorf("%s rule %s: %w", file, location, err)
 		}
 		for _, value := range values {
-			if err := addUnique(set, kind, value, file); err != nil {
-				return nil, err
+			if allowRepeatedLeaves {
+				canonical, err := ruleset.Normalize(kind, value)
+				if err != nil || canonical != value {
+					return fmt.Errorf("%s contains noncanonical %s matcher %q", file, kind, value)
+				}
+				set.Add(kind, value)
+			} else {
+				if err := addUnique(set, kind, value, file); err != nil {
+					return err
+				}
 			}
+		}
+		return nil
+	}
+	for i, rule := range source.Rules {
+		if err := visit(rule, strconv.Itoa(i+1)); err != nil {
+			return nil, err
 		}
 	}
 	return set, nil
@@ -529,7 +557,8 @@ func loadSourceSets(dir string) (map[string]ruleset.Sets, error) {
 	}
 	sets := make(map[string]ruleset.Sets, len(expected))
 	for name, src := range expected {
-		set, err := readMatchers(filepath.Join(dir, name))
+		path := filepath.Join(dir, name)
+		set, err := readMatchers(path)
 		if err != nil {
 			return nil, err
 		}
@@ -538,22 +567,55 @@ func loadSourceSets(dir string) (map[string]ruleset.Sets, error) {
 				return nil, fmt.Errorf("%s contains unexpected %s matchers", src.Tag, kind)
 			}
 		}
-		before := set.Count()
-		set.Compact()
-		if removed := before - set.Count(); removed != 0 {
-			return nil, fmt.Errorf("%s contains %d redundant matchers", src.Tag, removed)
+		documentData, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		document, err := ruleset.Decode(documentData, ruleset.GeneratedVersion)
+		if err != nil {
+			return nil, err
+		}
+		logical := documentHasLogical(document.Rules)
+		if logical && src.Tag != "upstream-reject-domain" && src.Tag != "upstream-reject-ip" {
+			return nil, fmt.Errorf("%s uses a logical rule outside upstream reject domain/IP", src.Tag)
+		}
+		if !logical {
+			before := set.Count()
+			set.Compact()
+			if removed := before - set.Count(); removed != 0 {
+				return nil, fmt.Errorf("%s contains %d redundant matchers", src.Tag, removed)
+			}
 		}
 		sets[src.Tag] = set
 	}
 	return sets, nil
 }
 
+func documentHasLogical(rules []ruleset.Rule) bool {
+	for _, rule := range rules {
+		if rule.Type == "logical" || documentHasLogical(rule.Rules) {
+			return true
+		}
+	}
+	return false
+}
+
 func checkPriority(sets map[string]ruleset.Sets) error {
+	return checkPriorityWithLogical(sets, false)
+}
+
+func checkPriorityWithLogical(sets map[string]ruleset.Sets, logicalUpstreamReject bool) error {
 	order := policy.ActionGroups()
 	for _, family := range policy.Families() {
 		for i, group := range order {
 			tag := group + "-" + family.Name
+			if logicalUpstreamReject && group == "upstream-reject" {
+				continue
+			}
 			for _, earlier := range order[:i] {
+				if logicalUpstreamReject && earlier == "upstream-reject" {
+					continue
+				}
 				higher := earlier + "-" + family.Name
 				if family.Name == "ip" {
 					if overlapsIPv4(sets[tag]["ip_cidr"], sets[higher]["ip_cidr"]) {
@@ -568,6 +630,93 @@ func checkPriority(sets map[string]ruleset.Sets) error {
 		}
 	}
 	return nil
+}
+
+// Verify logical exception and priority expressions survive sing-box compilation.
+func checkLogicalRuleSets(sourceDir, rulesDir, compiler string) error {
+	for _, family := range []string{"domain", "ip"} {
+		tag := "upstream-reject-" + family
+		name := policy.FileStem(tag)
+		sourcePath := filepath.Join(sourceDir, name+".json")
+		data, err := os.ReadFile(sourcePath)
+		if err != nil {
+			return err
+		}
+		want, err := ruleset.Decode(data, ruleset.GeneratedVersion)
+		if err != nil {
+			return err
+		}
+		if len(want.Rules) == 0 || want.Rules[0].Type != "logical" {
+			continue
+		}
+		temporary, err := os.MkdirTemp("work", "logical_rule_check_")
+		if err != nil {
+			return err
+		}
+		output := filepath.Join(temporary, name+".json")
+		cmd := exec.Command(compiler, "rule-set", "decompile", filepath.Join(rulesDir, name+".srs"), "-o", output)
+		cmd.Stderr = os.Stderr
+		err = cmd.Run()
+		if err == nil {
+			var gotData []byte
+			gotData, err = os.ReadFile(output)
+			if err == nil {
+				var got ruleset.Document
+				got, err = ruleset.Decode(gotData, ruleset.GeneratedVersion)
+				if err == nil && !sameRuleTree(want.Rules[0], got.Rules[0]) {
+					err = fmt.Errorf("%s logical rules differ after SRS compilation", tag)
+				}
+			}
+		}
+		os.RemoveAll(temporary)
+		if err != nil {
+			return fmt.Errorf("verify %s logical SRS: %w", tag, err)
+		}
+	}
+	return nil
+}
+
+func sameRuleTree(left, right ruleset.Rule) bool {
+	if left.Type != right.Type {
+		return false
+	}
+	if left.Type == "logical" {
+		if left.Mode != right.Mode || left.Invert != right.Invert || len(left.Rules) != len(right.Rules) {
+			return false
+		}
+		for i := range left.Rules {
+			if !sameRuleTree(left.Rules[i], right.Rules[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	leftKind, leftValues, leftErr := left.Matcher()
+	rightKind, rightValues, rightErr := right.Matcher()
+	if leftErr != nil || rightErr != nil || leftKind != rightKind {
+		return false
+	}
+	leftSet, rightSet := make(map[string]struct{}, len(leftValues)), make(map[string]struct{}, len(rightValues))
+	for _, value := range leftValues {
+		if leftKind == "ip_cidr" {
+			if addr, err := netip.ParseAddr(value); err == nil && addr.Is4() {
+				value += "/32"
+			}
+		}
+		leftSet[value] = struct{}{}
+	}
+	for _, value := range rightValues {
+		if rightKind == "ip_cidr" {
+			if addr, err := netip.ParseAddr(value); err == nil && addr.Is4() {
+				value += "/32"
+			}
+		}
+		rightSet[value] = struct{}{}
+	}
+	if leftKind == "ip_cidr" {
+		return sameCIDRUnion(leftSet, rightSet)
+	}
+	return reflect.DeepEqual(slices.Sorted(maps.Keys(leftSet)), slices.Sorted(maps.Keys(rightSet)))
 }
 
 // Compare each compiled set to the exact input used by the compiler.

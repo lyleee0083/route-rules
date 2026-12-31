@@ -1,0 +1,21 @@
+{
+  "lines": 106659,
+  "imported": 1,
+  "disabled_by_badfilter": 0,
+  "ignored": {
+    "badfilter_directive": 12,
+    "comment": 9,
+    "cosmetic_or_scriptlet": 68221,
+    "domain_or_party_context": 5049,
+    "keyword_or_plain_rule": 189,
+    "non_host_priority_modifier": 50,
+    "other_adguard_rule": 673,
+    "request_context_modifier": 6359,
+    "url_or_wildcard_pattern": 25920,
+    "wildcard_or_invalid_host": 176
+  },
+  "matchers": {
+    "domain_suffix_exception": 1
+  },
+  "orphan_badfilter": 12
+}

@@ -24,6 +24,9 @@ var patterns = []struct {
 	{"sensitive URL parameter", regexp.MustCompile(`(?i)(?:[?&]|\\u0026|\\u003f)(?:token|access_token|auth|authorization|password|passwd|secret|api_key|apikey|key|uuid|sig|signature|x-amz-credential|x-amz-signature|x-goog-signature)(?:=|\\u003d)([^&#[:space:]"']+)`)},
 }
 
+var sensitiveParameter = regexp.MustCompile(`(?i)(?:[?&]|\\u0026|\\u003f)(?:token|access_token|auth|authorization|password|passwd|secret|api_key|apikey|key|uuid|sig|signature|x-amz-credential|x-amz-signature|x-goog-signature)(?:=|\\u003d)([^&#$[:space:]"']+)`)
+var adguardURLRule = regexp.MustCompile(`^(?:@@)?\|\|[^\s]+\^`)
+
 func main() {
 	root := flag.String("root", "upstream", "Directory containing data and records")
 	flag.Parse()
@@ -64,6 +67,14 @@ func check(root string) error {
 			}
 		}
 		for _, pattern := range patterns {
+			if pattern.name == "sensitive URL parameter" && filepath.Base(path) == "ad_block_filters.txt" {
+				if found, err := adguardParameterCredential(data); err != nil {
+					return err
+				} else if found {
+					return fmt.Errorf("%s contains a possible %s", path, pattern.name)
+				}
+				continue
+			}
 			if pattern.re.Match(data) {
 				// Never print the matching material.
 				return fmt.Errorf("%s contains a possible %s", path, pattern.name)
@@ -71,4 +82,22 @@ func check(root string) error {
 		}
 		return nil
 	})
+}
+
+// AdGuard URL rules describe request patterns, so short literal query values
+// are filter operands rather than fetched URLs. Continue to reject long opaque
+// values that could be embedded credentials.
+func adguardParameterCredential(data []byte) (bool, error) {
+	for _, line := range bytes.Split(data, []byte{'\n'}) {
+		if !adguardURLRule.Match(line) {
+			continue
+		}
+		for _, match := range sensitiveParameter.FindAllSubmatch(line, -1) {
+			value := match[1]
+			if len(value) >= 24 && !bytes.ContainsAny(value, "*$|") {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

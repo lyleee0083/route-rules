@@ -7,34 +7,39 @@ import (
 	"testing"
 )
 
-func TestRejectDuplicateKeysBeforeNormalization(t *testing.T) {
-	dir := t.TempDir()
-	input := filepath.Join(dir, "input.json")
-	if err := os.WriteFile(input, []byte(`{"rules":[{"port":123,"port":443}]}`), 0o600); err != nil {
+func TestAdblockRecordsReplayFromRawSnapshots(t *testing.T) {
+	root := t.TempDir()
+	dataDir, recordsDir := filepath.Join(root, "data"), filepath.Join(root, "records")
+	for _, path := range []string{filepath.Join(dataDir, "217_heidai"), filepath.Join(recordsDir, "217_heidai"), filepath.Join(root, "work")} {
+		if err := os.MkdirAll(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range map[string]string{"ad_block_dns.txt": "||EXAMPLE.org^\n@@||safe.example.org^\n||192.0.2.1^\n||disabled.example^\n", "ad_block_filters.txt": "||filter.example^\n||disabled.example^$badfilter\n"} {
+		if err := os.WriteFile(filepath.Join(dataDir, "217_heidai", name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if writeCanonicalJSON(input, filepath.Join(dir, "output.json")) == nil {
-		t.Fatal("accepted ambiguous upstream JSON")
-	}
-}
-
-func TestAdblockRecordReplay(t *testing.T) {
-	dir := t.TempDir()
-	decoded, record := filepath.Join(dir, "decoded.json"), filepath.Join(dir, "record.json")
-	if err := os.WriteFile(decoded, []byte(`{"version":3,"rules":[{"domain_suffix":["example.org"]}]}`), 0600); err != nil {
+	if err := os.Chdir(root); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeCanonicalJSON(decoded, record); err != nil {
+	defer os.Chdir(old)
+	if err := writeAdblockRecords(dataDir, recordsDir); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkAdblockRecord(decoded, record); err != nil {
+	if err := checkAdblockRecords(dataDir, recordsDir); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(record, []byte(`{"version":3,"rules":[{"domain_suffix":["other.org"]}]}`), 0600); err != nil {
+	path := filepath.Join(recordsDir, "217_heidai", "ad_block_dns_rules.jsonl")
+	if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if checkAdblockRecord(decoded, record) == nil {
-		t.Fatal("accepted a record unrelated to the decoded snapshot")
+	if err := checkAdblockRecords(dataDir, recordsDir); err == nil {
+		t.Fatal("accepted a modified normalized source record")
 	}
 }
 

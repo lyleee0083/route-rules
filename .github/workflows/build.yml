@@ -120,8 +120,11 @@ jobs:
             "https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/$aether_sailor_revision/cfg/Custom_Clash_Full.ini" \
             --output work/aether_sailor_index.ini
           download \
-            "https://raw.githubusercontent.com/217heidai/adblockfilters/$adblock_revision/adblocksingbox.srs" \
-            --output work/ad_block_sing_box.srs
+            "https://raw.githubusercontent.com/217heidai/adblockfilters/$adblock_revision/adblockdns.txt" \
+            --output work/ad_block_dns.txt
+          download \
+            "https://raw.githubusercontent.com/217heidai/adblockfilters/$adblock_revision/adblockfilters.txt" \
+            --output work/ad_block_filters.txt
           download \
             https://ispip.clang.cn/all_cn.txt \
             --output work/all_cn.txt
@@ -160,7 +163,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p upstream/data/217_heidai upstream/data/clang upstream/data/loyal_soldier upstream/data/aether_sailor/rule
-          cp work/ad_block_sing_box.srs upstream/data/217_heidai/ad_block_sing_box.srs
+          cp work/ad_block_dns.txt upstream/data/217_heidai/ad_block_dns.txt
+          cp work/ad_block_filters.txt upstream/data/217_heidai/ad_block_filters.txt
           cp work/all_cn.txt upstream/data/clang/all_cn.txt
           cp work/all_cn_apnic.txt upstream/data/clang/all_cn_apnic.txt
           cp work/geo_site.dat upstream/data/loyal_soldier/geo_site.dat
@@ -216,7 +220,6 @@ jobs:
       - name: Transform snapshots into committed data records
         run: |
           set -euo pipefail
-          work/sing_box/sing_box rule-set decompile work/ad_block_sing_box.srs -o work/ad_block_sing_box.json
           for path in work/upstream/*.mrs; do
             work/mihomo convert-ruleset domain mrs "$path" "$path.txt"
           done
@@ -229,7 +232,7 @@ jobs:
             -adblock-revision "$ADBLOCK_REVISION" \
             -sing-box-sha256 "$SING_BOX_SHA256" \
             -mihomo-sha256 "$MIHOMO_SHA256"
-          go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json
+          go run ./cmd/snapshot_records -check
 
       - name: Check candidate records for credentials
         run: go run ./tools/snapshot_privacy -root upstream/records
@@ -338,7 +341,7 @@ jobs:
 
           cp -R work/upstream_artifact/data/. upstream/data/
           cp -R work/upstream_artifact/records/. upstream/records/
-          git add -u -- upstream/data upstream/records
+          git add -A -- upstream/data upstream/records
           python3 - <<'PY'
           from pathlib import Path
           import subprocess
@@ -500,13 +503,6 @@ jobs:
           asset="$(jq -L tools/release_check -er --arg tag "v$version" --arg digest "$sha256" '
             include "release"; sing_box($tag) | select(.sha256 == $digest) | .asset' <<<"$metadata")"
           download_sing_box "$version" "$asset" "$sha256"
-
-      - name: Replay the committed adblock snapshot
-        run: |
-          set -euo pipefail
-          work/sing_box/sing_box rule-set decompile \
-            upstream/data/217_heidai/ad_block_sing_box.srs -o work/ad_block_sing_box.json
-          go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json
 
       - name: Build and validate runtime artifact
         env:

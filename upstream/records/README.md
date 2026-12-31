@@ -1,10 +1,11 @@
 # Normalized upstream records
 
-These records are reproducible from the [retained snapshots](../data/README.md). The merge consumes the committed build records, Clang lists and decompiled adblock rules. Per-source records allow independent [policy review](../README.md#review).
+These records are reproducible from the [retained snapshots](../data/README.md). The merge consumes the committed build records, Clang lists and normalized adblock text rules. Per-source records allow independent [policy review](../README.md#review).
 
 ## Record layout
 
-- `217_heidai/ad_block_sing_box.json`: Rule 13 SRS (rule-set version 3) decompiled by the pinned sing-box compiler.
+- `217_heidai/ad_block_dns_rules.jsonl` and `ad_block_filter_rules.jsonl`: canonical supported host-wide records from the DNS and filter text sources. Each row identifies a domain suffix or IPv4 CIDR, whether it blocks or exempts, and whether the source marks it important.
+- `217_heidai/ad_block_dns_import.json` and `ad_block_filter_import.json`: deterministic per-source line, import, skipped-rule and matcher totals.
 - `clang/*.txt`: normalized, masked, sorted, deduplicated IPv4 CIDR lines.
 - `loyal_soldier/geo_site.jsonl`: every GeoSite category matcher, one JSON object per line, including category, matcher type, value, and enabled attributes.
 - `loyal_soldier/geo_ip.jsonl`: every GeoIP category CIDR, one JSON object per line. IPv4 and IPv6 source entries are retained even though runtime policy may exclude IPv6.
@@ -17,13 +18,13 @@ JSONL rows are sorted and deduplicated. Each row is a complete source data recor
 
 ## Generating records
 
-Follow the [sync job](../../.github/workflows/build.yml) for verified downloads, conversion and provenance arguments. Export the index first. Then run `go run ./cmd/upstream_import -records-dir upstream/records` to write the provider records and both aggregates directly to their final locations. The importer requires an explicit destination. Run `go run ./cmd/snapshot_records` with the verified tool and source metadata to normalize adblock and Clang records and write the manifest. Both Clang lists come from the `clang/` subdirectory of `-data-dir`.
+Follow the [sync job](../../.github/workflows/build.yml) for verified downloads, conversion and provenance arguments. Export the index first. Then run `go run ./cmd/upstream_import -records-dir upstream/records` to write the provider records and both aggregates directly to their final locations. The importer requires an explicit destination. Run `go run ./cmd/snapshot_records` with verified tool and source metadata to normalize both adblock text files and the Clang records, then write the manifest. Both Clang lists come from the `clang/` subdirectory of `-data-dir`.
 
 For a local replay, use a fresh directory under `work/` for both commands' `-records-dir` and point the index export's `-record` at `aether_sailor/index.json` inside it. Remove the old importer output flag, snapshot import directory and individual Clang path overrides from local scripts.
 
 ## Rule format
 
-The [decoder](../../internal/rule_set/source.go) accepts a scalar or list from sing-box. Each rule must contain exactly one matcher kind. Separating a compound condition could broaden the match. Empty matcher lists, nulls and omitted `rules` arrays fail validation. Adblock and mapped provider inputs require nonempty records. Derived groups may use an explicit empty array. The [writer](../../internal/rule_set/sets.go) emits version 2 with one array per kind, sorting single ports numerically and strings lexically.
+The [decoder](../../internal/rule_set/source.go) accepts a scalar or list from sing-box. Each leaf rule must contain exactly one matcher kind. Logical rules preserve conjunctions, disjunctions and inversions, so exception conditions remain intact. Empty matcher lists, nulls and omitted `rules` arrays fail validation. Adblock and mapped provider inputs require nonempty records. Derived groups may use an explicit empty array. The [writer](../../internal/rule_set/sets.go) emits version 2 with one array per kind, sorting single ports numerically and strings lexically.
 
 ## Manifest and integrity
 
@@ -31,7 +32,11 @@ The [decoder](../../internal/rule_set/source.go) accepts a scalar or list from s
 
 The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot_records -check` before compiling. It also checks the snapshots against their recorded GitHub commits and release digests with `go run ./tools/source_check`, which requires GitHub API access. Set `GH_TOKEN` for authenticated requests when needed. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
 
-Both generation and verification replay the two Clang lists from raw snapshots and compare their normalized IPv4 records byte for byte. Each list must contain IPv4 prefixes and may contain blank lines. Comments and other text are rejected so that unused raw content cannot be published. The build also decompiles the committed adblock SRS using the verified sing-box release and runs `go run ./cmd/snapshot_records -check -check-adblock-json work/ad_block_sing_box.json` to compare the canonical result with the committed record.
+Both generation and verification replay the adblock parser and the two Clang lists from raw snapshots, then compare normalized records byte for byte. The adblock parser imports host-wide domain and IPv4 rules. IPv4 addresses become `/32` CIDRs. It applies exact `$badfilter` directives across both files, deduplicates within each source record, and preserves exceptions and `$important` priority metadata. The route generator encodes normal exceptions as logical exclusions, lets important blocks override normal exceptions, and lets important exceptions override all blocks. It excludes higher-priority repository matchers from upstream reject rules.
+
+Cosmetic and scriptlet rules, URL/path or wildcard patterns, request-context and browser-only modifiers, unsupported plain keyword rules, and IPv6 rules are reported and skipped. These rules cannot be represented as accurate domain-wide TUN matches. The current pinned snapshots import 224,425 records from `adblockdns.txt` and one record from `adblockfilters.txt`; the report JSON contains the category counts. The DNS source contributes 224,176 domain blocks, 195 domain exceptions and 54 IPv4 blocks. The filter source contributes one important domain exception. No port matcher is generated.
+
+The output checker decompiles the final domain and IP SRS files and compares their logical rule trees with the exact compiler input, so exception handling cannot silently flatten into independent allow/block entries.
 
 `go run ./tools/provider_check` independently decodes the retained Aethersailor domain MRS files and compares their matchers with the committed records. The workflow runs it against both candidates and committed snapshots. The Go tests also replay the classical YAML records. The MRS reader uses `github.com/klauspost/compress` for bounded Zstandard decoding and rejects unsupported trie formats.
 

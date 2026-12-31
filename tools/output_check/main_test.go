@@ -9,8 +9,26 @@ import (
 	"testing"
 
 	"github.com/lyleee0083/route-rules/internal/policy"
-	"github.com/lyleee0083/route-rules/internal/rule_set"
+	ruleset "github.com/lyleee0083/route-rules/internal/rule_set"
 )
+
+func TestSameRuleTreePreservesLogicalSemanticsAndCIDRUnion(t *testing.T) {
+	left := ruleset.Logical("and", []ruleset.Rule{
+		ruleset.Logical("or", []ruleset.Rule{{IPCIDR: []string{"192.0.2.0/25", "192.0.2.128/25"}}}, false),
+		ruleset.Logical("or", []ruleset.Rule{{IPCIDR: []string{"192.0.2.9/32"}}}, true),
+	}, false)
+	right := ruleset.Logical("and", []ruleset.Rule{
+		ruleset.Logical("or", []ruleset.Rule{{IPCIDR: []string{"192.0.2.0/24"}}}, false),
+		ruleset.Logical("or", []ruleset.Rule{{IPCIDR: []string{"192.0.2.9"}}}, true),
+	}, false)
+	if !sameRuleTree(left, right) {
+		t.Fatal("accepted-equivalent compiler CIDR forms were rejected")
+	}
+	right.Rules[1].Invert = false
+	if sameRuleTree(left, right) {
+		t.Fatal("accepted a changed exception inversion")
+	}
+}
 
 func TestPublicOutboundsRejectPrivateOptions(t *testing.T) {
 	const private = "https://example.org/sub?sig=synthetic_private_value"
