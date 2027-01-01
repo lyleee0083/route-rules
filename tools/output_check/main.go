@@ -45,9 +45,8 @@ type dnsServer struct {
 	Server string `json:"server"`
 	Detour string `json:"detour"`
 	TLS    struct {
-		Enabled    bool   `json:"enabled"`
-		Insecure   bool   `json:"insecure"`
-		ServerName string `json:"server_name"`
+		Enabled  bool `json:"enabled"`
+		Insecure bool `json:"insecure"`
 	} `json:"tls"`
 }
 
@@ -320,10 +319,10 @@ func checkRuntime(config runtimeConfig) error {
 	for _, server := range config.DNS.Servers {
 		servers[server.Tag] = server
 	}
-	if err := requireDNSServer(servers, "dns-alidns", "223.5.5.5", "", "dns.alidns.com"); err != nil {
+	if err := requireDNSServer(servers, "dns-alidns", "223.5.5.5", ""); err != nil {
 		return err
 	}
-	if err := requireDNSServer(servers, "dns-cloudflare", "1.1.1.1", "PROXY", "cloudflare-dns.com"); err != nil {
+	if err := requireDNSServer(servers, "dns-cloudflare", "1.1.1.1", "PROXY"); err != nil {
 		return err
 	}
 	return nil
@@ -438,13 +437,13 @@ func checkOutboundTLS(outbounds []outboundSecurity) error {
 	return nil
 }
 
-func requireDNSServer(servers map[string]dnsServer, tag, address, detour, serverName string) error {
+func requireDNSServer(servers map[string]dnsServer, tag, address, detour string) error {
 	server, ok := servers[tag]
 	if !ok {
 		return fmt.Errorf("missing DNS server %q", tag)
 	}
-	if server.Type != "https" || server.Path != "/dns-query" || server.Port != 443 || !server.TLS.Enabled || server.TLS.Insecure || server.Server != address || server.Detour != detour || server.TLS.ServerName != serverName {
-		return fmt.Errorf("DNS server %q does not match required address, DoH transport, TLS name, and detour", tag)
+	if server.Type != "https" || server.Path != "/dns-query" || server.Port != 443 || !server.TLS.Enabled || server.TLS.Insecure || server.Server != address || server.Detour != detour {
+		return fmt.Errorf("DNS server %q does not match required pure-IP DoH address, TLS verification, and detour", tag)
 	}
 	return nil
 }

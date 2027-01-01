@@ -18,7 +18,7 @@ The build requires one TUN inbound with both template addresses, `172.19.0.1/30`
 
 When sing-box stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not change the physical adapter's original DNS setting.
 
-The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudflare DoH (`dns-cloudflare`) through `PROXY`. Its first rule answers intercepted `AAAA` queries locally with an empty `NOERROR` response (`predefined`). A [separate resolver setting](#outbound-server-name-resolution) restricts proxy node and direct destination lookups to IPv4.
+The DNS module uses pure-IP AliDNS DoH (`dns-alidns`, `https://223.5.5.5/dns-query`) without a proxy detour and pure-IP Cloudflare DoH (`dns-cloudflare`, `https://1.1.1.1/dns-query`) through `PROXY`, verifying each server's TLS certificate IP SAN directly without a hostname SNI. Its first rule answers intercepted `AAAA` queries locally with an empty `NOERROR` response (`predefined`). A [separate resolver setting](#outbound-server-name-resolution) restricts proxy node and direct destination lookups to IPv4.
 
 Remaining queries stop at the first matching domain rule. Custom reject, direct and proxy precede upstream reject and direct. Reject rules return `REFUSED` without forwarding the query. Direct domains use AliDNS. Custom proxy domains use Cloudflare even when they also match an upstream reject or direct rule. Both upstream proxy domains and unmatched names use Cloudflare through `dns.final`, so DNS skips the last proxy lookup. Keep this equivalence in mind when changing the final resolver in a local copy.
 

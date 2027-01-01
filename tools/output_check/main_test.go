@@ -658,6 +658,21 @@ func TestRejectBypassBeforePolicyMatching(t *testing.T) {
 	for _, tc := range []struct{ from, to string }{
 		{`"auto_route": true`, `"auto_route": true, "route_exclude_address":["192.0.2.0/24"]`},
 		{`"disable_cache": false`, `"disable_cache": false, "strategy":"ipv6_only"`},
+		{`"server": "223.5.5.5"`, `"server": "223.5.5.5", "domain_resolver": "dns-alidns"`},
+		{`"tag": "dns-alidns",
+        "server": "223.5.5.5",
+        "server_port": 443,
+        "path": "/dns-query",
+        "tls": {
+          "enabled": true
+        }`, `"tag": "dns-alidns",
+        "server": "223.5.5.5",
+        "server_port": 443,
+        "path": "/dns-query",
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.alidns.com"
+        }`},
 		{`"type": "direct"`, `"type": "direct", "domain_resolver":{"server":"dns-alidns","strategy":"prefer_ipv6"}`},
 		{`"type": "direct"`, `"type": "direct", "domain_strategy":"ipv6_only"`},
 		{`"level": "warn"`, `"level":"debug","level":"warn"`},

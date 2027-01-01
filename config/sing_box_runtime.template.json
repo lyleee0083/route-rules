@@ -34,8 +34,7 @@
         "server_port": 443,
         "path": "/dns-query",
         "tls": {
-          "enabled": true,
-          "server_name": "dns.alidns.com"
+          "enabled": true
         }
       },
       {
@@ -45,8 +44,7 @@
         "server_port": 443,
         "path": "/dns-query",
         "tls": {
-          "enabled": true,
-          "server_name": "cloudflare-dns.com"
+          "enabled": true
         },
         "detour": "PROXY"
       }
