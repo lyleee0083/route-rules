@@ -65,7 +65,7 @@ APNIC is identified as a source by Clang. See the [APNIC RIR statistics specific
 
 ## Transformation tools
 
-- [SagerNet/sing-box](https://github.com/SagerNet/sing-box/releases): the CLI compiles the final SRS files. The project output checker verifies that logical exception rules survive compilation.
+- [SagerNet/sing-box](https://github.com/SagerNet/sing-box/releases): the verified CLI identifies the current rule-set format, checks configurations and decompiles each SRS file. The [build helper](cmd/compile_rules/main.go) uses the Go module from the same release and commit for serialization. The module uses the [upstream license](https://github.com/SagerNet/sing-box/blob/6ce13cc0689d78a035b90d350103a7a5ac3f592c/LICENSE). The [build process](docs/architecture.md#runtime-verification) records its Go checksum in the job log. The runtime artifact excludes the helper and its dependencies.
 - [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo/releases): the CLI converts the mapped Aethersailor MRS files to text.
 - See [tool selection](upstream/records/README.md#tool-releases) and the [record manifest](upstream/records/manifest.json) for the verified versions, digests and source commits. Neither CLI ships in the runtime artifact.
 - The Go MRS reader uses [klauspost/compress](https://github.com/klauspost/compress) for Zstandard decoding. The dependency version and checksums are recorded in `go.mod` and `go.sum`. The dependency is licensed under [BSD-3-Clause](https://github.com/klauspost/compress/blob/v1.21.0/LICENSE).

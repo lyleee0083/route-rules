@@ -53,7 +53,7 @@ go run ./tools/geo_data_check
 
 ### 正式构建与下载
 
-构建使用[记录清单](upstream/records/manifest.json)中已校验的 sing-box Beta 和 Mihomo Alpha。详见[版本选择与校验](upstream/records/README.md#tool-releases)。
+构建使用[记录清单](upstream/records/manifest.json)中已校验的 sing-box Beta 和 Mihomo Alpha。每次同步时，规则源文件和 SRS 二进制文件都采用最新 Beta 的[当前规则格式](upstream/records/README.md#rule-format)。版本不一致会阻止发布。
 
 1. 在 [构建工作流](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml) 中选择 `sing-box` 分支的成功构建，确认校验、同步、提交和构建任务全部通过。
 2. 下载 `route_rules_<构建提交>_build_<运行 ID>_<尝试次数>`，核对工件名中的提交与 `build` 任务实际检出的提交。同步可能产生新提交。名称带 `review` 的工件是审查报告。运行工件保留 30 天。

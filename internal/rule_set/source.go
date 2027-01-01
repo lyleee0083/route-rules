@@ -102,16 +102,6 @@ func (v *values[T]) UnmarshalJSON(data []byte) error {
 }
 
 func Decode(data []byte, wantVersion int) (Document, error) {
-	return decode(data, wantVersion, false)
-}
-
-// DecodeCompiled accepts the format selected by the official compiler for
-// the matchers present in this file. Source inputs always require an exact match.
-func DecodeCompiled(data []byte, sourceVersion int) (Document, error) {
-	return decode(data, sourceVersion, true)
-}
-
-func decode(data []byte, wantVersion int, compiled bool) (Document, error) {
 	if !validSourceVersion(wantVersion) {
 		return Document{}, fmt.Errorf("invalid source rule-set version %d", wantVersion)
 	}
@@ -119,10 +109,7 @@ func decode(data []byte, wantVersion int, compiled bool) (Document, error) {
 	if err := json.Unmarshal(data, &d, json.RejectUnknownMembers(true)); err != nil {
 		return Document{}, err
 	}
-	if compiled && (d.Version < 2 || d.Version > wantVersion) {
-		return Document{}, fmt.Errorf("invalid compiled rule-set version %d for source %d", d.Version, wantVersion)
-	}
-	if !compiled && d.Version != wantVersion {
+	if d.Version != wantVersion {
 		return Document{}, fmt.Errorf("rule-set version %d, want %d", d.Version, wantVersion)
 	}
 	if err := d.Validate(); err != nil {

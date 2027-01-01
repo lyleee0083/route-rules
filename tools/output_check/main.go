@@ -456,12 +456,12 @@ type compilerInputs struct {
 
 // Decode each source and packaged rule set once. Only domain rejects may
 // contain logic. Keep each exclusion separate from its enclosing match.
-func readMatchers(file, tag string, version int, decode func([]byte, int) (ruleset.Document, error)) (ruleset.Sets, adblock.Layers, error) {
+func readMatchers(file, tag string, version int) (ruleset.Sets, adblock.Layers, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, nil, err
 	}
-	source, err := decode(data, version)
+	source, err := ruleset.Decode(data, version)
 	if err != nil {
 		return nil, nil, fmt.Errorf("parse %s: %w", file, err)
 	}
@@ -556,7 +556,7 @@ func loadFinalSets(dir string, refs []setReference, expected adblock.Layers, ver
 		if err := decompile(input, output); err != nil {
 			return nil, fmt.Errorf("decompile %s: %w", input, err)
 		}
-		set, layers, err := readMatchers(output, ref.Tag, version, ruleset.DecodeCompiled)
+		set, layers, err := readMatchers(output, ref.Tag, version)
 		if err != nil {
 			return nil, err
 		}
@@ -582,7 +582,7 @@ func loadSourceSets(dir string, version int) (*compilerInputs, error) {
 	inputs := &compilerInputs{sets: make(map[string]ruleset.Sets, len(expected))}
 	for name, src := range expected {
 		path := filepath.Join(dir, name)
-		set, layers, err := readMatchers(path, src.Tag, version, ruleset.Decode)
+		set, layers, err := readMatchers(path, src.Tag, version)
 		if err != nil {
 			return nil, err
 		}

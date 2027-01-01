@@ -51,7 +51,7 @@ func TestRejectMalformedSource(t *testing.T) {
 	}
 }
 
-func TestSourceAndCompiledVersions(t *testing.T) {
+func TestRuleSetVersions(t *testing.T) {
 	for _, raw := range []string{`{}`, `{"version":4}`, `{"version":256}`, `{"version":5,"version":6}`, `{"version":"5"}`, `{"version":5}{}`} {
 		if _, err := sourceVersion([]byte(raw), "version"); err == nil {
 			t.Errorf("accepted probe %s", raw)
@@ -82,9 +82,6 @@ func TestSourceAndCompiledVersions(t *testing.T) {
 		}
 		if _, err := Decode(raw, next); (err == nil) != (version == next) {
 			t.Errorf("source %d: %v", version, err)
-		}
-		if _, err := DecodeCompiled(raw, next); (err == nil) != (version >= 2 && version <= next) {
-			t.Errorf("binary %d: %v", version, err)
 		}
 		if _, err := doc.Encode(); (err == nil) != (version >= 5 && version <= 255) {
 			t.Errorf("encode %d: %v", version, err)

@@ -27,7 +27,7 @@ func TestRejectExpressionValidation(t *testing.T) {
 	}
 	t.Chdir(t.TempDir())
 	flattened := func(_, path string) error {
-		return os.WriteFile(path, []byte(`{"version":2,"rules":[{"domain_suffix":"example.org"}]}`), 0600)
+		return os.WriteFile(path, []byte(`{"version":5,"rules":[{"domain_suffix":"example.org"}]}`), 0600)
 	}
 	if _, err := loadFinalSets("config", []setReference{{Tag: tag}}, inputs.layers, 5, flattened); err == nil || !strings.Contains(err.Error(), "source expression") {
 		t.Fatalf("expected missing exception failure, got %v", err)
@@ -824,7 +824,7 @@ func TestRejectUnmodeledConditions(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"version":5,"rules":[{"domain":"example.org","port":123}]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readMatchers(file, "custom-direct-domain", 5, ruleset.Decode); err == nil {
+	if _, _, err := readMatchers(file, "custom-direct-domain", 5); err == nil {
 		t.Fatal("accepted conditional port rule")
 	}
 }
@@ -995,7 +995,7 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 	source := ruleset.NewSets()
 	source["port"]["123"] = struct{}{}
 	for _, port := range []string{"123", "456"} {
-		b := []byte(`{"version":2,"rules":[{"port":` + port + `}]}`)
+		b := []byte(`{"version":5,"rules":[{"port":` + port + `}]}`)
 		if err := os.WriteFile(input, b, 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -1006,6 +1006,15 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 		err = checkPolicySets(map[string]ruleset.Sets{tag: source}, got)
 		if (err == nil) != (port == "123") {
 			t.Fatalf("port %s: %v", port, err)
+		}
+	}
+	for _, version := range []string{"2", "4", "6"} {
+		raw := []byte(`{"version":` + version + `,"rules":[{"port":123}]}`)
+		if err := os.WriteFile(input, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadFinalSets("config", refs, nil, 5, decode); err == nil || !strings.Contains(err.Error(), "rule-set version") {
+			t.Errorf("expected version mismatch for SRS version %s, got %v", version, err)
 		}
 	}
 	if _, err := loadFinalSets("config", refs, nil, 5, func(string, string) error { return nil }); err == nil {
