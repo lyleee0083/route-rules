@@ -92,7 +92,7 @@ func TestValidateArtifactRejectsWindowsReservedAndTrailingDotPaths(t *testing.T)
 
 func TestValidateArtifactRejectsTooManyEntries(t *testing.T) {
 	root := makeArtifact(t)
-	for i := 0; i <= maxArtifactEntries; i++ {
+	for i := range maxArtifactEntries + 1 {
 		writeArtifactFile(t, root, filepath.Join("data", "file-"+strconv.Itoa(i)), "x")
 	}
 

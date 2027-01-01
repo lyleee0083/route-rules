@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	ruleset "github.com/lyleee0083/route-rules/internal/rule_set"
+	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
 func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testing.T) {

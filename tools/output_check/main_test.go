@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/lyleee0083/route-rules/internal/policy"
-	ruleset "github.com/lyleee0083/route-rules/internal/rule_set"
+	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
 func TestRejectExpressionValidation(t *testing.T) {
@@ -1031,6 +1031,7 @@ func TestRejectRedundantCompilerInputs(t *testing.T) {
 		"custom-direct-domain": `[{"domain_suffix":"example.org"},{"domain":"mail.example.org"}]`,
 		"custom-direct-ip":     `[{"ip_cidr":["192.0.2.0/24","192.0.2.1/32"]}]`,
 		"custom-direct-port":   `[{"port_range":["120:125","124:129"]}]`,
+		"custom-proxy-port":    `[{"port_range":["120:125","126:129"]}]`,
 	} {
 		write(tag, rules)
 		if _, err := loadSourceSets(dir, 5); err == nil || !strings.Contains(err.Error(), tag) {
