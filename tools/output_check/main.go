@@ -96,7 +96,10 @@ type runtimeConfig struct {
 	LogLevel           string `yaml:"log-level"`
 	ExternalController string `yaml:"external-controller"`
 	ExternalUI         string `yaml:"external-ui"`
-	Tun                struct {
+	Profile            struct {
+		StoreSelected *bool `yaml:"store-selected"`
+	} `yaml:"profile"`
+	Tun struct {
 		Enable              bool     `yaml:"enable"`
 		AutoRoute           bool     `yaml:"auto-route"`
 		StrictRoute         bool     `yaml:"strict-route"`
@@ -106,6 +109,8 @@ type runtimeConfig struct {
 		Inet6Address        []string `yaml:"inet6-address"`
 	} `yaml:"tun"`
 	DNS struct {
+		UseHosts              *bool                `yaml:"use-hosts"`
+		UseSystemHosts        *bool                `yaml:"use-system-hosts"`
 		Enable                bool                 `yaml:"enable"`
 		IPv6                  *bool                `yaml:"ipv6"`
 		EnhancedMode          string               `yaml:"enhanced-mode"`
@@ -239,6 +244,12 @@ func check(artifactDir, mihomoBin, sourceDir, examplesPath string) error {
 }
 
 func checkRuntime(config runtimeConfig) error {
+	if config.Profile.StoreSelected == nil || *config.Profile.StoreSelected {
+		return errors.New("explicitly disable storing selected proxies to use the configured default on every startup")
+	}
+	if config.DNS.UseHosts == nil || *config.DNS.UseHosts || config.DNS.UseSystemHosts == nil || *config.DNS.UseSystemHosts {
+		return errors.New("explicitly disable hosts and system hosts resolution")
+	}
 	if config.Mode != "rule" {
 		return fmt.Errorf("mode = %q, want rule", config.Mode)
 	}

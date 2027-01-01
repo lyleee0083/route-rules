@@ -508,3 +508,28 @@ func TestRejectRedundantAndLinkedCompilerInputs(t *testing.T) {
 		}
 	})
 }
+
+func TestRuntimeRequiresStatelessSelectionAndNoHosts(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*runtimeConfig)
+	}{
+		{"missing selection setting", func(c *runtimeConfig) { c.Profile.StoreSelected = nil }},
+		{"stored selection", func(c *runtimeConfig) { v := true; c.Profile.StoreSelected = &v }},
+		{"missing hosts setting", func(c *runtimeConfig) { c.DNS.UseHosts = nil }},
+		{"hosts enabled", func(c *runtimeConfig) { v := true; c.DNS.UseHosts = &v }},
+		{"missing system hosts setting", func(c *runtimeConfig) { c.DNS.UseSystemHosts = nil }},
+		{"system hosts enabled", func(c *runtimeConfig) { v := true; c.DNS.UseSystemHosts = &v }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := makeReferenceFixture(t)
+			if err := checkRuntime(c); err != nil {
+				t.Fatal(err)
+			}
+			tc.change(&c)
+			if checkRuntime(c) == nil {
+				t.Fatal("accepted changed selection or hosts policy")
+			}
+		})
+	}
+}
