@@ -1,10 +1,10 @@
 {
   "schema_version": 5,
   "tools": {
-    "mihomo": "alpha-59d8e46"
+    "mihomo": "alpha-5b0deda"
   },
   "tool_sha256": {
-    "mihomo": "a24aeb37bbfe70ef0fd600327a06ecfe23c0d731b84fda8d215a5263688edf40"
+    "mihomo": "2befbad8f13b88163a9fa3a969f3b4a70d4bbc8105c0d671b6ea699000b2a44f"
   },
   "source_revisions": {
     "217_heidai": "7c49124321bf00cea13c5499fa7cb61e0a88d756",
