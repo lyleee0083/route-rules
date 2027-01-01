@@ -1,21 +1,21 @@
 {
   "release": {
-    "tag": "202612302203",
+    "tag": "202612312203",
     "sha256": {
-      "geoip.dat": "ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
-      "geosite.dat": "e54bde4aa4815a0c31c1ce3d56b2c7a4d92bc91fe11156c61d99b644db9f6322"
+      "geoip.dat": "3886f20a9b8bc0f3e0eddac56b400f6d2a8ea1b31a2537d59e9872ae7826070d",
+      "geosite.dat": "908330c5c5a0febb2049a21e38399638171241d2f8ddd8b8b71f42acad227243"
     }
   },
   "category_counts": {
     "geoip": 261,
-    "geosite": 1577
+    "geosite": 1580
   },
   "mapped_categories": [
     {
       "source": "GEOIP:cn",
       "action": "direct",
-      "matcher_count": 4111,
-      "sha256": "bc4ff13dda7b864b159b98702bfa02a4a883bed450d5db63a84d5852c44c749f"
+      "matcher_count": 4102,
+      "sha256": "d56b2bf3dfef3b6d60ef878bb8b349b46c20953255c4a67c667466084497f37e"
     },
     {
       "source": "GEOIP:facebook",
@@ -26,8 +26,8 @@
     {
       "source": "GEOIP:google",
       "action": "proxy",
-      "matcher_count": 3048,
-      "sha256": "6ecd11e0e1dfbbc1e0cea87ec67112524b8061767ff82c61fc8fe10cbd17a901"
+      "matcher_count": 3036,
+      "sha256": "92dffa721d9374fda7b7b28e461953005f6f43b054a649c62e5e3734ad2bb7ff"
     },
     {
       "source": "GEOIP:netflix",
@@ -181,8 +181,8 @@
       },
       "source": "GEOSITE:category-games",
       "action": "proxy",
-      "matcher_count": 1161,
-      "sha256": "294f6f8c0664374d7e3308a44c936de7be2725ac57ffd2dd3b1e215b3b2fd6af"
+      "matcher_count": 1163,
+      "sha256": "7411451763b9c37a32c0f752ddb6d45255a15e17efaef3a68f71e491f07f2ec0"
     },
     {
       "excluded_by_selector": {
@@ -236,8 +236,8 @@
       },
       "source": "GEOSITE:cn",
       "action": "direct",
-      "matcher_count": 108481,
-      "sha256": "93e8840aec2317cdfcd6af2a65b7ac9049012ba2edb80e8fb286fc30d73ee482"
+      "matcher_count": 108528,
+      "sha256": "35f3789edcc224f4577a42b56ad5c39b65a653000fa6c38d2eb0a1d7a340ca22"
     },
     {
       "source": "GEOSITE:discord",
@@ -297,8 +297,8 @@
       },
       "source": "GEOSITE:geolocation-!cn",
       "action": "proxy",
-      "matcher_count": 17793,
-      "sha256": "641f9628335c6f43caf0b915c30c7da6d351ace30f1aa0696c6fe93d717fbd92"
+      "matcher_count": 17794,
+      "sha256": "8f78287516e8501b04564dcad7ad0b035dcbaf9eb39706870425a6248eed8dee"
     },
     {
       "source": "GEOSITE:gfw",

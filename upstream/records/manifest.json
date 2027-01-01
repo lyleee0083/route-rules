@@ -1,16 +1,16 @@
 {
   "schema_version": 3,
   "tools": {
-    "mihomo": "alpha-b461ca1",
+    "mihomo": "alpha-65f9593",
     "sing-box": "1.15.0-beta.8"
   },
   "tool_sha256": {
-    "mihomo": "b9f41a4f93ac3c12cbf6fc35f36d568b54611b66b0dc739fd3dd69c4b75388b2",
+    "mihomo": "7bf7a17556127c259f658c1c3d0d61c63fa96b52cbd543dee2d83409c96015e0",
     "sing-box": "565c84e44c24af3e4f6c8c6cf8cf747e035ba15b1e99048042e24556a3e27eb7"
   },
   "source_revisions": {
     "217_heidai": "7c49124321bf00cea13c5499fa7cb61e0a88d756",
-    "aether_sailor": "81346c1b204c417e52d81a144c90cdbdc13c9003"
+    "aether_sailor": "d3b841ad6db0612ac11da17083dcf263af6aec0b"
   },
   "source_records": {
     "upstream/data/217_heidai/ad_block_dns.txt": [
@@ -81,8 +81,8 @@
     },
     {
       "path": "upstream/data/aether_sailor/rule/custom_direct_domain.mrs",
-      "size_bytes": 12266,
-      "sha256": "6101d7d88e58e8a62bc92205b47056209c33bd98e65e107d97dbb242269d526e"
+      "size_bytes": 12051,
+      "sha256": "b54f7622b08afdd2838f72623789afb983da421c8ec19ff18ffa803b57209aab"
     },
     {
       "path": "upstream/data/aether_sailor/rule/custom_port_direct.yaml",
@@ -116,18 +116,18 @@
     },
     {
       "path": "upstream/data/loyal_soldier/geo_ip.dat",
-      "size_bytes": 16857557,
-      "sha256": "ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc"
+      "size_bytes": 16876236,
+      "sha256": "3886f20a9b8bc0f3e0eddac56b400f6d2a8ea1b31a2537d59e9872ae7826070d"
     },
     {
       "path": "upstream/data/loyal_soldier/geo_site.dat",
-      "size_bytes": 12793318,
-      "sha256": "e54bde4aa4815a0c31c1ce3d56b2c7a4d92bc91fe11156c61d99b644db9f6322"
+      "size_bytes": 12809940,
+      "sha256": "908330c5c5a0febb2049a21e38399638171241d2f8ddd8b8b71f42acad227243"
     },
     {
       "path": "upstream/data/loyal_soldier/release.json",
       "size_bytes": 218,
-      "sha256": "b736ec6e709c9e29ade6122c4573ed1ead5c2dea56cd581a1724ed631523a658"
+      "sha256": "3c41ce9631ea858f818e1b3cab2693e1790f7b4b6aeac147b36127930bc4b0b1"
     }
   ],
   "records": [
@@ -163,8 +163,8 @@
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_direct_domain.json",
-      "size_bytes": 39652,
-      "sha256": "0212d9b378bf2953f11385526102b0a45a6ebe23686c7707f3968c0d863a9e39"
+      "size_bytes": 39693,
+      "sha256": "1daca24cf5d3300fde15d4deab1a653d8e9bcabf1a1085734192ee9f0639efe3"
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_port_direct.json",
@@ -188,13 +188,13 @@
     },
     {
       "path": "upstream/records/build/route_upstream_direct_source.json",
-      "size_bytes": 2796799,
-      "sha256": "fee4962ea0a2e3ef8f1a1d8aa278ddb0ad06ce9c8cc02ca4766088a9950fbc5e"
+      "size_bytes": 2797741,
+      "sha256": "1e39515b336c076f7e050bcb34429c5be4069929195215ac96f28190cb6b0012"
     },
     {
       "path": "upstream/records/build/route_upstream_proxy_source.json",
-      "size_bytes": 783185,
-      "sha256": "7b272482b012e970e5b14792ad9ca06ab189adcd1e44f7d789cd3be106abd9dc"
+      "size_bytes": 782912,
+      "sha256": "af55341d8a2871e7d37ffcbe0f16fec642e496ebe7feb124c66402ba52952feb"
     },
     {
       "path": "upstream/records/clang/all_cn.txt",
@@ -209,17 +209,17 @@
     {
       "path": "upstream/records/loyal_soldier/geo_data_content_snapshot.json",
       "size_bytes": 12989,
-      "sha256": "0ee1e2644b4de5562acf2639885b48e7b272b85fc3be34aff345123de07e6bf2"
+      "sha256": "ebd92ca662820d938f87cf92098ca5df1fc5389880cb46759343cd9801e95c5f"
     },
     {
       "path": "upstream/records/loyal_soldier/geo_ip.jsonl",
-      "size_bytes": 49500371,
-      "sha256": "3d34073b2b58e2f98e6d4538209f6af9ee00e18be4584d03461a3058f0627c59"
+      "size_bytes": 49560168,
+      "sha256": "5037587b50fd6b2645a222c6c201527601ff7a81d1b1f1c1e5e4e23718cb23dd"
     },
     {
       "path": "upstream/records/loyal_soldier/geo_site.jsonl",
-      "size_bytes": 45954622,
-      "sha256": "3fe1388e952059e37ccb612d17633fe2b15dce8253ca1006760628134578b406"
+      "size_bytes": 46016876,
+      "sha256": "09cf4792ebadc053556300719713e3a0f34456d3ce17f7df3c613c0ae10ea92c"
     }
   ]
 }
