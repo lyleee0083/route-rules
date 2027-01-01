@@ -333,6 +333,26 @@ func TestCommittedCustomRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, host := range []string{
+		"gvod.aiseejapp.atianqi.com", "stat.pandora.xiaomi.com",
+		"upgrade.mishop.pandora.xiaomi.com", "logonext.tv.kuyun.com",
+		"config.kuyun.com", "mishop.pandora.xiaomi.com", "dvb.pandora.xiaomi.com",
+		"api.ad.xiaomi.com", "de.pandora.xiaomi.com", "data.mistat.xiaomi.com",
+		"jellyfish.pandora.xiaomi.com", "gallery.pandora.xiaomi.com",
+		"o2o.api.xiaomi.com", "bss.pandora.xiaomi.com",
+	} {
+		if _, ok := groups["custom-reject"]["domain"][host]; !ok {
+			t.Errorf("missing custom reject domain %s", host)
+		}
+	}
+	for _, cidr := range []string{
+		"149.154.160.0/20", "67.198.55.0/24", "91.108.4.0/22",
+		"91.108.56.0/22", "109.239.140.0/24",
+	} {
+		if _, ok := groups["custom-proxy"]["ip_cidr"][cidr]; !ok {
+			t.Errorf("missing custom proxy CIDR %s", cidr)
+		}
+	}
 	var cases []domainCase
 	for _, host := range []string{
 		"tv.apple.com", "play.tv.apple.com", "tv.applemusic.com",
