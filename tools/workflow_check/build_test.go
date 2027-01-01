@@ -140,6 +140,7 @@ func TestMihomoBuildAndValidationGates(t *testing.T) {
 		`mihomo="${MIHOMO_BIN:?Set MIHOMO_BIN to the verified Mihomo executable}"`,
 		`jq -er '.tools["mihomo"]' upstream/records/manifest.json`,
 		`"$mihomo" convert-ruleset "$behavior" text "$src" "$artifact_dir/config/$stem.mrs"`,
+		`cp "$src" "$artifact_dir/config/$stem.yaml"`,
 		`"$mihomo" -t -d "$examples_home" -f config/mihomo_outbound_examples.yaml`,
 		`"$mihomo" -t -d "$artifact_dir" -f "$runtime"`,
 		`go run ./tools/output_check`,

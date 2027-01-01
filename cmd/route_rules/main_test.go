@@ -161,11 +161,11 @@ func TestGenerateKeepsSourcePriorityAndRendersTemplate(t *testing.T) {
 			t.Errorf("unexpected provider input %+v (want count %d)", item, wantCounts[spec.Name])
 		}
 	}
-	portBytes, err := os.ReadFile(filepath.Join(rulesDir, "upstream_direct_port.txt"))
+	portBytes, err := os.ReadFile(filepath.Join(rulesDir, "upstream_direct_port.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	gotPorts, err := ruleset.DecodeClassicalText(portBytes)
+	gotPorts, err := ruleset.DecodeClassicalYAML(portBytes)
 	if err != nil {
 		t.Fatal(err)
 	}

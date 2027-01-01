@@ -78,27 +78,56 @@ func TestMihomoTextCodecs(t *testing.T) {
 
 	clsDom := NewSets()
 	clsDom.Add("domain_keyword", "track.")
-	clsDom.Add("domain_regex", `^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	rawClsDom, n, err := EncodeClassicalDomainText(clsDom)
+	clsDom.Add("domain_regex", `^[a-z]([a-z0-9'-]{0,61}[a-z0-9])?$`)
+	rawClsDom, n, err := EncodeClassicalDomainYAML(clsDom)
 	if err != nil || n != 2 {
-		t.Fatalf("EncodeClassicalDomainText = %q, %d, %v", rawClsDom, n, err)
+		t.Fatalf("EncodeClassicalDomainYAML = %q, %d, %v", rawClsDom, n, err)
 	}
-	gotClsDom, err := DecodeClassicalText(rawClsDom)
+	wantClsDom := "payload:\n  - 'DOMAIN-KEYWORD,track.'\n  - 'DOMAIN-REGEX,^[a-z]([a-z0-9''-]{0,61}[a-z0-9])?$'\n"
+	if string(rawClsDom) != wantClsDom {
+		t.Fatalf("EncodeClassicalDomainYAML = %q, want %q", rawClsDom, wantClsDom)
+	}
+	gotClsDom, err := DecodeClassicalYAML(rawClsDom)
 	if err != nil || !reflect.DeepEqual(gotClsDom, clsDom) {
-		t.Fatalf("DecodeClassicalText(domain) = %v, %v", gotClsDom, err)
+		t.Fatalf("DecodeClassicalYAML(domain) = %v, %v", gotClsDom, err)
 	}
 
 	clsPort := NewSets()
 	clsPort.Add("source_port", "41641")
 	clsPort.Add("port", "123")
 	clsPort.Add("port_range", "1:52")
-	rawClsPort, n, err := EncodeClassicalPortText(clsPort)
-	if err != nil || n != 3 || string(rawClsPort) != "SRC-PORT,41641\nDST-PORT,123\nDST-PORT,1-52\n" {
-		t.Fatalf("EncodeClassicalPortText = %q, %d, %v", rawClsPort, n, err)
+	rawClsPort, n, err := EncodeClassicalPortYAML(clsPort)
+	wantClsPort := "payload:\n  - 'SRC-PORT,41641'\n  - 'DST-PORT,123'\n  - 'DST-PORT,1-52'\n"
+	if err != nil || n != 3 || string(rawClsPort) != wantClsPort {
+		t.Fatalf("EncodeClassicalPortYAML = %q, %d, %v", rawClsPort, n, err)
 	}
-	gotClsPort, err := DecodeClassicalText(rawClsPort)
+	gotClsPort, err := DecodeClassicalYAML(rawClsPort)
 	if err != nil || !reflect.DeepEqual(gotClsPort, clsPort) {
-		t.Fatalf("DecodeClassicalText(port) = %v, %v", gotClsPort, err)
+		t.Fatalf("DecodeClassicalYAML(port) = %v, %v", gotClsPort, err)
+	}
+
+	rawLogic, err := EncodeClassicalLinesYAML([]string{"AND,((DOMAIN-SUFFIX,b.example),(DOMAIN-KEYWORD,k))", "AND,((DOMAIN-SUFFIX,a.example),(DOMAIN-KEYWORD,k))"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotLogic, err := DecodeYAMLPayload(rawLogic)
+	if err != nil || len(gotLogic) != 2 || gotLogic[0] != "AND,((DOMAIN-SUFFIX,a.example),(DOMAIN-KEYWORD,k))" {
+		t.Fatalf("DecodeYAMLPayload(logic) = %v, %v", gotLogic, err)
+	}
+
+	for _, badYAML := range []string{
+		"DST-PORT,123\n",
+		"payload:\n",
+		"rules:\n  - 'DST-PORT,123'\n",
+		"payload:\n  - >-\n    DST-PORT,123\n",
+		"payload:\n  - 'DST-PORT,123'\n  - 'DST-PORT,123'\n",
+		"payload:\n  - 'DST-PORT,123' \n",
+		"payload:\n  - 'DST-PORT,123'\r\n",
+		"\xef\xbb\xbfpayload:\n  - 'DST-PORT,123'\n",
+	} {
+		if _, err := DecodeClassicalYAML([]byte(badYAML)); err == nil {
+			t.Errorf("accepted malformed classical YAML %q", badYAML)
+		}
 	}
 
 	for _, bad := range []string{`a, b`, `a ,b`, ` lead`, `trail `} {

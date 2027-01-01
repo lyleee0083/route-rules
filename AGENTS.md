@@ -28,7 +28,7 @@ Start here on every task. Read this file in full through the final bold end mark
 
 ### Scope and reading order
 
-This repository builds matcher-only Mihomo rule providers (binary MRS and classical text) and a sanitized Mihomo TUN configuration. Start at `AGENTS.md`. The task procedures live in [docs/rules/](docs/rules/).
+This repository builds matcher-only Mihomo rule providers (binary MRS and classical YAML) and a sanitized Mihomo TUN configuration. Start at `AGENTS.md`. The task procedures live in [docs/rules/](docs/rules/).
 
 Before changing the project, inspect the branch, commit and complete working tree. Then read these documents in order.
 

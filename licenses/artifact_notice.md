@@ -19,4 +19,4 @@ These statements do not grant third-party rights or change the GPL-2.0 license f
 
 ## Transformations
 
-The project converts, normalizes, filters, and combines the selected data into matcher-only Mihomo rule providers (binary `.mrs` and classical `.txt`). Route actions are assigned in the accompanying YAML configuration. Source attribution, policy mappings, and transformation details are available in the [repository notice](https://github.com/lyleee0083/route-rules/blob/mihomo/upstream_notice.md).
+The project converts, normalizes, filters, and combines the selected data into matcher-only Mihomo rule providers (binary `.mrs` and classical `.yaml`). Route actions are assigned in the accompanying YAML configuration. Source attribution, policy mappings, and transformation details are available in the [repository notice](https://github.com/lyleee0083/route-rules/blob/mihomo/upstream_notice.md).

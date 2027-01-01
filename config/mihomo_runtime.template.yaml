@@ -109,8 +109,8 @@ rule-providers:
   custom-reject-domain-classical:
     type: file
     behavior: classical
-    format: text
-    path: config/custom_reject_domain_classical.txt
+    format: yaml
+    path: config/custom_reject_domain_classical.yaml
   custom-reject-ip:
     type: file
     behavior: ipcidr
@@ -119,8 +119,8 @@ rule-providers:
   custom-reject-port:
     type: file
     behavior: classical
-    format: text
-    path: config/custom_reject_port.txt
+    format: yaml
+    path: config/custom_reject_port.yaml
   custom-direct-domain:
     type: file
     behavior: domain
@@ -129,8 +129,8 @@ rule-providers:
   custom-direct-domain-classical:
     type: file
     behavior: classical
-    format: text
-    path: config/custom_direct_domain_classical.txt
+    format: yaml
+    path: config/custom_direct_domain_classical.yaml
   custom-direct-ip:
     type: file
     behavior: ipcidr
@@ -139,8 +139,8 @@ rule-providers:
   custom-direct-port:
     type: file
     behavior: classical
-    format: text
-    path: config/custom_direct_port.txt
+    format: yaml
+    path: config/custom_direct_port.yaml
   custom-proxy-domain:
     type: file
     behavior: domain
@@ -149,8 +149,8 @@ rule-providers:
   custom-proxy-domain-classical:
     type: file
     behavior: classical
-    format: text
-    path: config/custom_proxy_domain_classical.txt
+    format: yaml
+    path: config/custom_proxy_domain_classical.yaml
   custom-proxy-ip:
     type: file
     behavior: ipcidr
@@ -159,8 +159,8 @@ rule-providers:
   custom-proxy-port:
     type: file
     behavior: classical
-    format: text
-    path: config/custom_proxy_port.txt
+    format: yaml
+    path: config/custom_proxy_port.yaml
   upstream-reject-domain:
     type: file
     behavior: domain
@@ -179,8 +179,8 @@ rule-providers:
   upstream-reject-domain-exception-direct-classical:
     type: file
     behavior: classical
-    format: text
-    path: config/upstream_reject_domain_exception_direct_classical.txt
+    format: yaml
+    path: config/upstream_reject_domain_exception_direct_classical.yaml
   upstream-reject-domain-important:
     type: file
     behavior: domain
@@ -199,8 +199,8 @@ rule-providers:
   upstream-reject-domain-important-exception-direct-classical:
     type: file
     behavior: classical
-    format: text
-    path: config/upstream_reject_domain_important_exception_direct_classical.txt
+    format: yaml
+    path: config/upstream_reject_domain_important_exception_direct_classical.yaml
   upstream-direct-domain:
     type: file
     behavior: domain
@@ -209,8 +209,8 @@ rule-providers:
   upstream-direct-domain-classical:
     type: file
     behavior: classical
-    format: text
-    path: config/upstream_direct_domain_classical.txt
+    format: yaml
+    path: config/upstream_direct_domain_classical.yaml
   upstream-proxy-domain:
     type: file
     behavior: domain
@@ -219,8 +219,8 @@ rule-providers:
   upstream-proxy-domain-classical:
     type: file
     behavior: classical
-    format: text
-    path: config/upstream_proxy_domain_classical.txt
+    format: yaml
+    path: config/upstream_proxy_domain_classical.yaml
   upstream-reject-ip:
     type: file
     behavior: ipcidr
@@ -239,8 +239,8 @@ rule-providers:
   upstream-direct-port:
     type: file
     behavior: classical
-    format: text
-    path: config/upstream_direct_port.txt
+    format: yaml
+    path: config/upstream_direct_port.yaml
 
 rules:
   - IP-CIDR6,::/0,REJECT,no-resolve

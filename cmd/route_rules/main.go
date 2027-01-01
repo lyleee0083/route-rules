@@ -138,7 +138,7 @@ func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath
 		if err != nil {
 			return stats, fmt.Errorf("prepare %s: %w", spec.Name, err)
 		}
-		path := filepath.Join(rulesOutputDir, spec.Stem+".txt")
+		path := filepath.Join(rulesOutputDir, spec.InputFileName())
 		if err := pathcheck.WriteFile(path, data); err != nil {
 			return stats, fmt.Errorf("write %s: %w", spec.Name, err)
 		}
@@ -172,9 +172,10 @@ func encodeProviderInput(spec policy.ProviderSpec, groups map[string]ruleset.Set
 		return ruleset.EncodeDomainText(excDom[spec.Layer])
 	case "dns-exception-direct-classical":
 		lines := excCls[spec.Layer]
-		return ruleset.EncodeLines(lines), len(lines), nil
+		data, err := ruleset.EncodeClassicalLinesYAML(lines)
+		return data, len(lines), err
 	case "classical":
-		return ruleset.EncodeClassicalDomainText(groups[spec.Group])
+		return ruleset.EncodeClassicalDomainYAML(groups[spec.Group])
 	case "primary":
 		switch spec.Family {
 		case "domain":
@@ -182,7 +183,7 @@ func encodeProviderInput(spec policy.ProviderSpec, groups map[string]ruleset.Set
 		case "ip":
 			return ruleset.EncodeIPCIDRText(groups[spec.Group])
 		case "port":
-			return ruleset.EncodeClassicalPortText(groups[spec.Group])
+			return ruleset.EncodeClassicalPortYAML(groups[spec.Group])
 		}
 	}
 	return nil, 0, fmt.Errorf("unsupported provider spec %+v", spec)

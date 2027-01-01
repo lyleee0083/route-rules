@@ -64,13 +64,14 @@ while IFS=$'\t' read -r name stem behavior format count; do
   if [[ "$count" == 0 ]]; then
     continue
   fi
-  src="$build_work/rule_sets/$stem.txt"
   case "$format" in
     mrs)
+      src="$build_work/rule_sets/$stem.txt"
       "$mihomo" convert-ruleset "$behavior" text "$src" "$artifact_dir/config/$stem.mrs"
       ;;
-    text)
-      cp "$src" "$artifact_dir/config/$stem.txt"
+    yaml)
+      src="$build_work/rule_sets/$stem.yaml"
+      cp "$src" "$artifact_dir/config/$stem.yaml"
       ;;
     *)
       echo "Unsupported provider format: $format" >&2

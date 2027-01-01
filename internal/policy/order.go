@@ -55,7 +55,7 @@ type ProviderSpec struct {
 	Name     string
 	Stem     string
 	Behavior string // "domain", "ipcidr", "classical"
-	Format   string // "mrs", "text"
+	Format   string // "mrs", "yaml"
 	Group    string // action group (e.g. "custom-direct", "upstream-reject")
 	Family   string // "domain", "ip", "port"
 	Role     string // "primary", "classical", "reject-layer", "dns-exception-direct", "dns-exception-direct-classical"
@@ -66,6 +66,16 @@ type ProviderSpec struct {
 func (p ProviderSpec) FileName() string {
 	if p.Format == "mrs" {
 		return p.Stem + ".mrs"
+	}
+	return p.Stem + ".yaml"
+}
+
+// InputFileName returns the intermediate file name under work/rule_sets/.
+// MRS providers compile from plain text inputs; classical providers write
+// packaged YAML directly.
+func (p ProviderSpec) InputFileName() string {
+	if p.Format == "yaml" {
+		return p.Stem + ".yaml"
 	}
 	return p.Stem + ".txt"
 }
@@ -99,30 +109,30 @@ func Providers() []ProviderSpec {
 	for _, action := range actions {
 		group := "custom-" + action
 		add(group+"-domain", "domain", "mrs", group, "domain", "primary", 0)
-		add(group+"-domain-classical", "classical", "text", group, "domain", "classical", 0)
+		add(group+"-domain-classical", "classical", "yaml", group, "domain", "classical", 0)
 		add(group+"-ip", "ipcidr", "mrs", group, "ip", "primary", 0)
-		add(group+"-port", "classical", "text", group, "port", "primary", 0)
+		add(group+"-port", "classical", "yaml", group, "port", "primary", 0)
 	}
 	layers := RejectLayerNames()
 	add(layers[0], "domain", "mrs", "upstream-reject", "domain", "reject-layer", 0)
 	add(layers[1], "domain", "mrs", "upstream-reject", "domain", "reject-layer", 1)
 	add(layers[1]+"-direct", "domain", "mrs", "upstream-reject", "domain", "dns-exception-direct", 1)
-	add(layers[1]+"-direct-classical", "classical", "text", "upstream-reject", "domain", "dns-exception-direct-classical", 1)
+	add(layers[1]+"-direct-classical", "classical", "yaml", "upstream-reject", "domain", "dns-exception-direct-classical", 1)
 	add(layers[2], "domain", "mrs", "upstream-reject", "domain", "reject-layer", 2)
 	add(layers[3], "domain", "mrs", "upstream-reject", "domain", "reject-layer", 3)
 	add(layers[3]+"-direct", "domain", "mrs", "upstream-reject", "domain", "dns-exception-direct", 3)
-	add(layers[3]+"-direct-classical", "classical", "text", "upstream-reject", "domain", "dns-exception-direct-classical", 3)
+	add(layers[3]+"-direct-classical", "classical", "yaml", "upstream-reject", "domain", "dns-exception-direct-classical", 3)
 
 	add("upstream-direct-domain", "domain", "mrs", "upstream-direct", "domain", "primary", 0)
-	add("upstream-direct-domain-classical", "classical", "text", "upstream-direct", "domain", "classical", 0)
+	add("upstream-direct-domain-classical", "classical", "yaml", "upstream-direct", "domain", "classical", 0)
 	add("upstream-proxy-domain", "domain", "mrs", "upstream-proxy", "domain", "primary", 0)
-	add("upstream-proxy-domain-classical", "classical", "text", "upstream-proxy", "domain", "classical", 0)
+	add("upstream-proxy-domain-classical", "classical", "yaml", "upstream-proxy", "domain", "classical", 0)
 
 	add("upstream-reject-ip", "ipcidr", "mrs", "upstream-reject", "ip", "primary", 0)
 	add("upstream-direct-ip", "ipcidr", "mrs", "upstream-direct", "ip", "primary", 0)
 	add("upstream-proxy-ip", "ipcidr", "mrs", "upstream-proxy", "ip", "primary", 0)
 
-	add("upstream-direct-port", "classical", "text", "upstream-direct", "port", "primary", 0)
+	add("upstream-direct-port", "classical", "yaml", "upstream-direct", "port", "primary", 0)
 	return specs
 }
 

@@ -1,6 +1,7 @@
 package ruleset
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -8,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"go.yaml.in/yaml/v4"
 )
 
 // EncodeDomainText formats exact domains and inclusive suffixes for Mihomo's
@@ -103,9 +106,9 @@ func DecodeIPCIDRText(data []byte, allowMerged bool) (Sets, error) {
 	return set, nil
 }
 
-// EncodeClassicalDomainText formats domain_keyword and domain_regex matchers
-// for a Mihomo classical text rule provider.
-func EncodeClassicalDomainText(s Sets) ([]byte, int, error) {
+// EncodeClassicalDomainYAML formats domain_keyword and domain_regex matchers
+// for a Mihomo classical YAML rule provider.
+func EncodeClassicalDomainYAML(s Sets) ([]byte, int, error) {
 	var lines []string
 	for _, value := range slices.Sorted(maps.Keys(s["domain_keyword"])) {
 		if _, err := Normalize("domain_keyword", value); err != nil {
@@ -125,12 +128,16 @@ func EncodeClassicalDomainText(s Sets) ([]byte, int, error) {
 		}
 		lines = append(lines, "DOMAIN-REGEX,"+value)
 	}
-	return joinLines(lines), len(lines), nil
+	data, err := EncodeYAMLPayload(lines)
+	if err != nil {
+		return nil, 0, err
+	}
+	return data, len(lines), nil
 }
 
-// EncodeClassicalPortText formats source and destination port matchers for a
-// Mihomo classical text rule provider.
-func EncodeClassicalPortText(s Sets) ([]byte, int, error) {
+// EncodeClassicalPortYAML formats source and destination port matchers for a
+// Mihomo classical YAML rule provider.
+func EncodeClassicalPortYAML(s Sets) ([]byte, int, error) {
 	var lines []string
 	addPorts := func(kind, ruleType string) error {
 		ports := make([]uint16, 0, len(s[kind]))
@@ -180,13 +187,103 @@ func EncodeClassicalPortText(s Sets) ([]byte, int, error) {
 	if err := addRanges("port_range", "DST-PORT"); err != nil {
 		return nil, 0, err
 	}
-	return joinLines(lines), len(lines), nil
+	data, err := EncodeYAMLPayload(lines)
+	if err != nil {
+		return nil, 0, err
+	}
+	return data, len(lines), nil
 }
 
-// DecodeClassicalText parses a Mihomo classical text rule provider containing
+// EncodeClassicalLinesYAML writes sorted classical logic lines as a single-line
+// Mihomo YAML payload document.
+func EncodeClassicalLinesYAML(lines []string) ([]byte, error) {
+	sorted := slices.Clone(lines)
+	slices.Sort(sorted)
+	return EncodeYAMLPayload(sorted)
+}
+
+// EncodeYAMLPayload encodes rule entries as a Mihomo `format: yaml` provider
+// (`payload:` followed by one single-quoted scalar entry per line so Mihomo's
+// line-by-line YAML parser cannot wrap or silently skip any entry).
+func EncodeYAMLPayload(lines []string) ([]byte, error) {
+	if len(lines) == 0 {
+		return nil, nil
+	}
+	var b strings.Builder
+	b.WriteString("payload:\n")
+	for _, line := range lines {
+		if line == "" || strings.TrimSpace(line) != line || !utf8.ValidString(line) {
+			return nil, fmt.Errorf("invalid classical rule line %q", line)
+		}
+		for _, r := range line {
+			if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == 0xfeff || r == 0x2028 || r == 0x2029 {
+				return nil, fmt.Errorf("classical rule %q contains unsupported control or line-break rune U+%04X", line, r)
+			}
+		}
+		b.WriteString("  - '")
+		b.WriteString(strings.ReplaceAll(line, "'", "''"))
+		b.WriteString("'\n")
+	}
+	return []byte(b.String()), nil
+}
+
+type yamlPayloadDoc struct {
+	Payload []string `yaml:"payload"`
+}
+
+// DecodeYAMLPayload strictly parses a Mihomo `format: yaml` provider document
+// and verifies that every line also parses under Mihomo's single-line
+// `payload:\n` + line YAML loader.
+func DecodeYAMLPayload(data []byte) ([]string, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	if bytes.HasPrefix(data, []byte{0xEF, 0xBB, 0xBF}) {
+		return nil, errors.New("unexpected UTF-8 BOM in classical YAML")
+	}
+	if !utf8.Valid(data) {
+		return nil, errors.New("invalid UTF-8 classical YAML")
+	}
+	text := string(data)
+	if strings.Contains(text, "\r") {
+		return nil, errors.New("unexpected CRLF line ending in classical YAML")
+	}
+	if !strings.HasSuffix(text, "\n") || strings.HasSuffix(text, "\n\n") {
+		return nil, errors.New("expected exactly one final newline in classical YAML")
+	}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	if len(lines) < 2 || lines[0] != "payload:" {
+		return nil, errors.New("classical YAML must start with payload: followed by at least one rule")
+	}
+	var doc yamlPayloadDoc
+	if err := yaml.Load(data, &doc, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
+		return nil, fmt.Errorf("parse classical YAML: %w", err)
+	}
+	if len(doc.Payload) != len(lines)-1 {
+		return nil, fmt.Errorf("classical YAML has %d entries across %d lines; expected one entry per line", len(doc.Payload), len(lines)-1)
+	}
+	for i, rawLine := range lines[1:] {
+		if rawLine == "" || strings.TrimRight(rawLine, " \t") != rawLine {
+			return nil, fmt.Errorf("line %d: blank or trailing whitespace in classical YAML", i+2)
+		}
+		var single yamlPayloadDoc
+		if err := yaml.Load([]byte("payload:\n"+rawLine+"\n"), &single, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
+			return nil, fmt.Errorf("line %d: single-line YAML parse failed: %w", i+2, err)
+		}
+		if len(single.Payload) != 1 || single.Payload[0] != doc.Payload[i] {
+			return nil, fmt.Errorf("line %d: single-line YAML entry differs from document entry", i+2)
+		}
+		if single.Payload[0] == "" || strings.TrimSpace(single.Payload[0]) != single.Payload[0] {
+			return nil, fmt.Errorf("line %d: empty or untrimmed classical rule", i+2)
+		}
+	}
+	return doc.Payload, nil
+}
+
+// DecodeClassicalYAML parses a Mihomo classical YAML rule provider containing
 // domain keyword/regex or port rules.
-func DecodeClassicalText(data []byte) (Sets, error) {
-	lines, err := splitStrictLines(data)
+func DecodeClassicalYAML(data []byte) (Sets, error) {
+	lines, err := DecodeYAMLPayload(data)
 	if err != nil {
 		return nil, err
 	}
@@ -194,23 +291,23 @@ func DecodeClassicalText(data []byte) (Sets, error) {
 	for i, line := range lines {
 		ruleType, payload, ok := strings.Cut(line, ",")
 		if !ok || payload == "" {
-			return nil, fmt.Errorf("line %d: malformed classical rule %q", i+1, line)
+			return nil, fmt.Errorf("entry %d: malformed classical rule %q", i+1, line)
 		}
 		var kind, value string
 		switch ruleType {
 		case "DOMAIN-KEYWORD":
 			if strings.Contains(payload, ",") {
-				return nil, fmt.Errorf("line %d: unexpected comma in DOMAIN-KEYWORD", i+1)
+				return nil, fmt.Errorf("entry %d: unexpected comma in DOMAIN-KEYWORD", i+1)
 			}
 			kind, value = "domain_keyword", payload
 		case "DOMAIN-REGEX":
 			if err := CheckMihomoRegexSafe(payload); err != nil {
-				return nil, fmt.Errorf("line %d: %w", i+1, err)
+				return nil, fmt.Errorf("entry %d: %w", i+1, err)
 			}
 			kind, value = "domain_regex", payload
 		case "SRC-PORT", "DST-PORT":
 			if strings.Contains(payload, ",") || strings.Contains(payload, "/") {
-				return nil, fmt.Errorf("line %d: expected one port or range per line", i+1)
+				return nil, fmt.Errorf("entry %d: expected one port or range per entry", i+1)
 			}
 			prefix := "port"
 			if ruleType == "SRC-PORT" {
@@ -224,17 +321,17 @@ func DecodeClassicalText(data []byte) (Sets, error) {
 				value = payload
 			}
 		default:
-			return nil, fmt.Errorf("line %d: unsupported classical rule type %q", i+1, ruleType)
+			return nil, fmt.Errorf("entry %d: unsupported classical rule type %q", i+1, ruleType)
 		}
 		normalized, err := Normalize(kind, value)
 		if err != nil {
-			return nil, fmt.Errorf("line %d: %w", i+1, err)
+			return nil, fmt.Errorf("entry %d: %w", i+1, err)
 		}
 		if normalized != value {
-			return nil, fmt.Errorf("line %d: non-canonical classical value %q", i+1, line)
+			return nil, fmt.Errorf("entry %d: non-canonical classical value %q", i+1, line)
 		}
 		if _, dup := set[kind][normalized]; dup {
-			return nil, fmt.Errorf("line %d: duplicate classical rule %q", i+1, line)
+			return nil, fmt.Errorf("entry %d: duplicate classical rule %q", i+1, line)
 		}
 		set.Add(kind, normalized)
 	}
@@ -285,13 +382,6 @@ func CheckMihomoLogicSafe(pattern string) error {
 		return fmt.Errorf("domain_regex %q has unbalanced parenthesis", pattern)
 	}
 	return nil
-}
-
-// EncodeLines writes sorted classical logic lines as BOM-free UTF-8 LF text.
-func EncodeLines(lines []string) []byte {
-	sorted := slices.Clone(lines)
-	slices.Sort(sorted)
-	return joinLines(sorted)
 }
 
 func joinLines(lines []string) []byte {

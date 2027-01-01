@@ -2,7 +2,7 @@
 
 [![构建状态](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml/badge.svg?branch=mihomo)](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml)
 
-为 Mihomo Alpha TUN 提供一份脱敏运行配置，并把仓库自定义策略与经过审查的上游规则编译为可下载的 `.mrs` 与 `.txt` 规则集。
+为 Mihomo Alpha TUN 提供一份脱敏运行配置，并把仓库自定义策略与经过审查的上游规则编译为可下载的 `.mrs` 与 `.yaml` 规则集。
 
 ## 功能
 
@@ -53,11 +53,11 @@ go run ./tools/geo_data_check
 
 ### 正式构建与下载
 
-构建使用[记录清单](upstream/records/manifest.json)中已校验的 Mihomo Alpha（标准 Linux AMD64）。所有域名与 IPv4 CIDR 大规模规则集编译为二进制 `.mrs`，仅少量正则和端口规则以 `classical` 文本 `.txt` 分发。
+构建使用[记录清单](upstream/records/manifest.json)中已校验的 Mihomo Alpha（标准 Linux AMD64）。所有域名与 IPv4 CIDR 大规模规则集编译为二进制 `.mrs`，仅少量正则和端口规则以 `classical` YAML（`.yaml`）分发。
 
 1. 在[构建工作流](https://github.com/lyleee0083/route-rules/actions/workflows/build.yml)中选择 `mihomo` 分支的成功构建，确认校验、同步、提交和构建任务全部通过。
 2. 下载 `route_rules_<构建提交>_build_<运行 ID>_<尝试次数>`，核对工件名中的提交与 `build` 任务实际检出的提交。同步可能产生新提交。名称带 `review` 的工件是审查报告。运行工件保留 30 天。
-3. 将下载的 ZIP 文件的 SHA-256 与该次运行记录的工件摘要比对。解压后检查 `config/` 中的 `mihomo_runtime.template.yaml` 和它引用的每个 `.mrs` 与 `.txt` 文件，以及 `notices/` 中的署名和许可文件。
+3. 将下载的 ZIP 文件的 SHA-256 与该次运行记录的工件摘要比对。解压后检查 `config/` 中的 `mihomo_runtime.template.yaml` 和它引用的每个 `.mrs` 与 `.yaml` 文件，以及 `notices/` 中的署名和许可文件。
 
 请保留目录结构，使用同一次构建的配置和规则集。
 

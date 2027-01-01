@@ -4,7 +4,7 @@
 
 [`config/mihomo_runtime.template.yaml`](../config/mihomo_runtime.template.yaml) is the manually maintained, sanitized Mihomo Alpha TUN configuration. [`config/mihomo_outbound_examples.yaml`](../config/mihomo_outbound_examples.yaml) demonstrates optional proxy settings beyond the template, including AnyTLS idle session parameters and VLESS uTLS client fingerprinting. Neither file is generated from personal subscriptions.
 
-After [verifying the download](../README.md#正式构建与下载), copy the rendered configuration together with all `.mrs` and `.txt` provider files under `config/`. Replace placeholder proxies in the local copy and run Mihomo from the parent directory containing `config/` (for example `mihomo -d . -f config/mihomo_runtime.template.yaml`). Keep subscriptions, node addresses, credentials and certificate data private. Git ignores local YAML, MRS and TXT files in `config/` except for the two public files linked above.
+After [verifying the download](../README.md#正式构建与下载), copy the rendered configuration together with all `.mrs` and `.yaml` provider files under `config/`. Replace placeholder proxies in the local copy and run Mihomo from the parent directory containing `config/` (for example `mihomo -d . -f config/mihomo_runtime.template.yaml`). Keep subscriptions, node addresses, credentials and certificate data private. Git ignores local YAML and MRS files in `config/` except for the two public files linked above.
 
 The build checks that the rendered template sets `mode: rule`, `log-level: warning` and includes every example proxy in the `PROXY` selector group. Strict YAML decoding rejects duplicate keys and unrecognized fields, including sniffing, TUN route exclusions or DNS fallback options that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
 
@@ -33,7 +33,7 @@ Each entry in `rule-providers` declares one local `type: file` provider under `c
 
 - Bulk exact domains and inclusive suffixes use `behavior: domain`, `format: mrs` (`.mrs` binary tries).
 - IPv4 CIDRs use `behavior: ipcidr`, `format: mrs` (`.mrs` binary range sets).
-- Domain keywords/regexes and port rules use `behavior: classical`, `format: text` (`.txt`).
+- Domain keywords/regexes and port rules use `behavior: classical`, `format: yaml` (`.yaml`).
 
 Only nonempty providers have files, declarations and references.
 
@@ -44,7 +44,7 @@ The first matching connection rule wins. All IP rules carry `,no-resolve` so dom
 1. Reject destination IPv6 (`IP-CIDR6,::/0,REJECT,no-resolve`).
 2. Apply custom reject, custom direct (including destination port 123), then custom proxy (`domain`, `domain-classical`, `ip`, `port`).
 3. Evaluate `upstream-reject-domain` via `AND`/`NOT` over active binary `.mrs` layers (`L0` blocks excluding `L1` exceptions, recursively through `L2`/`L3`).
-4. Evaluate `upstream-direct-domain` and `upstream-proxy-domain` (binary `.mrs` followed by optional `-classical` `.txt`) for domain-bearing connections.
+4. Evaluate `upstream-direct-domain` and `upstream-proxy-domain` (binary `.mrs` followed by optional `-classical` `.yaml`) for domain-bearing connections.
 5. Evaluate upstream IPs in reject, direct and proxy order (`no-resolve`), then `upstream-direct-port`. Upstream filters supply no port rejects and `MATCH,PROXY` already covers all remaining ports.
 6. Send remaining connections to `PROXY` via `MATCH,PROXY`.
 

@@ -44,7 +44,7 @@ func makeEmptySourceDir(t *testing.T) (string, func(name, content string)) {
 	dir := t.TempDir()
 	specs := providerSpecMap()
 	for _, spec := range specs {
-		if err := os.WriteFile(filepath.Join(dir, spec.Stem+".txt"), nil, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, spec.InputFileName()), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -54,7 +54,7 @@ func makeEmptySourceDir(t *testing.T) (string, func(name, content string)) {
 		if !ok {
 			t.Fatalf("unknown provider %q", name)
 		}
-		if err := os.WriteFile(filepath.Join(dir, spec.Stem+".txt"), []byte(content), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, spec.InputFileName()), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -185,7 +185,7 @@ func TestRejectRuntimeDrift(t *testing.T) {
 
 func TestLayerValidationAndExceptionDirectIntersection(t *testing.T) {
 	dir, write := makeEmptySourceDir(t)
-	write("custom-direct-port", "DST-PORT,123\n")
+	write("custom-direct-port", "payload:\n  - 'DST-PORT,123'\n")
 	write("upstream-reject-domain", "+.example.org\n")
 	write("upstream-reject-domain-exception", "+.safe.example.org\n")
 	write("upstream-reject-domain-exception-direct", "+.safe.example.org\n")

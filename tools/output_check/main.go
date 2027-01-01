@@ -454,7 +454,7 @@ func loadSourceInputs(dir string) (*sourceInputs, error) {
 	specs := policy.Providers()
 	expected := make(map[string]policy.ProviderSpec, len(specs))
 	for _, spec := range specs {
-		expected[spec.Stem+".txt"] = spec
+		expected[spec.InputFileName()] = spec
 	}
 	if err := checkFiles(dir, expected); err != nil {
 		return nil, fmt.Errorf("provider inputs: %w", err)
@@ -473,7 +473,7 @@ func loadSourceInputs(dir string) (*sourceInputs, error) {
 
 	layerSets := make([]ruleset.Sets, 4)
 	for _, spec := range specs {
-		path := filepath.Join(dir, spec.Stem+".txt")
+		path := filepath.Join(dir, spec.InputFileName())
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
@@ -498,14 +498,14 @@ func loadSourceInputs(dir string) (*sourceInputs, error) {
 			inputs.providerSets[spec.Name] = set
 			inputs.counts[spec.Name] = set.Count()
 		case "dns-exception-direct-classical":
-			lines, err := parseStrictLogicLines(data)
+			lines, err := parseStrictLogicYAML(data)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", spec.Name, err)
 			}
 			inputs.classicalLines[spec.Name] = lines
 			inputs.counts[spec.Name] = len(lines)
 		case "classical":
-			set, err := ruleset.DecodeClassicalText(data)
+			set, err := ruleset.DecodeClassicalYAML(data)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", spec.Name, err)
 			}
@@ -525,7 +525,7 @@ func loadSourceInputs(dir string) (*sourceInputs, error) {
 			case "ip":
 				set, err = ruleset.DecodeIPCIDRText(data, false)
 			case "port":
-				set, err = ruleset.DecodeClassicalText(data)
+				set, err = ruleset.DecodeClassicalYAML(data)
 				if err == nil {
 					for kind, values := range set {
 						if len(values) > 0 && kind != "port" && kind != "port_range" && kind != "source_port" && kind != "source_port_range" {
@@ -709,9 +709,9 @@ func verifyPackagedProviders(rulesDir, sourceDir string, config runtimeConfig, s
 	for _, name := range config.RuleProviders.Keys {
 		spec := specs[name]
 		packagedPath := filepath.Join(rulesDir, spec.FileName())
-		sourcePath := filepath.Join(sourceDir, spec.Stem+".txt")
+		sourcePath := filepath.Join(sourceDir, spec.InputFileName())
 		switch spec.Format {
-		case "text":
+		case "yaml":
 			gotBytes, err := os.ReadFile(packagedPath)
 			if err != nil {
 				return err
@@ -771,21 +771,18 @@ func verifyPackagedProviders(rulesDir, sourceDir string, config runtimeConfig, s
 	return nil
 }
 
-func parseStrictLogicLines(data []byte) ([]string, error) {
-	if len(data) == 0 {
-		return nil, nil
+func parseStrictLogicYAML(data []byte) ([]string, error) {
+	lines, err := ruleset.DecodeYAMLPayload(data)
+	if err != nil {
+		return nil, err
 	}
-	if strings.Contains(string(data), "\r") || !strings.HasSuffix(string(data), "\n") {
-		return nil, errors.New("expected LF-terminated text with final newline")
-	}
-	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	seen := make(map[string]bool, len(lines))
 	for i, line := range lines {
 		if !strings.HasPrefix(line, "AND,((DOMAIN-SUFFIX,") || !strings.HasSuffix(line, "))") {
-			return nil, fmt.Errorf("line %d: unexpected logic rule %q", i+1, line)
+			return nil, fmt.Errorf("entry %d: unexpected logic rule %q", i+1, line)
 		}
 		if seen[line] {
-			return nil, fmt.Errorf("line %d: duplicate logic rule", i+1)
+			return nil, fmt.Errorf("entry %d: duplicate logic rule", i+1)
 		}
 		seen[line] = true
 	}

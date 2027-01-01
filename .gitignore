@@ -1,7 +1,6 @@
 /dist/
 /work/
 /config/*.mrs
-/config/*.txt
 
 # Only the sanitized public template and examples belong in version control.
 /config/*.yaml
