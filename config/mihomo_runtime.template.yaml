@@ -1,20 +1,10 @@
 mode: rule
 log-level: warning
-ipv6: true
-find-process-mode: off
 external-controller: 127.0.0.1:9090
 external-ui: ui
-external-controller-cors:
-  allow-origins:
-    - http://127.0.0.1:9090
-  allow-private-network: false
-
-sniffer:
-  enable: false
 
 tun:
   enable: true
-  stack: mips
   auto-route: true
   strict-route: true
   auto-detect-interface: true
@@ -34,7 +24,6 @@ dns:
     - https://223.5.5.5/dns-query#disable-ipv6=true
   direct-nameserver:
     - https://223.5.5.5/dns-query#disable-ipv6=true
-  direct-nameserver-follow-policy: false
   proxy-server-nameserver:
     - https://223.5.5.5/dns-query#disable-ipv6=true
   nameserver:

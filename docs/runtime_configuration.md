@@ -6,15 +6,15 @@
 
 After [verifying the download](../README.md#正式构建与下载), copy the rendered configuration together with all `.mrs` and `.txt` provider files under `config/`. Replace placeholder proxies in the local copy and run Mihomo from the parent directory containing `config/` (for example `mihomo -d . -f config/mihomo_runtime.template.yaml`). Keep subscriptions, node addresses, credentials and certificate data private. Git ignores local YAML, MRS and TXT files in `config/` except for the two public files linked above.
 
-The build checks that the rendered template sets `mode: rule`, `log-level: warning`, `find-process-mode: off` and includes every example proxy in the `PROXY` selector group. Strict YAML decoding rejects duplicate keys and unrecognized fields, including TUN route exclusions or DNS fallback options that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
+The build checks that the rendered template sets `mode: rule`, `log-level: warning` and includes every example proxy in the `PROXY` selector group. Strict YAML decoding rejects duplicate keys and unrecognized fields, including sniffing, TUN route exclusions or DNS fallback options that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
 
 ## External controller and dashboard
 
-The template enables Mihomo's external controller on `127.0.0.1:9090` with `external-ui: ui` and no API secret. When `<home-dir>/ui` is empty on startup, Mihomo automatically downloads the default `metacubexd` web dashboard and serves it at `http://127.0.0.1:9090/ui/`. `external-controller-cors` restricts allowed origins to `http://127.0.0.1:9090` with `allow-private-network: false` so unrelated browser tabs cannot invoke the unauthenticated loopback API. Selector groups such as `PROXY` can be changed from the dashboard or API. Restart Mihomo after changing controller settings.
+The template enables Mihomo's external controller on `127.0.0.1:9090` with `external-ui: ui` and no API secret. When `<home-dir>/ui` is empty on startup, Mihomo automatically downloads the default `metacubexd` web dashboard and serves it at `http://127.0.0.1:9090/ui/`. Selector groups such as `PROXY` can be changed from the dashboard or API. Restart Mihomo after changing controller settings.
 
 ## TUN and DNS
 
-The template enables Mihomo's TUN listener with `stack: mips` (Mihomo Alpha's default userspace stack), `auto-route: true`, `strict-route: true`, `auto-detect-interface: true`, `dns-mode: native` and `inet6-address: [fdfe:dcba:9876::1/126]`. Top-level `ipv6: true` ensures Mihomo keeps `inet6-address` on dual-stack hosts so IPv6 packets enter TUN and are immediately rejected by the top route rule (`IP-CIDR6,::/0,REJECT,no-resolve`), while Mihomo's default `198.18.0.1/30` IPv4 TUN address exposes the TUN DNS endpoint at `198.18.0.2:53`. `tun.dns-hijack` is pinned explicitly to `198.18.0.2:53` (overriding Mihomo's broad `0.0.0.0:53` default), so queries sent to other DNS addresses and application-owned DoH/DoT connections follow ordinary routing rules.
+The template enables Mihomo's TUN listener with `auto-route: true`, `strict-route: true`, `auto-detect-interface: true`, `dns-mode: native` and `inet6-address: [fdfe:dcba:9876::1/126]` using Mihomo Alpha's default IP stack. Mihomo's default top-level IPv6 handling keeps `inet6-address` on dual-stack hosts so IPv6 packets enter TUN and are immediately rejected by the top route rule (`IP-CIDR6,::/0,REJECT,no-resolve`), while Mihomo's default `198.18.0.1/30` IPv4 TUN address exposes the TUN DNS endpoint at `198.18.0.2:53`. `tun.dns-hijack` is pinned explicitly to `198.18.0.2:53` (overriding Mihomo's broad `0.0.0.0:53` default), so queries sent to other DNS addresses and application-owned DoH/DoT connections follow ordinary routing rules.
 
 When Mihomo stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not modify the physical adapter's original DNS setting.
 
@@ -37,7 +37,7 @@ Each entry in `rule-providers` declares one local `type: file` provider under `c
 
 Only nonempty providers have files, declarations and references.
 
-The template sets `dns.enhanced-mode: normal` and `sniffer.enable: false`. TUN connections arrive with IP destinations. Mihomo neither maps them back to previous DNS answers (`redir-host` / `fake-ip`) nor inspects client payloads to recover a domain. DNS filtering and resolver selection still use the query name. Applications that bypass the TUN DNS address can therefore miss domain filtering entirely.
+The template sets `dns.enhanced-mode: normal` and omits `sniffer`. TUN connections arrive with IP destinations. Mihomo neither maps them back to previous DNS answers (`redir-host` / `fake-ip`) nor inspects client payloads to recover a domain. DNS filtering and resolver selection still use the query name. Applications that bypass the TUN DNS address can therefore miss domain filtering entirely.
 
 The first matching connection rule wins. All IP rules carry `,no-resolve` so domain-bearing connections (for example from a local SOCKS/mixed listener) never trigger premature DNS lookups before domain rules run:
 
@@ -60,7 +60,7 @@ A destination-port rule cannot select a DNS resolver because the destination por
 
 ## Outbound server name resolution
 
-`dns.default-nameserver`, `dns.direct-nameserver` (with `direct-nameserver-follow-policy: false`), and `dns.proxy-server-nameserver` all use `https://223.5.5.5/dns-query#disable-ipv6=true`. When Mihomo resolves a proxy server hostname or a `DIRECT` destination hostname, it queries only IPv4 A records from AliDNS over direct DoH without sending `AAAA` requests upstream. A hostname with only `AAAA` records is unavailable. Keep these settings when editing local proxies.
+`dns.default-nameserver`, `dns.direct-nameserver` (with Mihomo's default policy-independent behavior), and `dns.proxy-server-nameserver` all use `https://223.5.5.5/dns-query#disable-ipv6=true`. When Mihomo resolves a proxy server hostname or a `DIRECT` destination hostname, it queries only IPv4 A records from AliDNS over direct DoH without sending `AAAA` requests upstream. A hostname with only `AAAA` records is unavailable. Keep these settings when editing local proxies.
 
 An IP destination from TUN requires no additional lookup. The application's earlier DNS query, if intercepted at `198.18.0.2:53`, follows `dns.nameserver-policy` and defaults to Cloudflare through `PROXY`.
 

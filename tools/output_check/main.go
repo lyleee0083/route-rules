@@ -95,23 +95,12 @@ type proxyGroup struct {
 }
 
 type runtimeConfig struct {
-	Mode                   string `yaml:"mode"`
-	LogLevel               string `yaml:"log-level"`
-	IPv6                   bool   `yaml:"ipv6"`
-	FindProcessMode        string `yaml:"find-process-mode"`
-	ExternalController     string `yaml:"external-controller"`
-	ExternalUI             string `yaml:"external-ui"`
-	Secret                 string `yaml:"secret"`
-	ExternalControllerCors struct {
-		AllowOrigins        []string `yaml:"allow-origins"`
-		AllowPrivateNetwork bool     `yaml:"allow-private-network"`
-	} `yaml:"external-controller-cors"`
-	Sniffer struct {
-		Enable bool `yaml:"enable"`
-	} `yaml:"sniffer"`
-	Tun struct {
+	Mode               string `yaml:"mode"`
+	LogLevel           string `yaml:"log-level"`
+	ExternalController string `yaml:"external-controller"`
+	ExternalUI         string `yaml:"external-ui"`
+	Tun                struct {
 		Enable              bool     `yaml:"enable"`
-		Stack               string   `yaml:"stack"`
 		AutoRoute           bool     `yaml:"auto-route"`
 		StrictRoute         bool     `yaml:"strict-route"`
 		AutoDetectInterface bool     `yaml:"auto-detect-interface"`
@@ -120,17 +109,16 @@ type runtimeConfig struct {
 		Inet6Address        []string `yaml:"inet6-address"`
 	} `yaml:"tun"`
 	DNS struct {
-		Enable                       bool                 `yaml:"enable"`
-		IPv6                         bool                 `yaml:"ipv6"`
-		EnhancedMode                 string               `yaml:"enhanced-mode"`
-		CacheAlgorithm               string               `yaml:"cache-algorithm"`
-		CacheMaxSize                 int                  `yaml:"cache-max-size"`
-		DefaultNameserver            []string             `yaml:"default-nameserver"`
-		DirectNameserver             []string             `yaml:"direct-nameserver"`
-		DirectNameserverFollowPolicy bool                 `yaml:"direct-nameserver-follow-policy"`
-		ProxyServerNameserver        []string             `yaml:"proxy-server-nameserver"`
-		Nameserver                   []string             `yaml:"nameserver"`
-		NameserverPolicy             orderedMap[[]string] `yaml:"nameserver-policy"`
+		Enable                bool                 `yaml:"enable"`
+		IPv6                  bool                 `yaml:"ipv6"`
+		EnhancedMode          string               `yaml:"enhanced-mode"`
+		CacheAlgorithm        string               `yaml:"cache-algorithm"`
+		CacheMaxSize          int                  `yaml:"cache-max-size"`
+		DefaultNameserver     []string             `yaml:"default-nameserver"`
+		DirectNameserver      []string             `yaml:"direct-nameserver"`
+		ProxyServerNameserver []string             `yaml:"proxy-server-nameserver"`
+		Nameserver            []string             `yaml:"nameserver"`
+		NameserverPolicy      orderedMap[[]string] `yaml:"nameserver-policy"`
 	} `yaml:"dns"`
 	Proxies       []proxySecurity            `yaml:"proxies"`
 	ProxyGroups   []proxyGroup               `yaml:"proxy-groups"`
@@ -261,26 +249,14 @@ func checkRuntime(config runtimeConfig) error {
 	if config.LogLevel != "warning" {
 		return fmt.Errorf("log-level = %q, want warning", config.LogLevel)
 	}
-	if !config.IPv6 {
-		return errors.New("top-level ipv6 must be true so TUN intercepts and rejects IPv6 traffic")
-	}
-	if config.FindProcessMode != "off" {
-		return fmt.Errorf("find-process-mode = %q, want off", config.FindProcessMode)
-	}
-	if config.ExternalController != "127.0.0.1:9090" || config.ExternalUI != "ui" || config.Secret != "" {
-		return errors.New("external-controller must listen on 127.0.0.1:9090 with external-ui: ui and no secret")
-	}
-	if !slices.Equal(config.ExternalControllerCors.AllowOrigins, []string{"http://127.0.0.1:9090"}) || config.ExternalControllerCors.AllowPrivateNetwork {
-		return errors.New("external-controller-cors must restrict origins to http://127.0.0.1:9090 with allow-private-network: false")
-	}
-	if config.Sniffer.Enable {
-		return errors.New("sniffer must remain disabled to keep TUN routing independent of client payload inspection")
+	if config.ExternalController != "127.0.0.1:9090" || config.ExternalUI != "ui" {
+		return errors.New("external-controller must listen on 127.0.0.1:9090 with external-ui: ui")
 	}
 	tun := config.Tun
-	if !tun.Enable || tun.Stack != "mips" || !tun.AutoRoute || !tun.StrictRoute || !tun.AutoDetectInterface ||
+	if !tun.Enable || !tun.AutoRoute || !tun.StrictRoute || !tun.AutoDetectInterface ||
 		tun.DNSMode != "native" || !slices.Equal(tun.DNSHijack, []string{"198.18.0.2:53"}) ||
 		!slices.Equal(tun.Inet6Address, []string{"fdfe:dcba:9876::1/126"}) {
-		return errors.New("tun must enable mips stack, auto-route, strict-route, auto-detect-interface, native dns-mode, 198.18.0.2:53 hijack, and template IPv6 address")
+		return errors.New("tun must enable auto-route, strict-route, auto-detect-interface, native dns-mode, 198.18.0.2:53 hijack, and template IPv6 address")
 	}
 	dns := config.DNS
 	if !dns.Enable || dns.IPv6 || dns.EnhancedMode != "normal" {
@@ -291,7 +267,6 @@ func checkRuntime(config runtimeConfig) error {
 	}
 	if !slices.Equal(dns.DefaultNameserver, []string{alidnsURL}) ||
 		!slices.Equal(dns.DirectNameserver, []string{alidnsURL}) ||
-		dns.DirectNameserverFollowPolicy ||
 		!slices.Equal(dns.ProxyServerNameserver, []string{alidnsURL}) ||
 		!slices.Equal(dns.Nameserver, []string{cloudflareURL}) {
 		return errors.New("dns servers must use direct IPv4-only AliDNS DoH for bootstrap/direct/proxy-server and Cloudflare DoH via PROXY as default")

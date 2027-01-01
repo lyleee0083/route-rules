@@ -81,6 +81,10 @@ func TestRejectStrictYAMLDuplicatesAndUnknownFields(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, from, to string }{
 		{"unknown top-level", "mode: rule", "mode: rule\nexperimental: {}"},
+		{"sniffer bypass", "mode: rule", "mode: rule\nsniffer:\n  enable: true"},
+		{"ipv6 disabled bypass", "mode: rule", "mode: rule\nipv6: false"},
+		{"secret added", "external-ui: ui", "external-ui: ui\nsecret: leaked"},
+		{"direct follow policy bypass", "enhanced-mode: normal", "enhanced-mode: normal\n  direct-nameserver-follow-policy: true"},
 		{"duplicate top-level", "log-level: warning", "log-level: info\nlog-level: warning"},
 		{"tun route exclude bypass", "strict-route: true", "strict-route: true\n  route-exclude-address:\n    - 192.0.2.0/24"},
 		{"dns fallback bypass", "enhanced-mode: normal", "enhanced-mode: normal\n  fallback:\n    - 8.8.8.8"},
@@ -156,13 +160,7 @@ func TestRejectRuntimeDrift(t *testing.T) {
 	for name, change := range map[string]func(*runtimeConfig){
 		"wrong mode":         func(c *runtimeConfig) { c.Mode = "global" },
 		"wrong log level":    func(c *runtimeConfig) { c.LogLevel = "info" },
-		"ipv6 false":         func(c *runtimeConfig) { c.IPv6 = false },
-		"find-process on":    func(c *runtimeConfig) { c.FindProcessMode = "strict" },
 		"exposed controller": func(c *runtimeConfig) { c.ExternalController = "0.0.0.0:9090" },
-		"wildcard cors":      func(c *runtimeConfig) { c.ExternalControllerCors.AllowOrigins = []string{"*"} },
-		"private net cors":   func(c *runtimeConfig) { c.ExternalControllerCors.AllowPrivateNetwork = true },
-		"sniffer enabled":    func(c *runtimeConfig) { c.Sniffer.Enable = true },
-		"wrong tun stack":    func(c *runtimeConfig) { c.Tun.Stack = "gvisor" },
 		"wrong dns-mode":     func(c *runtimeConfig) { c.Tun.DNSMode = "hijack" },
 		"broad dns-hijack":   func(c *runtimeConfig) { c.Tun.DNSHijack = []string{"any:53"} },
 		"missing tun ipv6":   func(c *runtimeConfig) { c.Tun.Inet6Address = nil },
@@ -171,7 +169,6 @@ func TestRejectRuntimeDrift(t *testing.T) {
 		"fake-ip mode":       func(c *runtimeConfig) { c.DNS.EnhancedMode = "fake-ip" },
 		"lru cache":          func(c *runtimeConfig) { c.DNS.CacheAlgorithm = "lru" },
 		"small cache":        func(c *runtimeConfig) { c.DNS.CacheMaxSize = 4096 },
-		"direct follow pol":  func(c *runtimeConfig) { c.DNS.DirectNameserverFollowPolicy = true },
 		"wrong default dns":  func(c *runtimeConfig) { c.DNS.Nameserver = []string{alidnsURL} },
 		"proxy bypass":       func(c *runtimeConfig) { c.ProxyGroups[0].Proxies = append(c.ProxyGroups[0].Proxies, "DIRECT") },
 		"extra proxy group":  func(c *runtimeConfig) { c.ProxyGroups = append(c.ProxyGroups, c.ProxyGroups[0]) },
