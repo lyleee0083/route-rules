@@ -1084,3 +1084,24 @@ func TestRejectMalformedCompilerInputs(t *testing.T) {
 		t.Fatalf("unexpected decompiled IPv4 set: %v", got[tag])
 	}
 }
+
+func TestRuntimeRequiresDisabledSelectionCache(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled *bool
+	}{
+		{"missing setting", nil},
+		{"enabled cache", func() *bool { v := true; return &v }()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := makeReferenceFixture(t)
+			if err := checkRuntime(c); err != nil {
+				t.Fatal(err)
+			}
+			c.Experimental.CacheFile.Enabled = tc.enabled
+			if checkRuntime(c) == nil {
+				t.Fatal("accepted selection cache drift")
+			}
+		})
+	}
+}

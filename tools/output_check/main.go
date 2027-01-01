@@ -101,6 +101,11 @@ type runtimeConfig struct {
 		Level    string `json:"level"`
 		Disabled bool   `json:"disabled"`
 	} `json:"log"`
+	Experimental struct {
+		CacheFile struct {
+			Enabled *bool `json:"enabled"`
+		} `json:"cache_file"`
+	} `json:"experimental"`
 	Services []struct {
 		Type      string `json:"type"`
 		Listen    string `json:"listen"`
@@ -267,6 +272,9 @@ func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 }
 
 func checkRuntime(config runtimeConfig) error {
+	if config.Experimental.CacheFile.Enabled == nil || *config.Experimental.CacheFile.Enabled {
+		return errors.New("explicitly disable the cache file to use the configured default selector on every startup")
+	}
 	if config.Log.Disabled || config.Log.Level != "warn" {
 		return errors.New("runtime template must enable logging at warn level")
 	}

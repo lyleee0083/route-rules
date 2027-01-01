@@ -60,6 +60,8 @@ The build runs `sing-box check` on the [outbound examples](../config/sing_box_ou
 
 ## Branch parity and approved differences
 
+Both templates use the configured default selector on every startup and disable core-level hosts resolution. sing-box explicitly disables `experimental.cache_file.enabled` and declares no hosts DNS server. Mihomo sets `profile.store-selected: false`, `dns.use-hosts: false` and `dns.use-system-hosts: false`. Operating systems or clients may still resolve hosts before a request reaches the core.
+
 The `sing-box` and `mihomo` branches share identical custom rules, upstream snapshots, fixed policy mappings, priority order, pure-IP DoH upstreams (`223.5.5.5` direct and `1.1.1.1` via `PROXY`, verifying TLS IP SAN without hostname SNI), IPv6 rejection (`::/0` + empty `NOERROR` for `AAAA`), disabled reverse IP mapping and sniffing, loopback `127.0.0.1:9090` dashboard without API secret, placeholder proxies with verified TLS, `65535` DNS cache capacity, and strict CI/artifact verification.
 
 Only the following core-imposed differences are approved between the two branches; any unrecorded divergence is a policy violation:

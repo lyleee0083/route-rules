@@ -352,6 +352,11 @@
       "strategy": "ipv4_only"
     }
   },
+  "experimental": {
+    "cache_file": {
+      "enabled": false
+    }
+  },
   "services": [
     {
       "type": "api",
