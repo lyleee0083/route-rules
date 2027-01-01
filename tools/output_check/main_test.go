@@ -209,7 +209,7 @@ func TestLayerValidationAndExceptionDirectIntersection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("valid layered fixture failed: %v", err)
 	}
-	if err := checkPriority(inputs); err != nil {
+	if err := checkPriority(inputs.groups, inputs.layers); err != nil {
 		t.Fatalf("checkPriority failed: %v", err)
 	}
 
@@ -227,7 +227,7 @@ func TestLayerValidationAndExceptionDirectIntersection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if checkPriority(inputs) == nil {
+	if checkPriority(inputs.groups, inputs.layers) == nil {
 		t.Fatal("accepted direct domain shadowed by upstream-reject-domain")
 	}
 
@@ -327,20 +327,6 @@ func TestRejectMissingPort123AndRoutingDrift(t *testing.T) {
 	badRules.Rules[0], badRules.Rules[1] = badRules.Rules[1], badRules.Rules[0]
 	if checkRoutingAndDNS(badRules, sources) == nil {
 		t.Fatal("accepted IPv6 reject after custom rules")
-	}
-}
-
-func TestIPv4OverlapAndUnionChecks(t *testing.T) {
-	a := map[string]struct{}{"192.0.2.0/25": {}, "192.0.2.128/25": {}}
-	b := map[string]struct{}{"192.0.2.0/24": {}}
-	if !sameCIDRUnion(a, b) {
-		t.Fatal("adjacent /25 prefixes must equal /24 union")
-	}
-	if !overlapsIPv4(map[string]struct{}{"192.0.2.0/24": {}}, map[string]struct{}{"192.0.2.42/32": {}}) {
-		t.Fatal("missed nested /32 overlap")
-	}
-	if overlapsIPv4(map[string]struct{}{"192.0.2.0/25": {}}, map[string]struct{}{"192.0.2.128/25": {}}) {
-		t.Fatal("false overlap on adjacent disjoint subnets")
 	}
 }
 

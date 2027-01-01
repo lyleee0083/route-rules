@@ -18,15 +18,24 @@ type Document struct {
 }
 
 type Rule struct {
-	Domain          []string `json:"domain,omitempty"`
-	DomainSuffix    []string `json:"domain_suffix,omitempty"`
-	DomainKeyword   []string `json:"domain_keyword,omitempty"`
-	DomainRegex     []string `json:"domain_regex,omitempty"`
-	IPCIDR          []string `json:"ip_cidr,omitempty"`
-	SourcePort      []uint16 `json:"source_port,omitempty"`
-	SourcePortRange []string `json:"source_port_range,omitempty"`
-	Port            []uint16 `json:"port,omitempty"`
-	PortRange       []string `json:"port_range,omitempty"`
+	Domain          values[string] `json:"domain,omitempty"`
+	DomainSuffix    values[string] `json:"domain_suffix,omitempty"`
+	DomainKeyword   values[string] `json:"domain_keyword,omitempty"`
+	DomainRegex     values[string] `json:"domain_regex,omitempty"`
+	IPCIDR          values[string] `json:"ip_cidr,omitempty"`
+	SourcePort      values[uint16] `json:"source_port,omitempty"`
+	SourcePortRange values[string] `json:"source_port_range,omitempty"`
+	Port            values[uint16] `json:"port,omitempty"`
+	PortRange       values[string] `json:"port_range,omitempty"`
+}
+
+type values[T string | uint16] []T
+
+func (v *values[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if dec.PeekKind() != '[' {
+		return errors.New("expected a matcher array")
+	}
+	return json.UnmarshalDecode(dec, (*[]T)(v))
 }
 
 func Decode(data []byte) (Document, error) {

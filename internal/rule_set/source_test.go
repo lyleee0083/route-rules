@@ -30,6 +30,9 @@ func TestCanonicalJSONRoundTrip(t *testing.T) {
 
 func TestRejectMalformedSource(t *testing.T) {
 	for _, data := range []string{
+		`{"rules":[{"domain":null,"port":[123]}]}`,
+		`{"rules":[{"source_port":null,"domain":["example.org"]}]}`,
+
 		`{}`, `{"rules":null}`, `{"rules":[],"rules":[]}`, `{"version":5,"rules":[]}`,
 		`{"rules":[{"domain":null}]}`, `{"rules":[{"port":[null]}]}`, `{"rules":[{"domain":[""]}]}`,
 		`{"rules":[{"port":[0]}]}`, `{"rules":[{"port":[65536]}]}`, `{"rules":[{"port":["123"]}]}`,
@@ -44,9 +47,12 @@ func TestRejectMalformedSource(t *testing.T) {
 	if err != nil || len(d.Rules) != 0 {
 		t.Fatalf("explicit empty set: %v", err)
 	}
-	for _, r := range []Rule{{}, {Domain: []string{"x"}, Port: []uint16{123}}} {
-		if _, _, err := r.Matcher(); err == nil {
-			t.Fatalf("accepted ambiguous rule: %+v", r)
+	for _, r := range []Rule{
+		{}, {Domain: []string{"x"}, Port: []uint16{123}},
+		{Domain: []string{""}}, {Port: []uint16{0}}, {Domain: []string{}, Port: []uint16{123}},
+	} {
+		if _, _, err := r.Matcher(); err == nil || r.Validate() == nil {
+			t.Errorf("accepted invalid rule: %+v", r)
 		}
 	}
 }

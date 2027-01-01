@@ -2,12 +2,9 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"errors"
 	"flag"
 	"fmt"
-	"maps"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -220,7 +217,7 @@ func check(artifactDir, mihomoBin, sourceDir, examplesPath string) error {
 	if err != nil {
 		return err
 	}
-	if err := checkPriority(sources); err != nil {
+	if err := checkPriority(sources.groups, sources.layers); err != nil {
 		return err
 	}
 	if err := checkRoutingAndDNS(config, sources); err != nil {
@@ -566,9 +563,9 @@ func loadSourceInputs(dir string) (*sourceInputs, error) {
 				}
 			}
 		}
-		compacted := cloneSets(set)
-		compacted.Compact()
-		if compacted.Count() != set.Count() {
+		before := set.Count()
+		set.Compact()
+		if before != set.Count() {
 			return nil, fmt.Errorf("reject layer %d contains redundant suffixes", i)
 		}
 		inputs.layers = append(inputs.layers, set)
@@ -582,9 +579,9 @@ func loadSourceInputs(dir string) (*sourceInputs, error) {
 		if key == "upstream-reject-domain" {
 			continue
 		}
-		compacted := cloneSets(set)
-		compacted.Compact()
-		if removed := set.Count() - compacted.Count(); removed != 0 {
+		before := set.Count()
+		set.Compact()
+		if removed := before - set.Count(); removed != 0 {
 			return nil, fmt.Errorf("%s contains %d redundant matchers", key, removed)
 		}
 	}
@@ -607,38 +604,6 @@ func loadSourceInputs(dir string) (*sourceInputs, error) {
 		}
 	}
 	return inputs, nil
-}
-
-func checkPriority(sources *sourceInputs) error {
-	order := policy.ActionGroups()
-	for _, family := range policy.Families() {
-		for i, group := range order {
-			tag := group + "-" + family.Name
-			for _, earlier := range order[:i] {
-				higher := earlier + "-" + family.Name
-				if family.Name == "ip" {
-					if overlapsIPv4(sources.groups[tag]["ip_cidr"], sources.groups[higher]["ip_cidr"]) {
-						return fmt.Errorf("%s contains IP addresses already matched by %s", tag, higher)
-					}
-					continue
-				}
-				if higher == "upstream-reject-domain" && len(sources.layers) > 0 {
-					for kind, values := range sources.groups[tag] {
-						for value := range values {
-							if sources.layers.Covers(kind, value) {
-								return fmt.Errorf("%s contains %s covered by %s", tag, kind, higher)
-							}
-						}
-					}
-					continue
-				}
-				if kind, value, found := firstCovered(sources.groups[tag], sources.groups[higher]); found {
-					return fmt.Errorf("%s matcher %s=%q is covered by %s", tag, kind, value, higher)
-				}
-			}
-		}
-	}
-	return nil
 }
 
 func checkRoutingAndDNS(config runtimeConfig, sources *sourceInputs) error {
@@ -790,94 +755,4 @@ func providerSpecMap() map[string]policy.ProviderSpec {
 		m[spec.Name] = spec
 	}
 	return m
-}
-
-func cloneSets(src ruleset.Sets) ruleset.Sets {
-	dst := ruleset.NewSets()
-	for k, v := range src {
-		maps.Copy(dst[k], v)
-	}
-	return dst
-}
-
-func firstCovered(lower, higher ruleset.Sets) (string, string, bool) {
-	for kind, values := range lower {
-		for value := range values {
-			if higher.Covers(kind, value) {
-				return kind, value, true
-			}
-		}
-	}
-	return "", "", false
-}
-
-func sameMatchersExceptCIDR(left, right ruleset.Sets) bool {
-	for _, kind := range policy.MatcherTypes() {
-		if kind == "ip_cidr" {
-			continue
-		}
-		if len(left[kind]) != len(right[kind]) {
-			return false
-		}
-		for value := range left[kind] {
-			if _, ok := right[kind][value]; !ok {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-type ipRange struct{ start, end uint64 }
-
-func sameCIDRUnion(left, right map[string]struct{}) bool {
-	return slices.Equal(cidrRanges(left), cidrRanges(right))
-}
-
-func overlapsIPv4(left, right map[string]struct{}) bool {
-	if len(left) == 0 || len(right) == 0 {
-		return false
-	}
-	a, b := cidrRanges(left), cidrRanges(right)
-	for len(a) > 0 && len(b) > 0 {
-		switch {
-		case a[0].end < b[0].start:
-			a = a[1:]
-		case b[0].end < a[0].start:
-			b = b[1:]
-		default:
-			return true
-		}
-	}
-	return false
-}
-
-func cidrRanges(values map[string]struct{}) []ipRange {
-	ranges := make([]ipRange, 0, len(values))
-	for raw := range values {
-		prefix, err := netip.ParsePrefix(raw)
-		if err != nil || !prefix.Addr().Is4() {
-			return nil
-		}
-		prefix = prefix.Masked()
-		addrBytes := prefix.Addr().As4()
-		var start uint64
-		for _, b := range addrBytes {
-			start = start<<8 | uint64(b)
-		}
-		size := uint64(1) << uint(32-prefix.Bits())
-		ranges = append(ranges, ipRange{start: start, end: start + size - 1})
-	}
-	slices.SortFunc(ranges, func(a, b ipRange) int { return cmp.Compare(a.start, b.start) })
-	merged := make([]ipRange, 0, len(ranges))
-	for _, current := range ranges {
-		if len(merged) == 0 || current.start > merged[len(merged)-1].end+1 {
-			merged = append(merged, current)
-			continue
-		}
-		if current.end > merged[len(merged)-1].end {
-			merged[len(merged)-1].end = current.end
-		}
-	}
-	return merged
 }

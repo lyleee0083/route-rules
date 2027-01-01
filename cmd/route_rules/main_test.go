@@ -601,3 +601,26 @@ func TestExceptionFallback(t *testing.T) {
 		t.Fatalf("expected failure identifying the invalid second file, got %v, %v", batches, err)
 	}
 }
+
+func TestRejectTemplateDriftBeforePruning(t *testing.T) {
+	template, err := os.ReadFile("../../config/mihomo_runtime.template.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"rule-set:custom-reject-domain-classical", "  custom-reject-domain-classical:"} {
+		changed := strings.Replace(string(template), key, strings.Replace(key, "custom", "stale", 1), 1)
+		if changed == string(template) {
+			t.Fatal("missing fixture key", key)
+		}
+		dir := t.TempDir()
+		src, dst := filepath.Join(dir, "template.yaml"), filepath.Join(dir, "rendered.yaml")
+		if err := os.WriteFile(src, []byte(changed), 0600); err != nil {
+			t.Fatal(err)
+		}
+		present := policy.AllPresent()
+		delete(present, "custom-reject-domain-classical")
+		if renderRuntimeTemplate(src, dst, present) == nil {
+			t.Errorf("silently dropped unexpected key replacing %s", key)
+		}
+	}
+}

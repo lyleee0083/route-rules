@@ -117,14 +117,10 @@ func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath
 
 	// Precompute exact exception-layer intersections with upstream direct domains
 	// so Mihomo's ordered dns.nameserver-policy resolves exempt direct domains via AliDNS.
-	directDomains := ruleset.NewSets()
-	for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
-		maps.Copy(directDomains[kind], groups["upstream-direct"][kind])
-	}
 	excDirectDomain := map[int]ruleset.Sets{}
 	excDirectClassical := map[int][]string{}
 	for _, layerIndex := range []int{1, 3} {
-		dom, cls, err := domains.DirectIntersection(layerIndex, directDomains)
+		dom, cls, err := domains.DirectIntersection(layerIndex, groups["upstream-direct"])
 		if err != nil {
 			return stats, fmt.Errorf("compute DNS exception-direct layer %d: %w", layerIndex, err)
 		}
@@ -211,25 +207,24 @@ func renderRuntimeTemplate(templatePath, outputPath string, present map[string]b
 	if policyNode == nil || policyNode.Kind != yaml.MappingNode {
 		return errors.New("missing dns.nameserver-policy mapping in template")
 	}
-	if err := filterMapping(policyNode, func(key string) (bool, error) {
-		name, ok := strings.CutPrefix(key, "rule-set:")
-		if !ok {
-			return false, fmt.Errorf("unexpected nameserver-policy key %q", key)
-		}
-		return present[name], nil
-	}); err != nil {
-		return err
+	var dnsNames []string
+	for _, entry := range policy.DNSPolicyOrder() {
+		dnsNames = append(dnsNames, entry.Provider)
+	}
+	if err := filterMapping(policyNode, "rule-set:", dnsNames, present); err != nil {
+		return fmt.Errorf("dns.nameserver-policy: %w", err)
 	}
 
-	// Prune rule-providers in template order.
 	providersNode := mappingValue(root, "rule-providers")
 	if providersNode == nil || providersNode.Kind != yaml.MappingNode {
 		return errors.New("missing rule-providers mapping in template")
 	}
-	if err := filterMapping(providersNode, func(key string) (bool, error) {
-		return present[key], nil
-	}); err != nil {
-		return err
+	var providers []string
+	for _, spec := range policy.Providers() {
+		providers = append(providers, spec.Name)
+	}
+	if err := filterMapping(providersNode, "", providers, present); err != nil {
+		return fmt.Errorf("rule-providers: %w", err)
 	}
 
 	// Validate template rules match the complete policy, then replace with active rules.
@@ -270,15 +265,19 @@ func mappingValue(mapping *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-func filterMapping(mapping *yaml.Node, keep func(string) (bool, error)) error {
-	filtered := make([]*yaml.Node, 0, len(mapping.Content))
-	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		ok, err := keep(mapping.Content[i].Value)
-		if err != nil {
-			return err
+// Validate the complete template before an empty provider can hide a stale key.
+func filterMapping(mapping *yaml.Node, prefix string, names []string, present map[string]bool) error {
+	if len(mapping.Content) != 2*len(names) {
+		return fmt.Errorf("expected %d template entries, got %d", len(names), len(mapping.Content)/2)
+	}
+	filtered := mapping.Content[:0]
+	for i, name := range names {
+		key := mapping.Content[2*i]
+		if key.Kind != yaml.ScalarNode || key.Value != prefix+name {
+			return fmt.Errorf("expected %q at entry %d", prefix+name, i+1)
 		}
-		if ok {
-			filtered = append(filtered, mapping.Content[i], mapping.Content[i+1])
+		if present[name] {
+			filtered = append(filtered, key, mapping.Content[2*i+1])
 		}
 	}
 	mapping.Content = filtered
