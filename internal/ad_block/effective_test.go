@@ -23,7 +23,7 @@ func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testi
 	}
 	higher := ruleset.NewSets()
 	higher.Add("domain_suffix", "local.example.org")
-	layers, _ := Resolve(parsed["dns"].Records, higher)
+	layers, _ := Batches{parsed["dns"].Records}.Resolve(higher)
 	doc := layers.Document()
 	if err := doc.Validate(); err != nil {
 		t.Fatal(err)
@@ -59,9 +59,15 @@ func TestEffectiveIPv4Hosts(t *testing.T) {
 		{"ip_cidr", "192.0.2.3/32", Exception, true},
 		{"ip_cidr", "192.0.2.3/32", Block, true},
 	}
-	_, ips := Resolve(records, nil)
-	if ips.Count() != 1 || !ips.Covers("ip_cidr", "192.0.2.2/32") {
-		t.Fatal(ips)
+	for _, batches := range []Batches{
+		{records},
+		{records[:3], records[3:]},
+		{records[3:], records[:3]},
+	} {
+		_, ips := batches.Resolve(nil)
+		if ips.Count() != 1 || !ips.Covers("ip_cidr", "192.0.2.2/32") {
+			t.Fatal(ips)
+		}
 	}
 }
 

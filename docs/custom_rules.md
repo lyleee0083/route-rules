@@ -2,6 +2,8 @@
 
 Edit [`custom/rules.json`](../custom/rules.json) to change local policy. See [runtime matching](runtime_configuration.md#route-order-and-domain-association) for conflicts between actions, families and sources.
 
+Run `go test ./cmd/route_rules` to check the shipped Apple TV+ and Copilot overrides. The [regression tests](../cmd/route_rules/main_test.go) follow the template's first matching rule for DNS A queries and connections on port 443. For example, an exact direct rule for `tv.apple.com` would override the proxy suffix for that host while leaving its children on the proxy. Separate synthetic examples check label boundaries, so adding a proxy rule for a sibling such as `music.apple.com` does not break those tests.
+
 ## Input format
 
 The top-level `rules` array is required. Use `[]` for an intentionally empty input. Each entry has a matcher `type`, a nonempty array of strings in `values` and an `action` of `reject`, `direct` or `proxy`.

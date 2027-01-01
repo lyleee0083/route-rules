@@ -33,7 +33,7 @@ func TestEveryEarlierGroupWins(t *testing.T) {
 						proxy.Add("domain_suffix", domain)
 					}
 				}
-				groups, layers, _, err := mergeRules(custom, rejects, direct, proxy)
+				groups, layers, _, err := mergeRules(custom, adblock.Batches{rejects}, direct, proxy)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -247,6 +247,61 @@ func TestReadMatcherRuleSetRequiresVersion2(t *testing.T) {
 	}
 }
 
+// Follow the template independently for an A query and an IPv4 connection
+// with a known domain. These fixtures have no IP or source-port matches.
+type templatePolicy struct {
+	Rules []struct {
+		Tags                     []string `json:"rule_set"`
+		Action, Server, Outbound string
+	}
+	Final string
+}
+
+func (p templatePolicy) firstMatch(groups map[string]ruleset.Sets, host, port string) string {
+	for _, rule := range p.Rules {
+		for _, tag := range rule.Tags {
+			var matches bool
+			if group, ok := strings.CutSuffix(tag, "-domain"); ok {
+				matches = groups[group].Covers("domain", host)
+			} else if group, ok := strings.CutSuffix(tag, "-port"); ok && port != "" {
+				matches = groups[group].Covers("port", port)
+			}
+			if !matches {
+				continue
+			}
+			if rule.Action == "reject" {
+				return "reject"
+			}
+			if rule.Server != "" {
+				return rule.Server
+			}
+			return rule.Outbound
+		}
+	}
+	return p.Final
+}
+
+func checkDomainPolicy(t *testing.T, groups map[string]ruleset.Sets, cases []domainCase) {
+	t.Helper()
+	data, err := os.ReadFile("../../config/sing_box_runtime.template.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct{ DNS, Route templatePolicy }
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range cases {
+		dns := config.DNS.firstMatch(groups, tc.host, "")
+		route := config.Route.firstMatch(groups, tc.host, tc.port)
+		if dns != tc.dns || route != tc.route {
+			t.Errorf("%s:%s got DNS %s and route %s, want %s and %s", tc.host, tc.port, dns, route, tc.dns, tc.route)
+		}
+	}
+}
+
+type domainCase struct{ host, port, dns, route string }
+
 func TestCommittedCustomRules(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "custom", "rules.json"))
 	if err != nil {
@@ -259,7 +314,8 @@ func TestCommittedCustomRules(t *testing.T) {
 	if input.Rules == nil {
 		t.Fatal("missing custom rules array")
 	}
-	// Broad provider suffixes must still serve unrelated sibling hosts.
+	// A direct parent makes a missing override observable even though
+	// the default resolver and outbound also use the proxy.
 	direct := ruleset.NewSets()
 	for _, suffix := range []string{"apple.com", "applemusic.com", "microsoft.com", "microsoft"} {
 		direct.Add("domain_suffix", suffix)
@@ -268,24 +324,48 @@ func TestCommittedCustomRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var cases []domainCase
 	for _, host := range []string{
 		"tv.apple.com", "play.tv.apple.com", "tv.applemusic.com",
 		"apple-tv-plus-press.apple.com", "hls.itunes.apple.com", "hls-amt.itunes.apple.com",
 		"np-edge.itunes.apple.com", "play-edge.itunes.apple.com", "uts-api.itunes.apple.com",
 		"copilot.microsoft.com", "api.copilot.microsoft.com", "copilot.cloud.microsoft",
 	} {
-		if !groups["custom-proxy"].Covers("domain", host) {
-			t.Errorf("%s would fall through to a direct suffix", host)
-		}
+		cases = append(cases, domainCase{host, "443", "dns-cloudflare", "PROXY"})
 	}
-	for _, host := range []string{
-		"music.apple.com", "notv.apple.com", "other.hls.itunes.apple.com",
-		"www.microsoft.com", "notcopilot.microsoft.com", "cloud.microsoft",
-	} {
-		if groups["custom-proxy"].Covers("domain", host) || !groups["upstream-direct"].Covers("domain", host) {
-			t.Errorf("service override also captured %s", host)
-		}
+	checkDomainPolicy(t, groups, cases)
+}
+
+func TestDomainOverridesAndBoundaries(t *testing.T) {
+	custom := []inputRule{
+		{Type: "domain_suffix", Values: []string{"tv.example.org"}, Action: "proxy"},
+		{Type: "domain", Values: []string{"media.example.org"}, Action: "proxy"},
+		{Type: "domain", Values: []string{"tv.example.org"}, Action: "direct"},
+		{Type: "domain", Values: []string{"ads.tv.example.org"}, Action: "reject"},
+		{Type: "port", Values: []string{"123"}, Action: "direct"},
 	}
+	direct := ruleset.NewSets()
+	direct.Add("domain_suffix", "example.org")
+	groups, _, _, err := mergeRules(custom, nil, direct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDomainPolicy(t, groups, []domainCase{
+		{"tv.example.org", "443", "dns-alidns", "DIRECT"},
+		{"play.tv.example.org", "443", "dns-cloudflare", "PROXY"},
+		{"play.tv.example.org", "123", "dns-cloudflare", "DIRECT"},
+		{"ads.tv.example.org", "443", "reject", "reject"},
+		{"notv.example.org", "443", "dns-alidns", "DIRECT"},
+		{"media.example.org", "443", "dns-cloudflare", "PROXY"},
+		{"other.media.example.org", "443", "dns-alidns", "DIRECT"},
+		{"music.example.org", "443", "dns-alidns", "DIRECT"},
+	})
+	custom = append(custom, inputRule{Type: "domain", Values: []string{"music.example.org"}, Action: "proxy"})
+	groups, _, _, err = mergeRules(custom, nil, direct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDomainPolicy(t, groups, []domainCase{{"music.example.org", "443", "dns-cloudflare", "PROXY"}})
 }
 
 func TestDirectCNRequiresIPv4Prefixes(t *testing.T) {
@@ -332,6 +412,19 @@ func TestMergeRemovesOnlyCoveredMatchersWithinGroup(t *testing.T) {
 	}
 }
 
+func BenchmarkReadAdblockRecords(b *testing.B) {
+	var paths []string
+	for _, source := range adblock.Sources() {
+		paths = append(paths, filepath.Join("../../upstream/records/217_heidai", source.Rules))
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := readAdblockRecords(paths...); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestExceptionFallback(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, content string) string {
@@ -353,8 +446,12 @@ func TestExceptionFallback(t *testing.T) {
 	direct := write("direct.json", `{"version":2,"rules":[{"domain":["safe.example.org","other.example.org"]}]}`)
 	proxy := write("proxy.json", `{"version":2,"rules":[{"domain_suffix":"safe.example.org"}]}`)
 	dir := filepath.Join(root, "rules")
-	if _, err := generate(custom, []string{dns, filters}, dir, cn, cn, direct, proxy); err != nil {
+	stats, err := generate(custom, []string{dns, filters}, dir, cn, cn, direct, proxy)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if stats.upstreamInputValues != 5 || stats.upstreamRemaining != 1 {
+		t.Fatalf("unexpected counts across both sources: %+v", stats)
 	}
 	for name, want := range map[string]struct{ kind, value string }{
 		"direct_domain": {"domain", "safe.example.org"},
@@ -378,5 +475,13 @@ func TestExceptionFallback(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, "upstream_reject_domain.json"))
 	if err != nil || strings.Contains(string(data), "custom.example") {
 		t.Errorf("custom override was not clipped: %v", err)
+	}
+	batches, err := readAdblockRecords(dns, filters)
+	if err != nil || len(batches) != 2 || len(batches[0]) != 3 || len(batches[1]) != 2 {
+		t.Fatalf("expected separate source batches of 3 and 2 records, got %v, %v", batches, err)
+	}
+	bad := write("invalid.jsonl", "{}\n")
+	if batches, err := readAdblockRecords(dns, bad); err == nil || !strings.Contains(err.Error(), bad) || batches != nil {
+		t.Fatalf("expected failure identifying the invalid second file, got %v, %v", batches, err)
 	}
 }

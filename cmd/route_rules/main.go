@@ -120,8 +120,8 @@ func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath
 	return stats, nil
 }
 
-func readAdblockRecords(paths ...string) ([]adblock.Record, error) {
-	var records []adblock.Record
+func readAdblockRecords(paths ...string) (adblock.Batches, error) {
+	batches := make(adblock.Batches, 0, len(paths))
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -131,13 +131,9 @@ func readAdblockRecords(paths ...string) ([]adblock.Record, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parse upstream source %s: %w", path, err)
 		}
-		if len(records) == 0 {
-			records = parsed
-		} else {
-			records = append(records, parsed...)
-		}
+		batches = append(batches, parsed)
 	}
-	return records, nil
+	return batches, nil
 }
 
 func readDirectCN(paths []string) (ruleset.Sets, error) {
@@ -192,7 +188,7 @@ func decodeStrict(data []byte, destination any) error {
 	return jsonv2.Unmarshal(data, destination, jsonv2.RejectUnknownMembers(true))
 }
 
-func mergeRules(custom []inputRule, records []adblock.Record, direct, proxy ruleset.Sets) (map[string]ruleset.Sets, adblock.Layers, generationStats, error) {
+func mergeRules(custom []inputRule, records adblock.Batches, direct, proxy ruleset.Sets) (map[string]ruleset.Sets, adblock.Layers, generationStats, error) {
 	var stats generationStats
 	var domains adblock.Layers
 	policies := map[string]ruleset.Sets{
@@ -221,7 +217,7 @@ func mergeRules(custom []inputRule, records []adblock.Record, direct, proxy rule
 			policies[action].Add(typeName, value)
 		}
 	}
-	stats.upstreamInputValues = len(records)
+	stats.upstreamInputValues = records.Count()
 
 	groups := map[string]ruleset.Sets{
 		"custom-reject":   policies["reject"],
@@ -238,7 +234,7 @@ func mergeRules(custom []inputRule, records []adblock.Record, direct, proxy rule
 	for i, name := range order {
 		if name == "upstream-reject" {
 			var ips ruleset.Sets
-			domains, ips = adblock.Resolve(records, higher)
+			domains, ips = records.Resolve(higher)
 			groups[name] = withoutCovered(ips, higher, nil)
 		} else if i > 0 {
 			groups[name] = withoutCovered(groups[name], higher, domains)

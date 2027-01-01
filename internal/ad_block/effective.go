@@ -37,16 +37,29 @@ func (r Record) priority() priority {
 	return normalBlock
 }
 
-// Resolve uses the strongest matching directive across both inputs. Only
-// IPv4 hosts are imported, so address conflicts can be settled directly.
-func Resolve(records []Record, custom ruleset.Sets) (Layers, ruleset.Sets) {
+// Batches keeps each source's validated records in its original slice.
+type Batches [][]Record
+
+func (b Batches) Count() int {
+	total := 0
+	for _, records := range b {
+		total += len(records)
+	}
+	return total
+}
+
+// Resolve selects the strongest directive across all sources before
+// evaluating inherited decisions. IPv4 inputs are individual hosts.
+func (b Batches) Resolve(custom ruleset.Sets) (Layers, ruleset.Sets) {
 	hosts, addresses := make(map[string]priority), make(map[string]priority)
-	for _, r := range records {
-		target := hosts
-		if r.Kind == "ip_cidr" {
-			target = addresses
+	for _, records := range b {
+		for _, r := range records {
+			target := hosts
+			if r.Kind == "ip_cidr" {
+				target = addresses
+			}
+			target[r.Value] = max(target[r.Value], r.priority())
 		}
-		target[r.Value] = max(target[r.Value], r.priority())
 	}
 	ips := ruleset.NewSets()
 	for addr, p := range addresses {
