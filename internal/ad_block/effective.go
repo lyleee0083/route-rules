@@ -1,7 +1,10 @@
 package adblock
 
 import (
+	"fmt"
 	"maps"
+	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strings"
 
@@ -108,6 +111,19 @@ func ancestors(host string, hosts map[string]priority) (priority, int) {
 	return next, depth
 }
 
+// Matches evaluates L0 AND NOT (L1 AND NOT (L2 AND NOT L3)) for one host.
+func (layers Layers) Matches(domain string) bool {
+	if domain == "" {
+		return false
+	}
+	for i, layer := range layers {
+		if !layer.Covers("domain", domain) {
+			return i%2 == 1
+		}
+	}
+	return len(layers)%2 == 1
+}
+
 // Covers removes a fallback only if it cannot serve an exception. A
 // suffix or regex may still match an exempt subtree below its own root.
 func (layers Layers) Covers(kind, value string) bool {
@@ -134,24 +150,164 @@ func (layers Layers) Covers(kind, value string) bool {
 	return len(layers)%2 == 1
 }
 
-// Render A AND NOT (B AND NOT (C AND NOT D)) with as many levels as needed.
-func (layers Layers) Document(version int) ruleset.Document {
-	doc := ruleset.Document{Version: version, Rules: []ruleset.Rule{}}
-	if len(layers) == 0 {
-		return doc
+// DirectIntersection computes the exact intersection of an exception layer
+// (index 1 or 3) with upstream direct domains so Mihomo's ordered
+// dns.nameserver-policy routes exempt direct domains to AliDNS and all other
+// exempt domains to Cloudflare without matching the broader block layer.
+func (layers Layers) DirectIntersection(layerIndex int, direct ruleset.Sets) (ruleset.Sets, []string, error) {
+	dom := ruleset.NewSets()
+	if layerIndex >= len(layers) || layerIndex%2 != 1 {
+		return dom, nil, nil
 	}
-	var rule ruleset.Rule
-	for i, layer := range slices.Backward(layers) {
-		leaf := ruleset.Rule{DomainSuffix: slices.Sorted(maps.Keys(layer["domain_suffix"]))}
-		if i == len(layers)-1 {
-			rule = leaf
-			if i > 0 {
-				rule = ruleset.Logical("or", []ruleset.Rule{leaf}, true)
-			}
-		} else {
-			rule = ruleset.Logical("and", []ruleset.Rule{leaf, rule}, i > 0)
+	exc := layers[layerIndex]
+	if exc.Count() == 0 || direct.Count() == 0 {
+		return dom, nil, nil
+	}
+	for suffix := range exc["domain_suffix"] {
+		if direct.Covers("domain_suffix", suffix) {
+			dom.Add("domain_suffix", suffix)
 		}
 	}
-	doc.Rules = append(doc.Rules, rule)
-	return doc
+	for d := range direct["domain"] {
+		if exc.Covers("domain", d) {
+			dom.Add("domain", d)
+		}
+	}
+	for ds := range direct["domain_suffix"] {
+		if exc.Covers("domain_suffix", ds) {
+			dom.Add("domain_suffix", ds)
+		}
+	}
+	dom.Compact()
+
+	var classical []string
+	keywords := slices.Sorted(maps.Keys(direct["domain_keyword"]))
+	regexes := slices.Sorted(maps.Keys(direct["domain_regex"]))
+	for _, suffix := range slices.Sorted(maps.Keys(exc["domain_suffix"])) {
+		if dom.Covers("domain_suffix", suffix) {
+			continue
+		}
+		for _, kw := range keywords {
+			if strings.Contains(kw, ",") {
+				return nil, nil, fmt.Errorf("domain_keyword %q cannot contain a comma in Mihomo logic rule", kw)
+			}
+			classical = append(classical, fmt.Sprintf("AND,((DOMAIN-SUFFIX,%s),(DOMAIN-KEYWORD,%s))", suffix, kw))
+		}
+		for _, pattern := range regexes {
+			if !RegexMayMatchSuffix(pattern, suffix) {
+				continue
+			}
+			if err := ruleset.CheckMihomoLogicSafe(pattern); err != nil {
+				return nil, nil, err
+			}
+			classical = append(classical, fmt.Sprintf("AND,((DOMAIN-SUFFIX,%s),(DOMAIN-REGEX,%s))", suffix, pattern))
+		}
+	}
+	slices.Sort(classical)
+	return dom, classical, nil
+}
+
+// RegexMayMatchSuffix conservatively checks whether pattern could match suffix
+// or any descendant *.suffix. It only returns false when disjointness is proven.
+func RegexMayMatchSuffix(pattern, suffix string) bool {
+	re, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return true
+	}
+	re = re.Simplify()
+	if !canMatchDot(re) && strings.Contains(suffix, ".") {
+		return false
+	}
+	tailPattern, dotCount, ok := anchoredTailLabels(re)
+	if !ok || dotCount == 0 {
+		return true
+	}
+	labels := strings.Split(suffix, ".")
+	if len(labels) < dotCount {
+		return true
+	}
+	tail := strings.Join(labels[len(labels)-dotCount:], ".")
+	tailRe, err := regexp.Compile("(?i)^" + tailPattern + "$")
+	if err != nil {
+		return true
+	}
+	return tailRe.MatchString(tail)
+}
+
+func canMatchDot(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpLiteral:
+		return slices.Contains(re.Rune, '.')
+	case syntax.OpCharClass:
+		for i := 0; i+1 < len(re.Rune); i += 2 {
+			if re.Rune[i] <= '.' && '.' <= re.Rune[i+1] {
+				return true
+			}
+		}
+		return false
+	case syntax.OpAnyCharNotNL, syntax.OpAnyChar:
+		return true
+	case syntax.OpConcat, syntax.OpAlternate, syntax.OpCapture,
+		syntax.OpStar, syntax.OpPlus, syntax.OpQuest, syntax.OpRepeat:
+		return slices.ContainsFunc(re.Sub, canMatchDot)
+	default:
+		return false
+	}
+}
+
+type tailToken struct {
+	isDot  bool
+	hasDot bool
+	expr   string
+}
+
+// anchoredTailLabels extracts complete dot-separated tail labels preceding an
+// end anchor ($) when no subexpression in those labels can match '.'.
+func anchoredTailLabels(re *syntax.Regexp) (string, int, bool) {
+	if re.Op != syntax.OpConcat || len(re.Sub) < 2 {
+		return "", 0, false
+	}
+	last := re.Sub[len(re.Sub)-1]
+	if last.Op != syntax.OpEndText && last.Op != syntax.OpEndLine {
+		return "", 0, false
+	}
+	var tokens []tailToken
+	for _, sub := range re.Sub[:len(re.Sub)-1] {
+		if sub.Op == syntax.OpLiteral {
+			parts := strings.Split(string(sub.Rune), ".")
+			for i, part := range parts {
+				if i > 0 {
+					tokens = append(tokens, tailToken{isDot: true, expr: `\.`})
+				}
+				if part != "" {
+					tokens = append(tokens, tailToken{expr: regexp.QuoteMeta(part)})
+				}
+			}
+			continue
+		}
+		tokens = append(tokens, tailToken{hasDot: canMatchDot(sub), expr: sub.String()})
+	}
+	// Walk backwards from '$' collecting complete dot-preceded labels.
+	var labelExprs []string
+	var cur []string
+	for _, tok := range slices.Backward(tokens) {
+		if tok.hasDot {
+			break
+		}
+		if tok.isDot {
+			if len(cur) == 0 {
+				break
+			}
+			slices.Reverse(cur)
+			labelExprs = append(labelExprs, strings.Join(cur, ""))
+			cur = nil
+			continue
+		}
+		cur = append(cur, tok.expr)
+	}
+	if len(labelExprs) == 0 {
+		return "", 0, false
+	}
+	slices.Reverse(labelExprs)
+	return strings.Join(labelExprs, `\.`), len(labelExprs), true
 }

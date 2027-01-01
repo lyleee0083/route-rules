@@ -9,10 +9,14 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"go.yaml.in/yaml/v4"
 
 	"github.com/lyleee0083/route-rules/internal/ad_block"
 	"github.com/lyleee0083/route-rules/internal/clang_cidr"
+	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
@@ -30,42 +34,43 @@ type inputRule struct {
 func main() {
 	inputPath := flag.String("input", "custom/rules.json", "Path to custom rules JSON")
 	recordsDir := flag.String("ad-block-dir", "upstream/records/217_heidai", "Directory containing both normalized filter lists")
-	rulesOutputDir := flag.String("rules-output-dir", "work/rule_sets", "Directory for temporary rule-set source JSON files")
+	rulesOutputDir := flag.String("rules-output-dir", "work/rule_sets", "Directory for temporary Mihomo rule-provider input files")
 	clangPrimaryPath := flag.String("clang-primary", "upstream/records/clang/all_cn.txt", "Clang primary China IPv4 CIDR source")
 	clangSecondaryPath := flag.String("clang-secondary", "upstream/records/clang/all_cn_apnic.txt", "Clang secondary China IPv4 CIDR source")
 	directUpstreamPath := flag.String("direct-upstream", "upstream/records/build/route_upstream_direct_source.json", "Merged upstream direct matcher JSON")
 	proxyUpstreamPath := flag.String("proxy-upstream", "upstream/records/build/route_upstream_proxy_source.json", "Merged upstream proxy matcher JSON")
-	manifest := flag.String("manifest", "upstream/records/manifest.json", "Manifest for the upstream rule-set sources")
+	templatePath := flag.String("template", "", "Optional Mihomo runtime YAML template to render")
+	runtimeOutput := flag.String("runtime-output", "", "Optional destination for the rendered Mihomo runtime YAML")
 	flag.Parse()
+
+	if (*templatePath == "") != (*runtimeOutput == "") {
+		fmt.Fprintln(os.Stderr, "route-rules: supply both -template and -runtime-output together")
+		os.Exit(1)
+	}
 
 	var paths []string
 	for _, source := range adblock.Sources() {
 		paths = append(paths, filepath.Join(*recordsDir, source.Rules))
 	}
-	version, err := ruleset.RecordedVersion(*manifest)
+	stats, err := generate(*inputPath, paths, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath, *templatePath, *runtimeOutput)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
 	}
-	stats, err := generate(version, *inputPath, paths, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "route-rules:", err)
-		os.Exit(1)
+	for _, item := range stats.inputs {
+		fmt.Printf("%s\t%s\t%s\t%s\t%d\n", item.name, item.stem, item.behavior, item.format, item.count)
 	}
-	for _, set := range stats.inputs {
-		fmt.Printf("%s\t%s\t%d\n", set.tag, set.stem, set.count)
-	}
-	fmt.Fprintf(os.Stderr, "Generated SRS source data; ad block records %d, effective block entries %d; custom values %d; upstream direct values %d; upstream proxy values %d.\n",
+	fmt.Fprintf(os.Stderr, "Generated Mihomo provider inputs; ad block records %d, effective block entries %d; custom values %d; upstream direct values %d; upstream proxy values %d.\n",
 		stats.upstreamInputValues, stats.upstreamRemaining, stats.customValues, stats.directValues, stats.proxyValues)
 }
 
-type compilerInput struct {
-	tag, stem string
-	count     int
+type providerInput struct {
+	name, stem, behavior, format string
+	count                        int
 }
 
 type generationStats struct {
-	inputs              []compilerInput
+	inputs              []providerInput
 	upstreamInputValues int
 	upstreamRemaining   int
 	customValues        int
@@ -73,7 +78,7 @@ type generationStats struct {
 	proxyValues         int
 }
 
-func generate(version int, inputPath string, paths []string, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
+func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath, templatePath, runtimeOutput string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -83,7 +88,6 @@ func generate(version int, inputPath string, paths []string, rulesOutputDir, cla
 	if err := decodeStrict(inputData, &input); err != nil {
 		return stats, fmt.Errorf("parse custom input: %w", err)
 	}
-
 	if input.Rules == nil {
 		return stats, errors.New("missing or null custom rules array")
 	}
@@ -91,11 +95,11 @@ func generate(version int, inputPath string, paths []string, rulesOutputDir, cla
 	if err != nil {
 		return stats, err
 	}
-	directUpstream, err := readMatcherRuleSet(directUpstreamPath, version)
+	directUpstream, err := readMatcherRuleSet(directUpstreamPath)
 	if err != nil {
 		return stats, fmt.Errorf("read upstream direct rules: %w", err)
 	}
-	proxyUpstream, err := readMatcherRuleSet(proxyUpstreamPath, version)
+	proxyUpstream, err := readMatcherRuleSet(proxyUpstreamPath)
 	if err != nil {
 		return stats, fmt.Errorf("read upstream proxy rules: %w", err)
 	}
@@ -111,28 +115,173 @@ func generate(version int, inputPath string, paths []string, rulesOutputDir, cla
 	stats.directValues = groups["upstream-direct"].Count()
 	stats.proxyValues = groups["upstream-proxy"].Count()
 
-	// Generate each set once, including domain sets shared with DNS.
-	for _, spec := range policy.RuleSets() {
-		var doc ruleset.Document
-		if spec.Tag == "upstream-reject-domain" {
-			doc = domains.Document(version)
-		} else {
-			set := make(ruleset.Sets)
-			for _, kind := range spec.Family.Matchers {
-				set[kind] = groups[spec.Group][kind]
-			}
-			doc, err = set.Document(version)
-			if err != nil {
-				return stats, fmt.Errorf("prepare %s: %w", spec.Tag, err)
-			}
+	// Precompute exact exception-layer intersections with upstream direct domains
+	// so Mihomo's ordered dns.nameserver-policy resolves exempt direct domains via AliDNS.
+	directDomains := ruleset.NewSets()
+	for _, kind := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
+		maps.Copy(directDomains[kind], groups["upstream-direct"][kind])
+	}
+	excDirectDomain := map[int]ruleset.Sets{}
+	excDirectClassical := map[int][]string{}
+	for _, layerIndex := range []int{1, 3} {
+		dom, cls, err := domains.DirectIntersection(layerIndex, directDomains)
+		if err != nil {
+			return stats, fmt.Errorf("compute DNS exception-direct layer %d: %w", layerIndex, err)
 		}
-		path := filepath.Join(rulesOutputDir, spec.Stem+".json")
-		if err := ruleset.WriteDocument(path, doc); err != nil {
-			return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
+		excDirectDomain[layerIndex] = dom
+		excDirectClassical[layerIndex] = cls
+	}
+
+	present := make(map[string]bool)
+	for _, spec := range policy.Providers() {
+		data, count, err := encodeProviderInput(spec, groups, domains, excDirectDomain, excDirectClassical)
+		if err != nil {
+			return stats, fmt.Errorf("prepare %s: %w", spec.Name, err)
 		}
-		stats.inputs = append(stats.inputs, compilerInput{spec.Tag, spec.Stem, len(doc.Rules)})
+		path := filepath.Join(rulesOutputDir, spec.Stem+".txt")
+		if err := pathcheck.WriteFile(path, data); err != nil {
+			return stats, fmt.Errorf("write %s: %w", spec.Name, err)
+		}
+		if count > 0 {
+			present[spec.Name] = true
+		}
+		stats.inputs = append(stats.inputs, providerInput{
+			name:     spec.Name,
+			stem:     spec.Stem,
+			behavior: spec.Behavior,
+			format:   spec.Format,
+			count:    count,
+		})
+	}
+	if templatePath != "" {
+		if err := renderRuntimeTemplate(templatePath, runtimeOutput, present); err != nil {
+			return stats, fmt.Errorf("render runtime template: %w", err)
+		}
 	}
 	return stats, nil
+}
+
+func encodeProviderInput(spec policy.ProviderSpec, groups map[string]ruleset.Sets, layers adblock.Layers, excDom map[int]ruleset.Sets, excCls map[int][]string) ([]byte, int, error) {
+	switch spec.Role {
+	case "reject-layer":
+		if spec.Layer >= len(layers) {
+			return nil, 0, nil
+		}
+		return ruleset.EncodeDomainText(layers[spec.Layer])
+	case "dns-exception-direct":
+		return ruleset.EncodeDomainText(excDom[spec.Layer])
+	case "dns-exception-direct-classical":
+		lines := excCls[spec.Layer]
+		return ruleset.EncodeLines(lines), len(lines), nil
+	case "classical":
+		return ruleset.EncodeClassicalDomainText(groups[spec.Group])
+	case "primary":
+		switch spec.Family {
+		case "domain":
+			return ruleset.EncodeDomainText(groups[spec.Group])
+		case "ip":
+			return ruleset.EncodeIPCIDRText(groups[spec.Group])
+		case "port":
+			return ruleset.EncodeClassicalPortText(groups[spec.Group])
+		}
+	}
+	return nil, 0, fmt.Errorf("unsupported provider spec %+v", spec)
+}
+
+func renderRuntimeTemplate(templatePath, outputPath string, present map[string]bool) error {
+	raw, err := os.ReadFile(templatePath)
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err := yaml.Load(raw, &doc, yaml.WithUniqueKeys()); err != nil {
+		return err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return errors.New("expected a single YAML mapping document")
+	}
+	root := doc.Content[0]
+	// Prune dns.nameserver-policy in template order.
+	dnsNode := mappingValue(root, "dns")
+	if dnsNode == nil || dnsNode.Kind != yaml.MappingNode {
+		return errors.New("missing dns mapping in template")
+	}
+	policyNode := mappingValue(dnsNode, "nameserver-policy")
+	if policyNode == nil || policyNode.Kind != yaml.MappingNode {
+		return errors.New("missing dns.nameserver-policy mapping in template")
+	}
+	if err := filterMapping(policyNode, func(key string) (bool, error) {
+		name, ok := strings.CutPrefix(key, "rule-set:")
+		if !ok {
+			return false, fmt.Errorf("unexpected nameserver-policy key %q", key)
+		}
+		return present[name], nil
+	}); err != nil {
+		return err
+	}
+
+	// Prune rule-providers in template order.
+	providersNode := mappingValue(root, "rule-providers")
+	if providersNode == nil || providersNode.Kind != yaml.MappingNode {
+		return errors.New("missing rule-providers mapping in template")
+	}
+	if err := filterMapping(providersNode, func(key string) (bool, error) {
+		return present[key], nil
+	}); err != nil {
+		return err
+	}
+
+	// Validate template rules match the complete policy, then replace with active rules.
+	rulesNode := mappingValue(root, "rules")
+	if rulesNode == nil || rulesNode.Kind != yaml.SequenceNode {
+		return errors.New("missing rules sequence in template")
+	}
+	var templateRules []string
+	if err := rulesNode.Decode(&templateRules); err != nil {
+		return err
+	}
+	if !slices.Equal(templateRules, policy.ConnectionRules(policy.AllPresent())) {
+		return errors.New("template rules do not match the canonical full policy order")
+	}
+	activeRules := policy.ConnectionRules(present)
+	rulesNode.Content = make([]*yaml.Node, 0, len(activeRules))
+	for _, rule := range activeRules {
+		rulesNode.Content = append(rulesNode.Content, &yaml.Node{
+			Kind:  yaml.ScalarNode,
+			Tag:   "!!str",
+			Value: rule,
+		})
+	}
+
+	out, err := yaml.Dump(&doc, yaml.WithIndent(2), yaml.WithCompactSeqIndent(false), yaml.WithLineWidth(-1))
+	if err != nil {
+		return err
+	}
+	return pathcheck.WriteFile(outputPath, out)
+}
+
+func mappingValue(mapping *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		if mapping.Content[i].Value == key {
+			return mapping.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func filterMapping(mapping *yaml.Node, keep func(string) (bool, error)) error {
+	filtered := make([]*yaml.Node, 0, len(mapping.Content))
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		ok, err := keep(mapping.Content[i].Value)
+		if err != nil {
+			return err
+		}
+		if ok {
+			filtered = append(filtered, mapping.Content[i], mapping.Content[i+1])
+		}
+	}
+	mapping.Content = filtered
+	return nil
 }
 
 func readAdblockRecords(paths ...string) (adblock.Batches, error) {
@@ -169,12 +318,12 @@ func readDirectCN(paths []string) (ruleset.Sets, error) {
 	return sets, nil
 }
 
-func readMatcherRuleSet(path string, version int) (ruleset.Sets, error) {
+func readMatcherRuleSet(path string) (ruleset.Sets, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	source, err := ruleset.Decode(data, version)
+	source, err := ruleset.Decode(data)
 	if err != nil {
 		return nil, err
 	}

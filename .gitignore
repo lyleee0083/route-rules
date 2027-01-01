@@ -1,8 +1,10 @@
 /dist/
 /work/
-/config/*.srs
+/config/*.mrs
+/config/*.txt
 
 # Only the sanitized public template and examples belong in version control.
-/config/*.json
-!/config/sing_box_runtime.template.json
-!/config/sing_box_outbound_examples.json
+/config/*.yaml
+/config/*.yml
+!/config/mihomo_runtime.template.yaml
+!/config/mihomo_outbound_examples.yaml

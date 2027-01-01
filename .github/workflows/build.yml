@@ -1,8 +1,8 @@
-name: Build sing-box runtime template and SRS files
+name: Build Mihomo runtime template and rule sets
 
 on:
   pull_request:
-    branches: [sing-box]
+    branches: [mihomo]
     paths: &build_paths
       - ".gitattributes"
       - ".gitignore"
@@ -22,7 +22,7 @@ on:
       - "go.sum"
       - ".github/workflows/build.yml"
   push:
-    branches: [sing-box]
+    branches: [mihomo]
     paths: *build_paths
   schedule:
     - cron: "0 16 * * *"
@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('route-rules-pr-{0}', github.event.pull_request.number) || 'merged-sing-box-rules' }}
+  group: ${{ github.event_name == 'pull_request' && format('route-rules-pr-{0}', github.event.pull_request.number) || 'merged-mihomo-rules' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -81,7 +81,7 @@ jobs:
             fi
           done < <(git ls-files -z 'upstream/data/*/*')
 
-      - name: Validate JSON configuration and policy inputs
+      - name: Validate JSON policy and manifest inputs
         run: |
           python3 - <<'PY'
           import json
@@ -100,8 +100,6 @@ jobs:
               raise ValueError(f"non-standard JSON constant: {value}")
 
           for path in (
-              "config/sing_box_runtime.template.json",
-              "config/sing_box_outbound_examples.json",
               "custom/rules.json",
               "upstream/aether_sailor_policy_map.json",
               "upstream/aether_sailor_index_manifest.json",
@@ -113,7 +111,7 @@ jobs:
           PY
 
   sync-upstream:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/sing-box'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/mihomo'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -212,59 +210,34 @@ jobs:
       - name: Check downloaded snapshots for credentials
         run: go run ./tools/snapshot_privacy -root upstream/data
 
-      - name: Download the latest sing-box Beta and Mihomo Alpha
+      - name: Download the latest Mihomo Alpha
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           source tools/download_assets.sh
-          sing_box_tag="$(gh api graphql --paginate -f query='
-            query($endCursor: String) {
-              repository(owner: "SagerNet", name: "sing-box") {
-                releases(first: 100, after: $endCursor) {
-                  nodes { tagName isDraft isPrerelease publishedAt }
-                  pageInfo { hasNextPage endCursor }
-                }
-              }
-            }' | jq -L tools/release_check -ser 'include "release"; latest_beta')"
-          sing_box="$(gh api "repos/SagerNet/sing-box/releases/tags/$sing_box_tag" -H 'X-GitHub-Api-Version: 2026-03-10' |
-            jq -L tools/release_check -e --arg tag "$sing_box_tag" 'include "release"; sing_box($tag)')"
           mihomo="$(gh api repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha -H 'X-GitHub-Api-Version: 2026-03-10' |
             jq -L tools/release_check -e 'include "release"; mihomo')"
           unset GH_TOKEN
-          sing_box_version="$(jq -er .version <<<"$sing_box")"
-          sing_box_asset="$(jq -er .asset <<<"$sing_box")"
-          sing_box_sha256="$(jq -er .sha256 <<<"$sing_box")"
-          download_sing_box "$sing_box_version" "$sing_box_asset" "$sing_box_sha256"
-
           mihomo_version="$(jq -er .version <<<"$mihomo")"
           mihomo_asset="$(jq -er .asset <<<"$mihomo")"
           mihomo_sha256="$(jq -er .sha256 <<<"$mihomo")"
-          download \
-            "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/$mihomo_asset" \
-            --output work/mihomo.gz
-          go run ./tools/release_check -archive work/mihomo.gz -sha256 "$mihomo_sha256" \
-            -version "$mihomo_version" -output work/mihomo
-          work/mihomo -v
-          echo "SING_BOX_VERSION=$sing_box_version" >> "$GITHUB_ENV"
+          download_mihomo "$mihomo_version" "$mihomo_asset" "$mihomo_sha256"
           echo "MIHOMO_VERSION=$mihomo_version" >> "$GITHUB_ENV"
-          echo "SING_BOX_SHA256=$sing_box_sha256" >> "$GITHUB_ENV"
           echo "MIHOMO_SHA256=$mihomo_sha256" >> "$GITHUB_ENV"
 
       - name: Transform snapshots into committed data records
         run: |
           set -euo pipefail
           for path in work/upstream/*.mrs; do
-            work/mihomo convert-ruleset domain mrs "$path" "$path.txt"
+            work/mihomo/mihomo convert-ruleset domain mrs "$path" "$path.txt"
           done
           go run ./tools/index_check -export-current
           go run ./cmd/upstream_import -records-dir upstream/records
           go run ./cmd/snapshot_records \
-            -sing-box-version "$SING_BOX_VERSION" \
             -mihomo-version "$MIHOMO_VERSION" \
             -aether-sailor-revision "$AETHERSAILOR_REVISION" \
             -adblock-revision "$ADBLOCK_REVISION" \
-            -sing-box-sha256 "$SING_BOX_SHA256" \
             -mihomo-sha256 "$MIHOMO_SHA256"
           go run ./cmd/snapshot_records -check
 
@@ -308,7 +281,7 @@ jobs:
 
       - name: Build and validate candidate runtime artifact
         env:
-          SING_BOX_COMPILER: ${{ github.workspace }}/work/sing_box/sing_box
+          MIHOMO_BIN: ${{ github.workspace }}/work/mihomo/mihomo
           BUILD_WORK_DIR: work/candidate_runtime
           ARTIFACT_DIR: work/candidate_runtime/artifact
         run: bash tools/build_runtime.sh
@@ -332,7 +305,7 @@ jobs:
 
   commit-upstream:
     needs: [validate, sync-upstream]
-    if: github.ref == 'refs/heads/sing-box'
+    if: github.ref == 'refs/heads/mihomo'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -425,13 +398,13 @@ jobs:
         run: |
           set -euo pipefail
           git -c credential.https://github.com.helper='!gh auth git-credential' \
-            fetch --depth=1 --no-tags origin refs/heads/sing-box
+            fetch --depth=1 --no-tags origin refs/heads/mihomo
           if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
             echo "The target branch changed during upstream preparation; refusing to push."
             exit 1
           fi
           git -c credential.https://github.com.helper='!gh auth git-credential' \
-            push origin HEAD:refs/heads/sing-box
+            push origin HEAD:refs/heads/mihomo
 
   build:
     needs: [validate, commit-upstream]
@@ -518,16 +491,16 @@ jobs:
           echo "Review the uploaded geodata and Aethersailor reports before compiling."
           exit 1
 
-      - name: Download recorded sing-box compiler
+      - name: Download recorded Mihomo Alpha executable
         env:
           GH_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: |
           set -euo pipefail
           source tools/download_assets.sh
-          version="$(jq -er '.tools["sing-box"]' upstream/records/manifest.json)"
-          sha256="$(jq -er '.tool_sha256["sing-box"]' upstream/records/manifest.json)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
-          endpoint="repos/SagerNet/sing-box/releases/tags/v$version"
+          version="$(jq -er '.tools["mihomo"]' upstream/records/manifest.json)"
+          sha256="$(jq -er '.tool_sha256["mihomo"]' upstream/records/manifest.json)"
+          [[ "$version" =~ ^alpha-[a-f0-9]{7,40}$ ]]
+          endpoint="repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha"
           if [[ -n "$GH_TOKEN" ]]; then
             metadata="$(gh api "$endpoint" -H 'X-GitHub-Api-Version: 2026-03-10')"
           else
@@ -537,16 +510,16 @@ jobs:
               "https://api.github.com/$endpoint")"
           fi
           unset GH_TOKEN
-          asset="$(jq -L tools/release_check -er --arg tag "v$version" --arg digest "$sha256" '
-            include "release"; sing_box($tag) | select(.sha256 == $digest) | .asset' <<<"$metadata")"
-          download_sing_box "$version" "$asset" "$sha256"
+          asset="$(jq -L tools/release_check -er --arg ver "$version" --arg digest "$sha256" '
+            include "release"; mihomo | select(.version == $ver and .sha256 == $digest) | .asset' <<<"$metadata")"
+          download_mihomo "$version" "$asset" "$sha256"
 
       - name: Build and validate runtime artifact
         env:
-          SING_BOX_COMPILER: ${{ github.workspace }}/work/sing_box/sing_box
+          MIHOMO_BIN: ${{ github.workspace }}/work/mihomo/mihomo
         run: bash tools/build_runtime.sh
 
-      - name: Upload runtime template and SRS files
+      - name: Upload runtime template and rule providers
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: route_rules_${{ steps.build-source.outputs.source_sha }}_build_${{ github.run_id }}_${{ github.run_attempt }}

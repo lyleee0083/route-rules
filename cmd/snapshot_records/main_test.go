@@ -52,25 +52,29 @@ func TestRejectAmbiguousManifest(t *testing.T) {
 
 func TestManifestRejectsStaleToolMetadata(t *testing.T) {
 	dir := t.TempDir()
-	m := recordManifest{SchemaVersion: manifestSchema, RuleSetVersion: 5, SourceRecords: sourceMapping(), Tools: map[string]string{"sing-box": "1.15.0-beta.4", "mihomo": "alpha-9417623"}, ToolSHA256: map[string]string{"sing-box": strings.Repeat("1", 64), "mihomo": strings.Repeat("2", 64)}, SourceRevisions: map[string]string{"217_heidai": strings.Repeat("1", 40), "aether_sailor": strings.Repeat("2", 40)}}
+	m := recordManifest{
+		SchemaVersion:   manifestSchema,
+		SourceRecords:   sourceMapping(),
+		Tools:           map[string]string{"mihomo": "alpha-9417623"},
+		ToolSHA256:      map[string]string{"mihomo": strings.Repeat("2", 64)},
+		SourceRevisions: map[string]string{"217_heidai": strings.Repeat("1", 40), "aether_sailor": strings.Repeat("2", 40)},
+	}
 	for _, fields := range []map[string]string{m.Tools, m.ToolSHA256} {
 		fields["obsolete"] = "old"
 		if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
 			t.Fatal(err)
 		}
-		if err := checkManifest(dir, dir); err == nil || !strings.Contains(err.Error(), "exactly sing-box and mihomo") {
+		if err := checkManifest(dir, dir); err == nil || !strings.Contains(err.Error(), "only mihomo") {
 			t.Fatalf("expected tool metadata error, got %v", err)
 		}
 		delete(fields, "obsolete")
 	}
-	for _, badVersion := range []int{0, 2, 4, 256} {
-		m.RuleSetVersion = badVersion
-		if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
-			t.Fatal(err)
-		}
-		if err := checkManifest(dir, dir); err == nil || !strings.Contains(err.Error(), "rule_set_version") {
-			t.Fatalf("expected rule_set_version error for %d, got %v", badVersion, err)
-		}
+	m.SchemaVersion = 4
+	if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkManifest(dir, dir); err == nil || !strings.Contains(err.Error(), "manifest schema") {
+		t.Fatalf("expected schema error, got %v", err)
 	}
 }
 
@@ -155,25 +159,22 @@ func TestCIDRRecordReplay(t *testing.T) {
 func TestRuleRecordValidation(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "record.json")
 	for _, tc := range []struct {
-		input string
-
+		input           string
 		requireNonEmpty bool
 		valid           bool
 	}{
-		{`{"version":6,"rules":[{"domain":"example.org"}]}`, true, false},
-		{`{"version":2,"rules":[{"domain":"example.org"}]}`, true, false},
-		{`{"version":5,"rules":[{"source_port":[41641]}]}`, true, true},
-		{`{"version":5,"rules":[]}`, true, false},
-		{`{"version":5,"rules":[]}`, false, true},
-		{`{"version":2,"rules":[]}`, false, false},
-		{`{"version":5,"rules":[{}]}`, false, false},
-		{`{"version":5,"rules":[{"domain":null}]}`, true, false},
-		{`{"version":5,"rules":[{"domain":"example.org","port":443}]}`, true, false},
+		{`{"version":5,"rules":[{"domain":["example.org"]}]}`, true, false},
+		{`{"rules":[{"source_port":[41641]}]}`, true, true},
+		{`{"rules":[]}`, true, false},
+		{`{"rules":[]}`, false, true},
+		{`{"rules":[{}]}`, false, false},
+		{`{"rules":[{"domain":null}]}`, true, false},
+		{`{"rules":[{"domain":["example.org"],"port":[443]}]}`, true, false},
 	} {
 		if err := os.WriteFile(file, []byte(tc.input), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := checkRuleRecord(file, 5, tc.requireNonEmpty); (err == nil) != tc.valid {
+		if err := checkRuleRecord(file, tc.requireNonEmpty); (err == nil) != tc.valid {
 			t.Errorf("requireNonEmpty=%v %s: %v", tc.requireNonEmpty, tc.input, err)
 		}
 	}

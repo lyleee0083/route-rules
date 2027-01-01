@@ -28,7 +28,7 @@ Start here on every task. Read this file in full through the final bold end mark
 
 ### Scope and reading order
 
-This repository builds matcher-only SRS rule sets and a sanitized sing-box TUN configuration. Start at `AGENTS.md`. The task procedures live in [docs/rules/](docs/rules/).
+This repository builds matcher-only Mihomo rule providers (binary MRS and classical text) and a sanitized Mihomo TUN configuration. Start at `AGENTS.md`. The task procedures live in [docs/rules/](docs/rules/).
 
 Before changing the project, inspect the branch, commit and complete working tree. Then read these documents in order.
 
@@ -55,7 +55,7 @@ Run local checks from the repository root with the Go version in [go.mod](go.mod
 
 - Format Go changes with `gofmt`. Run `go vet ./...` and `go test ./...`. Resolve diagnostics and test failures before delivery.
 - For changes to snapshots, normalized records or their manifest, run `go run ./cmd/snapshot_records -check`. The retained files must match the manifest. See the [local checks](README.md#构建与下载) for the index, provider, privacy and Geo checks.
-- The [GitHub Actions workflow](.github/workflows/build.yml) is the authoritative Linux AMD64 build. Branch builds synchronize upstream snapshots and review fixed mappings. Pull requests build from committed records. The workflow compiles nonempty SRS files and verifies the rendered runtime configuration, rule sets and notices before uploading the artifact.
+- The [GitHub Actions workflow](.github/workflows/build.yml) is the authoritative Linux AMD64 build. Branch builds synchronize upstream snapshots and review fixed mappings. Pull requests build from committed records. The workflow compiles nonempty MRS files and copies nonempty classical rule providers, then verifies the rendered runtime configuration, rule providers and notices before uploading the artifact.
 
 ## Task procedures
 

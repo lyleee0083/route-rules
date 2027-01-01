@@ -21,11 +21,11 @@ func TestBuildTriggersAndPermissions(t *testing.T) {
 			t.Fatalf("missing trigger %s", event)
 		}
 		body = regexp.MustCompile(`(?m)^  [a-z_]+:`).Split(body, 2)[0]
-		if !strings.Contains(body, "branches: [sing-box]") {
+		if !strings.Contains(body, "branches: [mihomo]") {
 			t.Errorf("wrong branch for %s", event)
 		}
 		if event == "push" {
-			if strings.TrimSpace(body) != "branches: [sing-box]\n    paths: *build_paths" {
+			if strings.TrimSpace(body) != "branches: [mihomo]\n    paths: *build_paths" {
 				t.Error("push must reuse the pull request paths")
 			}
 			continue
@@ -58,7 +58,7 @@ func TestBuildTriggersAndPermissions(t *testing.T) {
 			t.Error("the PR build must not pass credentials to repository commands")
 		}
 	}
-	if strings.Count(workflow, "contents: write") != 1 || !strings.Contains(publisher, "contents: write") || !strings.Contains(publisher, "github.ref == 'refs/heads/sing-box'") {
+	if strings.Count(workflow, "contents: write") != 1 || !strings.Contains(publisher, "contents: write") || !strings.Contains(publisher, "github.ref == 'refs/heads/mihomo'") {
 		t.Error("only the branch publication job may write")
 	}
 }
@@ -83,7 +83,7 @@ func TestRuntimeOutputGuards(t *testing.T) {
 	} {
 		cmd := exec.Command("bash", script)
 		cmd.Dir = root
-		cmd.Env = append(cmd.Environ(), "BUILD_WORK_DIR=work", "SING_BOX_COMPILER="+script, "ARTIFACT_DIR="+tc.dir)
+		cmd.Env = append(cmd.Environ(), "BUILD_WORK_DIR=work", "MIHOMO_BIN="+script, "ARTIFACT_DIR="+tc.dir)
 		out, err := cmd.CombinedOutput()
 		if err == nil || !strings.Contains(string(out), tc.message) {
 			t.Errorf("unexpected result for %s: %v %s", tc.dir, err, out)
@@ -96,12 +96,12 @@ func TestRuntimeOutputGuards(t *testing.T) {
 	if err := os.MkdirAll(stale, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(stale, "stale.json"), []byte("{}\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(stale, "stale.txt"), []byte("example.org\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("bash", script)
 	cmd.Dir = root
-	cmd.Env = append(cmd.Environ(), "BUILD_WORK_DIR=work", "SING_BOX_COMPILER="+script, "ARTIFACT_DIR=dist/fresh")
+	cmd.Env = append(cmd.Environ(), "BUILD_WORK_DIR=work", "MIHOMO_BIN="+script, "ARTIFACT_DIR=dist/fresh")
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "existing rule_sets") {
 		t.Errorf("expected stale rule_sets rejection, got: %v %s", err, out)

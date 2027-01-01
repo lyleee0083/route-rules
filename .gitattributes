@@ -2,5 +2,4 @@
 # Preserve upstream bytes before and after Git staging.
 upstream/data/*/** -text
 *.dat binary
-*.srs binary
 *.mrs binary

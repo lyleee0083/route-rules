@@ -8,7 +8,7 @@ import (
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
-func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testing.T) {
+func TestEffectiveLayersApplyExceptionsAndHigherPriorityRules(t *testing.T) {
 	parsed, err := parseFixtures([]fixture{{Name: "dns", Data: []byte(strings.Join([]string{
 		"||example.org^",
 		"||ads.safe.example.org^$important",
@@ -25,9 +25,8 @@ func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testi
 	higher := ruleset.NewSets()
 	higher.Add("domain_suffix", "local.example.org")
 	layers, _ := Batches{parsed["dns"].Records}.Resolve(higher)
-	doc := layers.Document(5)
-	if err := doc.Validate(); err != nil {
-		t.Fatal(err)
+	if len(layers) != 4 {
+		t.Fatalf("got %d layers, want 4", len(layers))
 	}
 	cases := []struct {
 		domain string
@@ -45,9 +44,50 @@ func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testi
 		{"notexample.org", false},
 	}
 	for _, tc := range cases {
-		if got := documentMatches(doc, tc.domain); got != tc.want {
+		if got := layers.Matches(tc.domain); got != tc.want {
 			t.Errorf("%s matched = %t, want %t", tc.domain, got, tc.want)
 		}
+	}
+}
+
+func TestDirectIntersectionAndRegexDisjointness(t *testing.T) {
+	l0 := ruleset.NewSets()
+	l0.Add("domain_suffix", "mmstat.com")
+	l0.Add("domain_suffix", "ads.example.net")
+	l0.Add("domain_suffix", "awsdns-cn-01.com")
+	l1 := ruleset.NewSets()
+	l1.Add("domain_suffix", "log.mmstat.com")
+	l1.Add("domain_suffix", "ok.ads.example.net")
+	l1.Add("domain_suffix", "sub.awsdns-cn-01.com")
+	layers := Layers{l0, l1}
+
+	direct := ruleset.NewSets()
+	direct.Add("domain_suffix", "mmstat.com")
+	direct.Add("domain", "exact.ok.ads.example.net")
+	direct.Add("domain_regex", `.+\.awsdns-cn-[0-9][0-9]\.(biz|com|net|top)$`)
+	direct.Add("domain_regex", `^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+	dom, cls, err := layers.DirectIntersection(1, direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dom.Covers("domain_suffix", "log.mmstat.com") || !dom.Covers("domain", "exact.ok.ads.example.net") || dom.Count() != 2 {
+		t.Fatalf("unexpected domain intersection: %v", dom)
+	}
+	wantCls := []string{
+		`AND,((DOMAIN-SUFFIX,sub.awsdns-cn-01.com),(DOMAIN-REGEX,.+\.awsdns-cn-[0-9][0-9]\.(biz|com|net|top)$))`,
+	}
+	if !slices.Equal(cls, wantCls) {
+		t.Fatalf("classical intersection = %v, want %v", cls, wantCls)
+	}
+	if RegexMayMatchSuffix(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`, "ok.ads.example.net") {
+		t.Error("single-label regex must be disjoint from multi-label suffix")
+	}
+	if RegexMayMatchSuffix(`.+\.awsdns-cn-[0-9][0-9]\.(biz|com|net|top)$`, "ok.ads.example.net") {
+		t.Error("awsdns-cn regex must be disjoint from example.net")
+	}
+	if !RegexMayMatchSuffix(`.+\.awsdns-cn-[0-9][0-9]\.(biz|com|net|top)$`, "sub.awsdns-cn-42.net") {
+		t.Error("awsdns-cn regex must match sub.awsdns-cn-42.net")
 	}
 }
 
@@ -70,42 +110,4 @@ func TestEffectiveIPv4Hosts(t *testing.T) {
 			t.Fatal(ips)
 		}
 	}
-}
-
-func documentMatches(doc ruleset.Document, domain string) bool {
-	for _, rule := range doc.Rules {
-		if ruleMatches(rule, domain) {
-			return true
-		}
-	}
-	return false
-}
-
-func ruleMatches(rule ruleset.Rule, domain string) bool {
-	if rule.Type == "logical" {
-		matched := rule.Mode == "and"
-		for _, child := range rule.Rules {
-			value := ruleMatches(child, domain)
-			if rule.Mode == "and" {
-				matched = matched && value
-			} else {
-				matched = matched || value
-			}
-		}
-		if rule.Invert {
-			return !matched
-		}
-		return matched
-	}
-	if domain != "" {
-		if slices.Contains(rule.Domain, domain) {
-			return true
-		}
-		for _, value := range rule.DomainSuffix {
-			if domain == value || strings.HasSuffix(domain, "."+value) {
-				return true
-			}
-		}
-	}
-	return false
 }

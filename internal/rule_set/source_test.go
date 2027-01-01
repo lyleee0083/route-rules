@@ -2,25 +2,21 @@ package ruleset
 
 import (
 	"encoding/json/v2"
-	"os"
-	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 )
 
-func TestReadSingleAndList(t *testing.T) {
-	const single = `{"version":5,"rules":[{"domain_suffix":"example.org"},{"port":123},{"source_port":443},{"port_range":"1:99"}]}`
-	const arrays = `{"version":5,"rules":[{"domain_suffix":["example.org"]},{"port":[123]},{"source_port":[443]},{"port_range":["1:99"]}]}`
-	doc, err := Decode([]byte(single), 5)
+func TestCanonicalJSONRoundTrip(t *testing.T) {
+	const raw = `{"rules":[{"domain_suffix":["example.org"]},{"port":[123]},{"source_port":[443]},{"port_range":["1:99"]}]}`
+	doc, err := Decode([]byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, err := json.Marshal(doc)
-	if err != nil || string(b) != arrays {
+	if err != nil || string(b) != raw {
 		t.Fatalf("array encoding: %s, %v", b, err)
 	}
-	list, err := Decode(b, 5)
+	list, err := Decode(b)
 	if err != nil || !reflect.DeepEqual(doc, list) {
 		t.Fatalf("array round trip: %v, %v", list, err)
 	}
@@ -34,16 +30,17 @@ func TestReadSingleAndList(t *testing.T) {
 
 func TestRejectMalformedSource(t *testing.T) {
 	for _, data := range []string{
-		`{"version":5}`, `{"version":5,"rules":null}`, `{"version":5,"rules":[],"rules":[]}`,
-		`{"version":5,"rules":[{"domain":null}]}`, `{"version":5,"rules":[{"port":[null]}]}`, `{"version":5,"rules":[{"domain":[""]}]}`,
-		`{"version":5,"rules":[{"port":0}]}`, `{"version":5,"rules":[{"port":65536}]}`, `{"version":5,"rules":[{"port":"123"}]}`,
-		`{"version":5,"rules":[{"domain":[],"port":53}]}`, `{"version":5,"rules":[{"domain":true}]}`, `{"version":5,"rules":[{"domain":"a","invert":true}]}`,
+		`{}`, `{"rules":null}`, `{"rules":[],"rules":[]}`, `{"version":5,"rules":[]}`,
+		`{"rules":[{"domain":null}]}`, `{"rules":[{"port":[null]}]}`, `{"rules":[{"domain":[""]}]}`,
+		`{"rules":[{"port":[0]}]}`, `{"rules":[{"port":[65536]}]}`, `{"rules":[{"port":["123"]}]}`,
+		`{"rules":[{"domain":[],"port":[53]}]}`, `{"rules":[{"domain":true}]}`, `{"rules":[{"domain":["a"],"invert":true}]}`,
+		`{"rules":[{"domain":"example.org"}]}`,
 	} {
-		if _, err := Decode([]byte(data), 5); err == nil {
+		if _, err := Decode([]byte(data)); err == nil {
 			t.Errorf("accepted %s", data)
 		}
 	}
-	d, err := Decode([]byte(`{"version":5,"rules":[]}`), 5)
+	d, err := Decode([]byte(`{"rules":[]}`))
 	if err != nil || len(d.Rules) != 0 {
 		t.Fatalf("explicit empty set: %v", err)
 	}
@@ -54,69 +51,64 @@ func TestRejectMalformedSource(t *testing.T) {
 	}
 }
 
-func TestRuleSetVersions(t *testing.T) {
-	for _, raw := range []string{`{}`, `null`, `{"version":null}`, `{"version":5.0}`, `{"version":4}`, `{"version":256}`, `{"version":5,"version":6}`, `{"version":"5"}`, `{"version":5}{}`} {
-		if _, err := sourceVersion([]byte(raw), "version"); err == nil {
-			t.Errorf("accepted probe %s", raw)
-		}
+func TestMihomoTextCodecs(t *testing.T) {
+	dom := NewSets()
+	dom.Add("domain", "api.example.com")
+	dom.Add("domain_suffix", "example.org")
+	rawDom, n, err := EncodeDomainText(dom)
+	if err != nil || n != 2 || string(rawDom) != "+.example.org\napi.example.com\n" {
+		t.Fatalf("EncodeDomainText = %q, %d, %v", rawDom, n, err)
 	}
-	next, err := sourceVersion([]byte(`{"version":6,"rules":[{"port":123}]}`), "version")
-	if err != nil || next != 6 {
-		t.Fatalf("next format: %d, %v", next, err)
+	gotDom, err := DecodeDomainText(rawDom)
+	if err != nil || !reflect.DeepEqual(gotDom, dom) {
+		t.Fatalf("DecodeDomainText = %v, %v", gotDom, err)
 	}
-	set := NewSets()
-	set.Add("port", "123")
-	doc, err := set.Document(next)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := doc.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Decode(data, next); err != nil {
-		t.Fatal(err)
-	}
-	for _, version := range []int{0, 1, 2, 4, 5, 6, 7, 256} {
-		if ValidVersion(version) != (version >= 5 && version <= 255) {
-			t.Errorf("ValidVersion(%d) = %v", version, ValidVersion(version))
-		}
-		doc.Version = version
-		raw, err := json.Marshal(doc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Decode(raw, next); (err == nil) != (version == next) {
-			t.Errorf("source %d: %v", version, err)
-		}
-		if _, err := doc.Encode(); (err == nil) != (version >= 5 && version <= 255) {
-			t.Errorf("encode %d: %v", version, err)
-		}
-	}
-}
 
-func TestCompilerVersionProbe(t *testing.T) {
-	dir := t.TempDir()
-	okScript := filepath.Join(dir, "ok_compiler")
-	if err := os.WriteFile(okScript, []byte("#!/bin/sh\necho '{\"version\":6,\"rules\":[{\"port\":123}]}'\n"), 0o700); err != nil {
-		t.Fatal(err)
+	ip := NewSets()
+	ip.Add("ip_cidr", "192.0.2.0/24")
+	ip.Add("ip_cidr", "198.51.100.1/32")
+	rawIP, n, err := EncodeIPCIDRText(ip)
+	if err != nil || n != 2 {
+		t.Fatalf("EncodeIPCIDRText = %q, %d, %v", rawIP, n, err)
 	}
-	got, err := CompilerVersion(okScript)
-	if err != nil || got != 6 {
-		t.Fatalf("CompilerVersion(ok) = %d, %v", got, err)
+	gotIP, err := DecodeIPCIDRText(rawIP, false)
+	if err != nil || !reflect.DeepEqual(gotIP, ip) {
+		t.Fatalf("DecodeIPCIDRText = %v, %v", gotIP, err)
 	}
-	oldScript := filepath.Join(dir, "old_compiler")
-	if err := os.WriteFile(oldScript, []byte("#!/bin/sh\necho '{\"version\":4,\"rules\":[{\"port\":123}]}'\n"), 0o700); err != nil {
-		t.Fatal(err)
+
+	clsDom := NewSets()
+	clsDom.Add("domain_keyword", "track.")
+	clsDom.Add("domain_regex", `^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	rawClsDom, n, err := EncodeClassicalDomainText(clsDom)
+	if err != nil || n != 2 {
+		t.Fatalf("EncodeClassicalDomainText = %q, %d, %v", rawClsDom, n, err)
 	}
-	if _, err := CompilerVersion(oldScript); err == nil {
-		t.Fatal("accepted obsolete rule-set version from compiler probe")
+	gotClsDom, err := DecodeClassicalText(rawClsDom)
+	if err != nil || !reflect.DeepEqual(gotClsDom, clsDom) {
+		t.Fatalf("DecodeClassicalText(domain) = %v, %v", gotClsDom, err)
 	}
-	failScript := filepath.Join(dir, "fail_compiler")
-	if err := os.WriteFile(failScript, []byte("#!/bin/sh\necho 'unsupported upgrade' >&2\nexit 1\n"), 0o700); err != nil {
-		t.Fatal(err)
+
+	clsPort := NewSets()
+	clsPort.Add("source_port", "41641")
+	clsPort.Add("port", "123")
+	clsPort.Add("port_range", "1:52")
+	rawClsPort, n, err := EncodeClassicalPortText(clsPort)
+	if err != nil || n != 3 || string(rawClsPort) != "SRC-PORT,41641\nDST-PORT,123\nDST-PORT,1-52\n" {
+		t.Fatalf("EncodeClassicalPortText = %q, %d, %v", rawClsPort, n, err)
 	}
-	if _, err := CompilerVersion(failScript); err == nil || !strings.Contains(err.Error(), "unsupported upgrade") {
-		t.Fatalf("expected stderr diagnostic from failed probe, got %v", err)
+	gotClsPort, err := DecodeClassicalText(rawClsPort)
+	if err != nil || !reflect.DeepEqual(gotClsPort, clsPort) {
+		t.Fatalf("DecodeClassicalText(port) = %v, %v", gotClsPort, err)
+	}
+
+	for _, bad := range []string{`a, b`, `a ,b`, ` lead`, `trail `} {
+		if CheckMihomoRegexSafe(bad) == nil {
+			t.Errorf("accepted unsafe regex %q", bad)
+		}
+	}
+	for _, bad := range []string{`a\(b`, `a(b`, `a)b`} {
+		if CheckMihomoLogicSafe(bad) == nil {
+			t.Errorf("accepted logic-unsafe regex %q", bad)
+		}
 	}
 }

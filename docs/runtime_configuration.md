@@ -2,43 +2,53 @@
 
 ## Files and local use
 
-[`config/sing_box_runtime.template.json`](../config/sing_box_runtime.template.json) is the manually maintained, sanitized TUN configuration. [`config/sing_box_outbound_examples.json`](../config/sing_box_outbound_examples.json) demonstrates optional settings beyond the template, including AnyTLS idle sessions and VLESS uTLS. Neither file is generated from personal subscriptions.
+[`config/mihomo_runtime.template.yaml`](../config/mihomo_runtime.template.yaml) is the manually maintained, sanitized Mihomo Alpha TUN configuration. [`config/mihomo_outbound_examples.yaml`](../config/mihomo_outbound_examples.yaml) demonstrates optional proxy settings beyond the template, including AnyTLS idle session parameters and VLESS uTLS client fingerprinting. Neither file is generated from personal subscriptions.
 
-After [verifying the download](../README.md#正式构建与下载), copy the rendered configuration together with its SRS files. Replace placeholder nodes in the local copy. Keep subscriptions, node addresses, credentials and certificate data private. Git ignores local JSON files in `config/` except for the two public files linked above.
+After [verifying the download](../README.md#正式构建与下载), copy the rendered configuration together with all `.mrs` and `.txt` provider files under `config/`. Replace placeholder proxies in the local copy and run Mihomo from the parent directory containing `config/` (for example `mihomo -d . -f config/mihomo_runtime.template.yaml`). Keep subscriptions, node addresses, credentials and certificate data private. Git ignores local YAML, MRS and TXT files in `config/` except for the two public files linked above.
 
-The build checks that the rendered template enables logging at `warn` and that every example proxy appears in the `PROXY` selector. The public configuration checks reject unrecognized fields, including TUN route exclusions or DNS strategies that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
+The build checks that the rendered template sets `mode: rule`, `log-level: warning`, `find-process-mode: off` and includes every example proxy in the `PROXY` selector group. Strict YAML decoding rejects duplicate keys and unrecognized fields, including TUN route exclusions or DNS fallback options that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
 
-## sing-box Dashboard
+## External controller and dashboard
 
-The template enables the native sing-box API on `127.0.0.1:9090` and serves the official web dashboard at `http://127.0.0.1:9090/dashboard/`. It uses the top-level `services` array with `type: "api"` and `dashboard: true`. The dashboard archive is downloaded into the `dashboard` directory in the working directory when that directory is empty. The listener is bound to loopback and has no API secret. Selector groups can be changed through the native API. Restart sing-box after changing this service configuration.
+The template enables Mihomo's external controller on `127.0.0.1:9090` with `external-ui: ui` and no API secret. When `<home-dir>/ui` is empty on startup, Mihomo automatically downloads the default `metacubexd` web dashboard and serves it at `http://127.0.0.1:9090/ui/`. `external-controller-cors` restricts allowed origins to `http://127.0.0.1:9090` with `allow-private-network: false` so unrelated browser tabs cannot invoke the unauthenticated loopback API. Selector groups such as `PROXY` can be changed from the dashboard or API. Restart Mihomo after changing controller settings.
 
 ## TUN and DNS
 
-The build requires one TUN inbound with both template addresses, `172.19.0.1/30` and `fdfe:dcba:9876::1/126`. The TUN uses `dns_mode: native` and sets the system-interface DNS address to `172.19.0.2`. The route rules hijack DNS only when a connection targets `172.19.0.2` on port 53. Queries sent to other DNS addresses and application-owned DoH/DoT connections follow ordinary routing rules.
+The template enables Mihomo's TUN listener with `stack: mips` (Mihomo Alpha's default userspace stack), `auto-route: true`, `strict-route: true`, `auto-detect-interface: true`, `dns-mode: native` and `inet6-address: [fdfe:dcba:9876::1/126]`. Top-level `ipv6: true` ensures Mihomo keeps `inet6-address` on dual-stack hosts so IPv6 packets enter TUN and are immediately rejected by the top route rule (`IP-CIDR6,::/0,REJECT,no-resolve`), while Mihomo's default `198.18.0.1/30` IPv4 TUN address exposes the TUN DNS endpoint at `198.18.0.2:53`. `tun.dns-hijack` is pinned explicitly to `198.18.0.2:53` (overriding Mihomo's broad `0.0.0.0:53` default), so queries sent to other DNS addresses and application-owned DoH/DoT connections follow ordinary routing rules.
 
-When sing-box stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not change the physical adapter's original DNS setting.
+When Mihomo stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not modify the physical adapter's original DNS setting.
 
-The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudflare DoH (`dns-cloudflare`) through `PROXY`. Its first rule answers intercepted `AAAA` queries locally with an empty `NOERROR` response (`predefined`). A [separate resolver setting](#outbound-server-name-resolution) restricts proxy node and direct destination lookups to IPv4.
+The DNS module enables `cache-algorithm: arc` (which serves stale entries while refreshing asynchronously) with `cache-max-size: 65535`, `ipv6: false` (answering intercepted `AAAA` queries locally with an empty `NOERROR` response), and `enhanced-mode: normal`. It uses AliDNS DoH (`https://223.5.5.5/dns-query#disable-ipv6=true`) directly without a proxy detour and Cloudflare DoH (`https://1.1.1.1/dns-query#PROXY&disable-ipv6=true`) through `PROXY`.
 
-Remaining queries stop at the first matching domain rule. Custom reject, direct and proxy precede upstream reject and direct. Reject rules return `REFUSED` without forwarding the query. Direct domains use AliDNS. Custom proxy domains use Cloudflare even when they also match an upstream reject or direct rule. Both upstream proxy domains and unmatched names use Cloudflare through `dns.final`, so DNS skips the last proxy lookup. Keep this equivalence in mind when changing the final resolver in a local copy.
+Remaining DNS queries stop at the first matching entry in `dns.nameserver-policy`:
+
+1. Custom reject (`rcode://refused`), custom direct (AliDNS), then custom proxy (Cloudflare).
+2. Upstream reject exception layers (`L3`, then `L1`) are evaluated before their broader block layers (`L2`, then `L0`): exempt domains matching `upstream-direct-domain` route to AliDNS via precomputed intersection providers (`*-exception-direct`), and all other exempt domains route to Cloudflare, while non-exempt blocked domains return `rcode://refused`.
+3. Upstream direct domains route to AliDNS.
+4. Both upstream proxy domains and unmatched names fall through to `dns.nameserver` (Cloudflare via `PROXY`), avoiding a redundant lookup. Keep this equivalence in mind when changing `dns.nameserver` in a local copy.
 
 ## Route order and domain association
 
-Each entry in `route.rule_set` declares one local `<source>_<action>_<kind>.srs` file. DNS reuses the connection domain sets except for `upstream-proxy-domain`. Only connection rules reference that tag, `*-ip` and `*-port`. Tags retain their hyphens. Only nonempty sets have files and tags.
+Each entry in `rule-providers` declares one local `type: file` provider under `config/`:
 
-The template sets `dns.reverse_mapping` to `false` and omits the `sniff` action. TUN connections arrive with IP destinations. The router neither associates them with previous DNS answers nor waits for a client payload to recover the domain. DNS filtering and resolver selection still use the query name. Applications that use a different resolver can therefore miss domain filtering entirely.
+- Bulk exact domains and inclusive suffixes use `behavior: domain`, `format: mrs` (`.mrs` binary tries).
+- IPv4 CIDRs use `behavior: ipcidr`, `format: mrs` (`.mrs` binary range sets).
+- Domain keywords/regexes and port rules use `behavior: classical`, `format: text` (`.txt`).
 
-The first matching connection policy wins.
+Only nonempty providers have files, declarations and references.
 
-1. Hijack port 53 traffic addressed to `172.19.0.2` into the DNS module.
-2. Reject destination IPv6 `::/0`.
-3. Apply custom reject, custom direct (including destination port 123), then custom proxy. Each action matches if either its IP or port set matches.
-4. Evaluate upstream IPs in reject, direct and proxy order. Then check upstream direct ports. Upstream filters supply no port rejects and the final proxy already covers all remaining ports.
-5. Send remaining connections to `PROXY` via `route.final`.
+The template sets `dns.enhanced-mode: normal` and `sniffer.enable: false`. TUN connections arrive with IP destinations. Mihomo neither maps them back to previous DNS answers (`redir-host` / `fake-ip`) nor inspects client payloads to recover a domain. DNS filtering and resolver selection still use the query name. Applications that bypass the TUN DNS address can therefore miss domain filtering entirely.
 
-The template retains domain rules for destinations supplied by name, such as those from a SOCKS inbound added locally. In that case custom rules can also match the name, and upstream domains precede upstream IPs and ports.
+The first matching connection rule wins. All IP rules carry `,no-resolve` so domain-bearing connections (for example from a local SOCKS/mixed listener) never trigger premature DNS lookups before domain rules run:
 
-An upstream filter exception skips the corresponding rejection. It does not select a DNS resolver or outbound. For example, an exempt child of a blocked suffix may match a direct domain, a proxy domain or a later IP rule. An exempt IP cannot cancel a domain rejection that already matched.
+1. Reject destination IPv6 (`IP-CIDR6,::/0,REJECT,no-resolve`).
+2. Apply custom reject, custom direct (including destination port 123), then custom proxy (`domain`, `domain-classical`, `ip`, `port`).
+3. Evaluate `upstream-reject-domain` via `AND`/`NOT` over active binary `.mrs` layers (`L0` blocks excluding `L1` exceptions, recursively through `L2`/`L3`).
+4. Evaluate `upstream-direct-domain` and `upstream-proxy-domain` (binary `.mrs` followed by optional `-classical` `.txt`) for domain-bearing connections.
+5. Evaluate upstream IPs in reject, direct and proxy order (`no-resolve`), then `upstream-direct-port`. Upstream filters supply no port rejects and `MATCH,PROXY` already covers all remaining ports.
+6. Send remaining connections to `PROXY` via `MATCH,PROXY`.
+
+An upstream filter exception skips the corresponding rejection. It does not force a specific DNS resolver or outbound. For example, an exempt child of a blocked suffix may match a direct domain, a proxy domain or a later IP rule. An exempt IP cannot cancel a domain rejection that already matched.
 
 Some [reviewed GeoSite boundaries](../upstream/README.md#loyalsoldier-release-and-policy) leave proxy services under broad direct suffixes. The [custom rules](../custom/rules.json) select Cloudflare through `PROXY` for Apple TV+ and Copilot queries before those suffixes apply. For example, `tv.apple.com` and `copilot.microsoft.com` include their subdomains. The Apple TV+ host `hls.itunes.apple.com` is an exact match. Other hosts such as `music.apple.com` and `www.microsoft.com` use AliDNS. The resulting TUN connections can take different routes even when DNS used the same resolver.
 
@@ -46,16 +56,14 @@ The [configured ranges](../upstream/aether_sailor_policy_map.json) for `Custom_P
 
 With no earlier match, ports 22, 853, 8096 and 8443 go direct. For example, an SSH connection to an unclassified IP uses DIRECT even if a previous DNS query for `github.com` used Cloudflare through `PROXY`. Use a [custom IP or port rule](custom_rules.md) for exceptions. An IP rule affects all services sharing that address.
 
-To migrate an older local copy, use the rendered configuration and SRS files from the same build. Restore private node settings locally and restart sing-box. Review services that relied on recovering a domain from a DNS answer or client payload.
-
 A destination-port rule cannot select a DNS resolver because the destination port is not known when the DNS query is made. For an IPv4 connection, a custom reject beats the custom direct rule for destination port 123. That direct rule overrides custom proxy and every upstream rule, including upstream reject. An upstream DNS reject can still return `REFUSED` and prevent the application from initiating the connection.
 
 ## Outbound server name resolution
 
-`DIRECT` and the proxy nodes inherit `route.default_domain_resolver` with `{"server": "dns-alidns", "strategy": "ipv4_only"}`. When sing-box needs to resolve a direct destination or a proxy server hostname, it requests only A records from AliDNS over direct DoH. A hostname with only AAAA records is unavailable. Keep the shared setting when editing local outbounds. See sing-box [Dial Fields](https://sing-box.sagernet.org/configuration/shared/dial/#domain_resolver).
+`dns.default-nameserver`, `dns.direct-nameserver` (with `direct-nameserver-follow-policy: false`), and `dns.proxy-server-nameserver` all use `https://223.5.5.5/dns-query#disable-ipv6=true`. When Mihomo resolves a proxy server hostname or a `DIRECT` destination hostname, it queries only IPv4 A records from AliDNS over direct DoH without sending `AAAA` requests upstream. A hostname with only `AAAA` records is unavailable. Keep these settings when editing local proxies.
 
-An IP destination from the TUN requires no additional lookup. The application's earlier DNS query, if intercepted, follows the domain rules and defaults to Cloudflare through `PROXY`.
+An IP destination from TUN requires no additional lookup. The application's earlier DNS query, if intercepted at `198.18.0.2:53`, follows `dns.nameserver-policy` and defaults to Cloudflare through `PROXY`.
 
 ## Outbound examples
 
-The build runs `sing-box check` on the [outbound examples](../config/sing_box_outbound_examples.json) as well as the rendered template. The build requires TLS with certificate verification for the public AnyTLS and VLESS examples. The VLESS example uses XUDP packet encoding. The public template and standalone examples must retain the approved placeholder endpoints, credentials, TLS settings and other outbound options. The selector may reorder the public examples and choose any of them as its default.
+The build runs `mihomo -t` on [`config/mihomo_outbound_examples.yaml`](../config/mihomo_outbound_examples.yaml) as well as the rendered template. The build requires TLS with certificate verification (`skip-cert-verify: false`) for the public AnyTLS and VLESS examples, `udp: true` on all public proxies so UDP traffic is not silently skipped by proxy rules, and `packet-encoding: xudp` on VLESS. The public template and standalone examples must retain the approved placeholder endpoints, credentials, TLS settings and other proxy options. The `PROXY` selector may reorder the public examples.

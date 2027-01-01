@@ -24,22 +24,22 @@ func TestBuildUnion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	empty := `{"version":5,"rules":[]}`
-	valid := `{"version":5,"rules":[{"domain_suffix":["example.org"]}]}`
+	empty := `{"rules":[]}`
+	valid := `{"rules":[{"domain_suffix":["example.org"]}]}`
 	write("direct", empty)
 	write("proxy", valid)
-	if err := checkBuild(root, 5, policy.Map{}, selected); err != nil {
+	if err := checkBuild(root, policy.Map{}, selected); err != nil {
 		t.Fatal(err)
 	}
 	for _, wrong := range []string{empty, strings.Replace(valid, "example.org", "another.org", 1), strings.Replace(valid, "domain_suffix", "domain", 1)} {
 		write("proxy", wrong)
-		if checkBuild(root, 5, policy.Map{}, selected) == nil {
+		if checkBuild(root, policy.Map{}, selected) == nil {
 			t.Fatal("accepted stale aggregate")
 		}
 	}
 	write("proxy", valid)
 	write("direct", valid)
-	if checkBuild(root, 5, policy.Map{}, selected) == nil {
+	if checkBuild(root, policy.Map{}, selected) == nil {
 		t.Fatal("unexpected direct contribution accepted")
 	}
 }
@@ -81,7 +81,7 @@ func TestProviderPortCoverage(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(`{"version":5,"rules":[`+rules+`]}`), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(`{"rules":[`+rules+`]}`), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -92,7 +92,7 @@ func TestProviderPortCoverage(t *testing.T) {
 	const target = "build/route_upstream_direct_source"
 	const valid = `{"port_range":["1:52","54:65535"]},{"source_port":[53]}`
 	write(target, valid)
-	if err := checkBuild(root, 5, p, nil); err != nil {
+	if err := checkBuild(root, p, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, wrong := range []string{
@@ -104,7 +104,7 @@ func TestProviderPortCoverage(t *testing.T) {
 		valid + `,{"port":[0]}`,
 	} {
 		write(target, wrong)
-		if checkBuild(root, 5, p, nil) == nil {
+		if checkBuild(root, p, nil) == nil {
 			t.Errorf("accepted %s", wrong)
 		}
 	}
@@ -119,21 +119,21 @@ func TestReadRules(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}
-		return readRules(path, 5, dest, &ports, false)
+		return readRules(path, dest, &ports, false)
 	}
-	if err := read(`{"version":5,"rules":[{"source_port":41641},{"port_range":"1:52"},{"domain_suffix":"example.org"}]}`); err != nil {
+	if err := read(`{"rules":[{"source_port":[41641]},{"port_range":["1:52"]},{"domain_suffix":["example.org"]}]}`); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := dest[geodata.Item{Kind: "domain_suffix", Value: "example.org"}]; !ok || !ports.source[41641] || ports.destination[41641] || !ports.destination[52] || ports.source[52] || ports.destination[53] {
-		t.Fatal("incorrect scalar matcher coverage")
+		t.Fatal("incorrect matcher coverage")
 	}
 	for _, bad := range []string{
-		`{"version":5}`, `{"version":5,"rules":null}`,
-		`{"version":5,"rules":[{"domain":null}]}`, `{"version":5,"rules":[{"domain":[]}]}`,
-		`{"version":5,"rules":[{"domain":["example.org",null]}]}`,
-		`{"version":5,"rules":[{"domain":"example.org","port":123}]}`,
-		`{"version":5,"rules":[{"ip_cidr":["192.0.2.1/24"]}]}`,
-		`{"version":5,"rules":[{"ip_cidr":["2001:db8::/32"]}]}`,
+		`{}`, `{"rules":null}`, `{"version":5,"rules":[]}`,
+		`{"rules":[{"domain":null}]}`, `{"rules":[{"domain":[]}]}`,
+		`{"rules":[{"domain":["example.org",null]}]}`,
+		`{"rules":[{"domain":["example.org"],"port":[123]}]}`,
+		`{"rules":[{"ip_cidr":["192.0.2.1/24"]}]}`,
+		`{"rules":[{"ip_cidr":["2001:db8::/32"]}]}`,
 	} {
 		if read(bad) == nil {
 			t.Errorf("accepted %s", bad)

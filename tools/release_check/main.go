@@ -1,9 +1,7 @@
-// Verify and unpack the selected Linux AMD64 build tool into a fresh file.
+// Verify and unpack the selected Linux AMD64 Mihomo Alpha release into a fresh file.
 package main
 
 import (
-	"archive/tar"
-	"bytes"
 	"compress/gzip"
 	"errors"
 	"flag"
@@ -17,9 +15,9 @@ import (
 )
 
 func main() {
-	archive := flag.String("archive", "", "Downloaded tool archive")
+	archive := flag.String("archive", "", "Downloaded Mihomo gzip archive")
 	digest := flag.String("sha256", "", "SHA-256 from the matching release asset")
-	version := flag.String("version", "", "Recorded Beta or Alpha version")
+	version := flag.String("version", "", "Recorded Mihomo Alpha version")
 	output := flag.String("output", "", "New executable path")
 	flag.Parse()
 	if err := unpack(*archive, *digest, *version, *output); err != nil {
@@ -29,6 +27,9 @@ func main() {
 }
 
 func unpack(path, digest, version, output string) error {
+	if !provenance.MihomoAlpha(version) {
+		return errors.New("unsupported Mihomo Alpha version")
+	}
 	f, err := pathcheck.OpenArchive(path, digest)
 	if err != nil {
 		return err
@@ -45,17 +46,7 @@ func unpack(path, digest, version, output string) error {
 	if err != nil || len(data) == 0 || len(data) > limit {
 		return errors.New("invalid or oversized release payload")
 	}
-	switch {
-	case provenance.SingBoxBeta(version):
-		data, err = compiler(data, "sing-box-"+version+"-linux-amd64")
-		if err != nil {
-			return err
-		}
-	case provenance.MihomoAlpha(version):
-		// Mihomo is a single gzip stream. Ignore any embedded filename.
-	default:
-		return errors.New("unsupported tool version")
-	}
+	// Mihomo is a single gzip stream. Ignore any embedded filename.
 	if err := pathcheck.EnsureDirectory(filepath.Dir(output)); err != nil {
 		return err
 	}
@@ -71,47 +62,4 @@ func unpack(path, digest, version, output string) error {
 		os.Remove(output)
 	}
 	return err
-}
-
-// Only the compiler is needed. Check the complete layout before writing it.
-func compiler(data []byte, root string) ([]byte, error) {
-	input := bytes.NewReader(data)
-	r := tar.NewReader(input)
-	seen := map[string]bool{}
-	var executable []byte
-	for {
-		h, err := r.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		if seen[h.Name] {
-			return nil, errors.New("duplicate release entry")
-		}
-		seen[h.Name] = true
-		switch h.Name {
-		case root + "/":
-			if h.Typeflag != tar.TypeDir {
-				return nil, errors.New("invalid release directory")
-			}
-		case root + "/sing-box", root + "/LICENSE", root + "/libcronet.so":
-			if h.Typeflag != tar.TypeReg || h.Size <= 0 || h.Size > 128<<20 {
-				return nil, errors.New("invalid release file")
-			}
-			if h.Name == root+"/sing-box" {
-				executable, err = io.ReadAll(io.LimitReader(r, (128<<20)+1))
-				if err != nil || len(executable) > 128<<20 || int64(len(executable)) != h.Size {
-					return nil, errors.New("invalid compiler payload")
-				}
-			}
-		default:
-			return nil, errors.New("unexpected release entry")
-		}
-	}
-	if len(executable) == 0 || len(bytes.Trim(data[len(data)-input.Len():], "\x00")) != 0 {
-		return nil, errors.New("missing compiler or unexpected trailing data")
-	}
-	return executable, nil
 }

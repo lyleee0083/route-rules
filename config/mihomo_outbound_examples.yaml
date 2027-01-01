@@ -1,0 +1,34 @@
+proxies:
+  - name: example-anytls
+    type: anytls
+    server: anytls.example.invalid
+    port: 443
+    password: REDACTED_ANYTLS_PASSWORD
+    sni: anytls.example.invalid
+    alpn:
+      - h2
+      - http/1.1
+    client-fingerprint: chrome
+    udp: true
+    idle-session-check-interval: 30
+    idle-session-timeout: 30
+    min-idle-session: 0
+  - name: example-shadowsocks
+    type: ss
+    server: ss.example.invalid
+    port: 8388
+    cipher: chacha20-ietf-poly1305
+    password: REDACTED_SHADOWSOCKS_PASSWORD
+    udp: true
+  - name: example-vless
+    type: vless
+    server: vless.example.invalid
+    port: 443
+    uuid: 00000000-0000-4000-8000-000000000000
+    udp: true
+    packet-encoding: xudp
+    tls: true
+    servername: vless.example.invalid
+    alpn:
+      - h2
+    client-fingerprint: chrome

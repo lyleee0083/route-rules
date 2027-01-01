@@ -1,168 +1,160 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
-	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
+	"go.yaml.in/yaml/v4"
+
 	"github.com/lyleee0083/route-rules/internal/ad_block"
+	"github.com/lyleee0083/route-rules/internal/mrs_domain"
 	"github.com/lyleee0083/route-rules/internal/path_check"
 	"github.com/lyleee0083/route-rules/internal/policy"
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
-type setReference struct {
-	Tag    string `json:"tag"`
-	Path   string `json:"path"`
-	Format string `json:"format"`
-	Type   string `json:"type"`
+const (
+	runtimeFile   = "mihomo_runtime.template.yaml"
+	alidnsURL     = "https://223.5.5.5/dns-query#disable-ipv6=true"
+	cloudflareURL = "https://1.1.1.1/dns-query#PROXY&disable-ipv6=true"
+)
+
+type providerConfig struct {
+	Type     string `yaml:"type"`
+	Behavior string `yaml:"behavior"`
+	Format   string `yaml:"format"`
+	Path     string `yaml:"path"`
 }
 
-type routeRule struct {
-	IPCIDR   []string `json:"ip_cidr"`
-	Port     []uint16 `json:"port"`
-	RuleSet  []string `json:"rule_set"`
-	Action   string   `json:"action"`
-	Outbound string   `json:"outbound"`
+type orderedMap[V any] struct {
+	Keys   []string
+	Values map[string]V
 }
 
-type dnsServer struct {
-	Port   uint16 `json:"server_port"`
-	Path   string `json:"path"`
-	Type   string `json:"type"`
-	Tag    string `json:"tag"`
-	Server string `json:"server"`
-	Detour string `json:"detour"`
-	TLS    struct {
-		Enabled    bool   `json:"enabled"`
-		Insecure   bool   `json:"insecure"`
-		ServerName string `json:"server_name"`
-	} `json:"tls"`
+func (o *orderedMap[V]) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind != yaml.MappingNode {
+		return errors.New("expected YAML mapping")
+	}
+	o.Keys = make([]string, 0, len(value.Content)/2)
+	o.Values = make(map[string]V, len(value.Content)/2)
+	for i := 0; i+1 < len(value.Content); i += 2 {
+		key := value.Content[i].Value
+		if _, exists := o.Values[key]; exists {
+			return fmt.Errorf("duplicate YAML key %q", key)
+		}
+		var item V
+		raw, err := yaml.Dump(value.Content[i+1])
+		if err != nil {
+			return err
+		}
+		if err := yaml.Load(raw, &item, yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+		o.Keys = append(o.Keys, key)
+		o.Values[key] = item
+	}
+	return nil
 }
 
-type dnsRule struct {
-	QueryType []string `json:"query_type"`
-	RuleSet   []string `json:"rule_set"`
-	Action    string   `json:"action"`
-	Server    string   `json:"server"`
-	Method    string   `json:"method"`
-	Rcode     string   `json:"rcode"`
-	NoDrop    bool     `json:"no_drop"`
-	Race      bool     `json:"race"`
+type proxySecurity struct {
+	Name                     string   `yaml:"name"`
+	Type                     string   `yaml:"type"`
+	Server                   string   `yaml:"server"`
+	Port                     uint16   `yaml:"port"`
+	Password                 string   `yaml:"password"`
+	Cipher                   string   `yaml:"cipher"`
+	UUID                     string   `yaml:"uuid"`
+	UDP                      bool     `yaml:"udp"`
+	PacketEncoding           string   `yaml:"packet-encoding"`
+	TLS                      bool     `yaml:"tls"`
+	SkipCertVerify           bool     `yaml:"skip-cert-verify"`
+	SNI                      string   `yaml:"sni"`
+	ServerName               string   `yaml:"servername"`
+	ALPN                     []string `yaml:"alpn"`
+	ClientFingerprint        string   `yaml:"client-fingerprint"`
+	IdleSessionCheckInterval int      `yaml:"idle-session-check-interval"`
+	IdleSessionTimeout       int      `yaml:"idle-session-timeout"`
+	MinIdleSession           int      `yaml:"min-idle-session"`
 }
 
-type exampleEndpoint struct {
-	Server         string `json:"server"`
-	Port           uint16 `json:"server_port"`
-	Password       string `json:"password"`
-	UUID           string `json:"uuid"`
-	Method         string `json:"method"`
-	PacketEncoding string `json:"packet_encoding"`
-}
-
-type outboundSecurity struct {
-	exampleEndpoint
-	IdleInterval string   `json:"idle_session_check_interval"`
-	IdleTimeout  string   `json:"idle_session_timeout"`
-	MinIdle      int      `json:"min_idle_session"`
-	Members      []string `json:"outbounds"`
-	Default      string   `json:"default"`
-	Detour       string   `json:"detour"`
-	Type         string   `json:"type"`
-	Tag          string   `json:"tag"`
-	TLS          struct {
-		ServerName string   `json:"server_name"`
-		ALPN       []string `json:"alpn"`
-		UTLS       struct {
-			Enabled     bool   `json:"enabled"`
-			Fingerprint string `json:"fingerprint"`
-		} `json:"utls"`
-		Enabled  bool `json:"enabled"`
-		Insecure bool `json:"insecure"`
-	} `json:"tls"`
-}
-
-// Validate the entire public configuration. TUN exclusions and DNS options
-// can change traffic handling before any policy rule is evaluated.
-func decodeFields(data []byte, dst any) error {
-	return json.Unmarshal(data, dst, json.RejectUnknownMembers(true))
+type proxyGroup struct {
+	Name    string   `yaml:"name"`
+	Type    string   `yaml:"type"`
+	Proxies []string `yaml:"proxies"`
 }
 
 type runtimeConfig struct {
-	Log struct {
-		Level    string `json:"level"`
-		Disabled bool   `json:"disabled"`
-	} `json:"log"`
-	Services []struct {
-		Type      string `json:"type"`
-		Listen    string `json:"listen"`
-		Port      int    `json:"listen_port"`
-		Dashboard bool   `json:"dashboard"`
-	} `json:"services"`
-	Outbounds []outboundSecurity `json:"outbounds"`
-	Inbounds  []struct {
-		Tag         string   `json:"tag"`
-		Address     []string `json:"address"`
-		Type        string   `json:"type"`
-		AutoRoute   bool     `json:"auto_route"`
-		StrictRoute bool     `json:"strict_route"`
-		DNSMode     string   `json:"dns_mode"`
-		DNSAddress  []string `json:"dns_address"`
-	} `json:"inbounds"`
+	Mode                   string `yaml:"mode"`
+	LogLevel               string `yaml:"log-level"`
+	IPv6                   bool   `yaml:"ipv6"`
+	FindProcessMode        string `yaml:"find-process-mode"`
+	ExternalController     string `yaml:"external-controller"`
+	ExternalUI             string `yaml:"external-ui"`
+	Secret                 string `yaml:"secret"`
+	ExternalControllerCors struct {
+		AllowOrigins        []string `yaml:"allow-origins"`
+		AllowPrivateNetwork bool     `yaml:"allow-private-network"`
+	} `yaml:"external-controller-cors"`
+	Sniffer struct {
+		Enable bool `yaml:"enable"`
+	} `yaml:"sniffer"`
+	Tun struct {
+		Enable              bool     `yaml:"enable"`
+		Stack               string   `yaml:"stack"`
+		AutoRoute           bool     `yaml:"auto-route"`
+		StrictRoute         bool     `yaml:"strict-route"`
+		AutoDetectInterface bool     `yaml:"auto-detect-interface"`
+		DNSMode             string   `yaml:"dns-mode"`
+		DNSHijack           []string `yaml:"dns-hijack"`
+		Inet6Address        []string `yaml:"inet6-address"`
+	} `yaml:"tun"`
 	DNS struct {
-		DisableCache   bool   `json:"disable_cache"`
-		DisableExpire  bool   `json:"disable_expire"`
-		ReverseMapping bool   `json:"reverse_mapping"`
-		CacheCapacity  uint32 `json:"cache_capacity"`
-		Optimistic     struct {
-			Enabled bool   `json:"enabled"`
-			Timeout string `json:"timeout"`
-		} `json:"optimistic"`
-		Servers []dnsServer `json:"servers"`
-		Rules   []dnsRule   `json:"rules"`
-		Final   string      `json:"final"`
-	} `json:"dns"`
-	Route struct {
-		Resolver struct {
-			Server   string `json:"server"`
-			Strategy string `json:"strategy"`
-		} `json:"default_domain_resolver"`
-		AutoDetectInterface bool           `json:"auto_detect_interface"`
-		RuleSet             []setReference `json:"rule_set"`
-		Rules               []routeRule    `json:"rules"`
-		Final               string         `json:"final"`
-	} `json:"route"`
+		Enable                       bool                 `yaml:"enable"`
+		IPv6                         bool                 `yaml:"ipv6"`
+		EnhancedMode                 string               `yaml:"enhanced-mode"`
+		CacheAlgorithm               string               `yaml:"cache-algorithm"`
+		CacheMaxSize                 int                  `yaml:"cache-max-size"`
+		DefaultNameserver            []string             `yaml:"default-nameserver"`
+		DirectNameserver             []string             `yaml:"direct-nameserver"`
+		DirectNameserverFollowPolicy bool                 `yaml:"direct-nameserver-follow-policy"`
+		ProxyServerNameserver        []string             `yaml:"proxy-server-nameserver"`
+		Nameserver                   []string             `yaml:"nameserver"`
+		NameserverPolicy             orderedMap[[]string] `yaml:"nameserver-policy"`
+	} `yaml:"dns"`
+	Proxies       []proxySecurity            `yaml:"proxies"`
+	ProxyGroups   []proxyGroup               `yaml:"proxy-groups"`
+	RuleProviders orderedMap[providerConfig] `yaml:"rule-providers"`
+	Rules         []string                   `yaml:"rules"`
 }
 
-var matcherTypes = policy.MatcherTypes()
+func decodeStrictYAML(data []byte, dst any) error {
+	return yaml.Load(data, dst, yaml.WithKnownFields(), yaml.WithUniqueKeys())
+}
 
 func main() {
 	artifactDir := flag.String("artifact-dir", "dist", "Runtime artifact root containing config/ and notices/")
-	compiler := flag.String("sing-box", "work/sing_box/sing_box", "Verified sing-box compiler used for this build")
-	sourceDir := flag.String("source-dir", "work/rule_sets", "Directory containing merged intermediate rule sources")
-	examplesPath := flag.String("examples", "", "Optional outbound example JSON to check for disabled TLS verification")
+	mihomoBin := flag.String("mihomo", "work/mihomo/mihomo", "Verified Mihomo executable used for this build")
+	sourceDir := flag.String("source-dir", "work/rule_sets", "Directory containing merged intermediate provider inputs")
+	examplesPath := flag.String("examples", "", "Optional outbound example YAML to check for disabled TLS verification")
 	flag.Parse()
 
-	if err := check(*artifactDir, *compiler, *sourceDir, *examplesPath); err != nil {
+	if err := check(*artifactDir, *mihomoBin, *sourceDir, *examplesPath); err != nil {
 		fmt.Fprintln(os.Stderr, "output-check:", err)
 		os.Exit(1)
 	}
 }
 
-const runtimeFile = "sing_box_runtime.template.json"
-
-// Inspect the entire upload tree and read the exact JSON that will be published.
 func readArtifactConfig(root string) ([]byte, error) {
 	if err := pathcheck.CheckDirectory(root); err != nil {
 		return nil, err
@@ -181,12 +173,11 @@ func readArtifactConfig(root string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("runtime JSON must be a regular file")
+		return nil, errors.New("runtime YAML must be a regular file")
 	}
 	return os.ReadFile(path)
 }
 
-// The published notices must be the maintained copies, with no extra files.
 func checkArtifactNotices(root, sourceRoot string) error {
 	dir := filepath.Join(root, "notices")
 	sources := map[string]string{
@@ -213,18 +204,18 @@ func checkArtifactNotices(root, sourceRoot string) error {
 	return nil
 }
 
-func check(artifactDir, compiler, sourceDir, examplesPath string) error {
+func check(artifactDir, mihomoBin, sourceDir, examplesPath string) error {
 	rulesDir := filepath.Join(artifactDir, "config")
 	configData, err := readArtifactConfig(artifactDir)
 	if err != nil {
-		return fmt.Errorf("read runtime JSON: %w", err)
+		return fmt.Errorf("read runtime YAML: %w", err)
 	}
 	if err := checkArtifactNotices(artifactDir, "."); err != nil {
 		return fmt.Errorf("check runtime notices: %w", err)
 	}
 	var config runtimeConfig
-	if err := decodeFields(configData, &config); err != nil {
-		return fmt.Errorf("parse runtime JSON: %w", err)
+	if err := decodeStrictYAML(configData, &config); err != nil {
+		return fmt.Errorf("parse runtime YAML: %w", err)
 	}
 	if err := checkRuntime(config); err != nil {
 		return err
@@ -234,97 +225,92 @@ func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 			return err
 		}
 	}
-
 	if err := checkArtifactFiles(rulesDir, config); err != nil {
 		return err
 	}
-	version, err := ruleset.CompilerVersion(compiler)
+
+	sources, err := loadSourceInputs(sourceDir)
 	if err != nil {
 		return err
 	}
-	sources, err := loadSourceSets(sourceDir, version)
-	if err != nil {
+	if err := checkPriority(sources); err != nil {
 		return err
 	}
-	if err := checkPriority(sources.sets, sources.layers); err != nil {
+	if err := checkRoutingAndDNS(config, sources); err != nil {
 		return err
 	}
-	sets, err := loadFinalSets(rulesDir, config.Route.RuleSet, sources.layers, version, func(input, output string) error {
-		cmd := exec.Command(compiler, "rule-set", "decompile", input, "-o", output)
+	if err := verifyPackagedProviders(rulesDir, sourceDir, config, sources, func(behavior, input, output string) error {
+		cmd := exec.Command(mihomoBin, "convert-ruleset", behavior, "mrs", input, output)
 		cmd.Stderr = os.Stderr
 		return cmd.Run()
-	})
-	if err != nil {
-		return err
-	}
-	if err := checkPolicySets(sources.sets, sets); err != nil {
-		return err
-	}
-	if err := checkDNSDomainRouting(config, sets); err != nil {
+	}); err != nil {
 		return err
 	}
 
-	for name, set := range sets {
-		fmt.Printf("Validated %s: %d unique matchers\n", name, set.Count())
+	for _, name := range config.RuleProviders.Keys {
+		fmt.Printf("Validated %s: %d rules\n", name, sources.counts[name])
 	}
-	fmt.Println("Final runtime JSON and SRS outputs satisfy route, IPv6, DNS, priority, reference, and uniqueness checks.")
+	fmt.Println("Final Mihomo runtime YAML and rule providers satisfy route, IPv6, DNS, priority, reference, and uniqueness checks.")
 	return nil
 }
 
 func checkRuntime(config runtimeConfig) error {
-	if config.Log.Disabled || config.Log.Level != "warn" {
-		return errors.New("runtime template must enable logging at warn level")
+	if config.Mode != "rule" {
+		return fmt.Errorf("mode = %q, want rule", config.Mode)
 	}
-	if err := checkPublicOutbounds(config.Outbounds, true); err != nil {
+	if config.LogLevel != "warning" {
+		return fmt.Errorf("log-level = %q, want warning", config.LogLevel)
+	}
+	if !config.IPv6 {
+		return errors.New("top-level ipv6 must be true so TUN intercepts and rejects IPv6 traffic")
+	}
+	if config.FindProcessMode != "off" {
+		return fmt.Errorf("find-process-mode = %q, want off", config.FindProcessMode)
+	}
+	if config.ExternalController != "127.0.0.1:9090" || config.ExternalUI != "ui" || config.Secret != "" {
+		return errors.New("external-controller must listen on 127.0.0.1:9090 with external-ui: ui and no secret")
+	}
+	if !slices.Equal(config.ExternalControllerCors.AllowOrigins, []string{"http://127.0.0.1:9090"}) || config.ExternalControllerCors.AllowPrivateNetwork {
+		return errors.New("external-controller-cors must restrict origins to http://127.0.0.1:9090 with allow-private-network: false")
+	}
+	if config.Sniffer.Enable {
+		return errors.New("sniffer must remain disabled to keep TUN routing independent of client payload inspection")
+	}
+	tun := config.Tun
+	if !tun.Enable || tun.Stack != "mips" || !tun.AutoRoute || !tun.StrictRoute || !tun.AutoDetectInterface ||
+		tun.DNSMode != "native" || !slices.Equal(tun.DNSHijack, []string{"198.18.0.2:53"}) ||
+		!slices.Equal(tun.Inet6Address, []string{"fdfe:dcba:9876::1/126"}) {
+		return errors.New("tun must enable mips stack, auto-route, strict-route, auto-detect-interface, native dns-mode, 198.18.0.2:53 hijack, and template IPv6 address")
+	}
+	dns := config.DNS
+	if !dns.Enable || dns.IPv6 || dns.EnhancedMode != "normal" {
+		return errors.New("dns must be enabled with ipv6: false and enhanced-mode: normal")
+	}
+	if dns.CacheAlgorithm != "arc" || dns.CacheMaxSize != 65535 {
+		return errors.New("dns cache must use arc algorithm with cache-max-size 65535")
+	}
+	if !slices.Equal(dns.DefaultNameserver, []string{alidnsURL}) ||
+		!slices.Equal(dns.DirectNameserver, []string{alidnsURL}) ||
+		dns.DirectNameserverFollowPolicy ||
+		!slices.Equal(dns.ProxyServerNameserver, []string{alidnsURL}) ||
+		!slices.Equal(dns.Nameserver, []string{cloudflareURL}) {
+		return errors.New("dns servers must use direct IPv4-only AliDNS DoH for bootstrap/direct/proxy-server and Cloudflare DoH via PROXY as default")
+	}
+	if err := checkPublicProxies(config.Proxies, true); err != nil {
 		return err
 	}
-	if len(config.Services) != 1 {
-		return errors.New("expected one native API service")
+	if len(config.ProxyGroups) != 1 {
+		return errors.New("runtime template must declare exactly one PROXY selector group")
 	}
-	api := config.Services[0]
-	if api.Type != "api" || api.Listen != "127.0.0.1" || api.Port != 9090 || !api.Dashboard {
-		return errors.New("native Dashboard must listen on 127.0.0.1:9090")
+	group := config.ProxyGroups[0]
+	allowed := []string{"example-anytls", "example-shadowsocks", "example-vless"}
+	if group.Name != "PROXY" || group.Type != "select" || len(group.Proxies) != len(allowed) {
+		return errors.New("PROXY group must be a select group containing all public example proxies")
 	}
-	if config.Route.Resolver.Server != "dns-alidns" || config.Route.Resolver.Strategy != "ipv4_only" || !config.Route.AutoDetectInterface {
-		return errors.New("route must use dns-alidns with ipv4_only for outbound resolution and detect the interface")
-	}
-	if config.DNS.ReverseMapping {
-		return errors.New("disable DNS reverse_mapping to keep TUN routing independent of previous DNS answers")
-	}
-	if config.Route.Final != "PROXY" {
-		return fmt.Errorf("route.final = %q, want PROXY", config.Route.Final)
-	}
-	if len(config.Inbounds) != 1 || config.Inbounds[0].Type != "tun" {
-		return errors.New("runtime template must have exactly one TUN inbound")
-	}
-	tun := config.Inbounds[0]
-	if !slices.Equal(tun.Address, []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}) {
-		return errors.New("TUN must retain the template IPv4 and IPv6 addresses")
-	}
-	if tun.Tag != "tun-in" || !tun.AutoRoute || !tun.StrictRoute || tun.DNSMode != "native" || !slices.Equal(tun.DNSAddress, []string{"172.19.0.2"}) {
-		return errors.New("tun-in must enable auto_route/strict_route and native DNS at 172.19.0.2")
-	}
-	if config.DNS.Final != "dns-cloudflare" {
-		return fmt.Errorf("dns.final = %q, want dns-cloudflare", config.DNS.Final)
-	}
-	if config.DNS.DisableCache || config.DNS.DisableExpire || config.DNS.CacheCapacity != 65535 {
-		return errors.New("DNS cache must be enabled, expire by upstream TTL, and use a shared capacity of 65535")
-	}
-	if !config.DNS.Optimistic.Enabled || config.DNS.Optimistic.Timeout != "1d" {
-		return errors.New("optimistic DNS cache must be enabled with a 1d stale-response window")
-	}
-	if len(config.DNS.Servers) != 2 {
-		return errors.New("expected exactly two DoH servers")
-	}
-	servers := make(map[string]dnsServer)
-	for _, server := range config.DNS.Servers {
-		servers[server.Tag] = server
-	}
-	if err := requireDNSServer(servers, "dns-alidns", "223.5.5.5", "", "dns.alidns.com"); err != nil {
-		return err
-	}
-	if err := requireDNSServer(servers, "dns-cloudflare", "1.1.1.1", "PROXY", "cloudflare-dns.com"); err != nil {
-		return err
+	for _, member := range allowed {
+		if !slices.Contains(group.Proxies, member) {
+			return errors.New("PROXY group is missing a public example proxy")
+		}
 	}
 	return nil
 }
@@ -335,286 +321,326 @@ func checkOutboundExamples(path string) error {
 		return fmt.Errorf("read outbound examples: %w", err)
 	}
 	var config struct {
-		Outbounds []outboundSecurity `json:"outbounds"`
+		Proxies []proxySecurity `yaml:"proxies"`
 	}
-	if err := decodeFields(data, &config); err != nil {
+	if err := decodeStrictYAML(data, &config); err != nil {
 		return fmt.Errorf("parse outbound examples: %w", err)
 	}
-	if len(config.Outbounds) == 0 {
-		return errors.New("outbound examples contain no outbounds")
+	if len(config.Proxies) == 0 {
+		return errors.New("outbound examples contain no proxies")
 	}
-	return checkPublicOutbounds(config.Outbounds, false)
+	return checkPublicProxies(config.Proxies, false)
 }
 
 // Never print endpoint or credential values when a public placeholder changes.
-func checkPublicOutbounds(outbounds []outboundSecurity, runtime bool) error {
-	if err := checkOutboundTLS(outbounds); err != nil {
+func checkPublicProxies(proxies []proxySecurity, runtime bool) error {
+	if err := checkProxyTLS(proxies); err != nil {
 		return err
 	}
-	expected := map[string]exampleEndpoint{
-		"anytls":      {Server: "anytls.example.invalid", Port: 443, Password: "REDACTED_ANYTLS_PASSWORD"},
-		"shadowsocks": {Server: "ss.example.invalid", Port: 8388, Password: "REDACTED_SHADOWSOCKS_PASSWORD", Method: "chacha20-ietf-poly1305"},
-		"vless":       {Server: "vless.example.invalid", Port: 443, UUID: "00000000-0000-4000-8000-000000000000", PacketEncoding: "xudp"},
+	expected := map[string]proxySecurity{
+		"anytls": {
+			Name:              "example-anytls",
+			Type:              "anytls",
+			Server:            "anytls.example.invalid",
+			Port:              443,
+			Password:          "REDACTED_ANYTLS_PASSWORD",
+			SNI:               "anytls.example.invalid",
+			ALPN:              []string{"h2", "http/1.1"},
+			ClientFingerprint: "chrome",
+			UDP:               true,
+		},
+		"ss": {
+			Name:     "example-shadowsocks",
+			Type:     "ss",
+			Server:   "ss.example.invalid",
+			Port:     8388,
+			Cipher:   "chacha20-ietf-poly1305",
+			Password: "REDACTED_SHADOWSOCKS_PASSWORD",
+			UDP:      true,
+		},
+		"vless": {
+			Name:           "example-vless",
+			Type:           "vless",
+			Server:         "vless.example.invalid",
+			Port:           443,
+			UUID:           "00000000-0000-4000-8000-000000000000",
+			UDP:            true,
+			PacketEncoding: "xudp",
+			TLS:            true,
+			ServerName:     "vless.example.invalid",
+			ALPN:           []string{"h2"},
+		},
 	}
-	groups := map[string]bool{"DIRECT": true, "PROXY": true}
-	for i, ob := range outbounds {
-		if runtime && groups[ob.Tag] {
-			delete(groups, ob.Tag)
-			if !isPublicGroup(ob) {
-				return fmt.Errorf("outbound %d differs from the public group", i+1)
-			}
-			continue
-		}
-		endpoint, ok := expected[ob.Type]
-		if !ok {
-			return fmt.Errorf("outbound %d differs from the public placeholder", i+1)
-		}
-		want := outboundSecurity{exampleEndpoint: endpoint, Type: ob.Type, Tag: "example-" + ob.Type}
-		switch ob.Type {
-		case "anytls":
-			want.TLS.Enabled = true
-			want.TLS.ServerName = endpoint.Server
-			want.TLS.ALPN = []string{"h2", "http/1.1"}
-			want.TLS.UTLS.Enabled = true
-			want.TLS.UTLS.Fingerprint = "chrome"
-			if !runtime {
-				want.IdleInterval, want.IdleTimeout = "30s", "30s"
-			}
-		case "vless":
-			want.TLS.Enabled = true
-			want.TLS.ServerName = endpoint.Server
-			want.TLS.ALPN = []string{"h2"}
-			if !runtime {
-				want.TLS.UTLS.Enabled = true
-				want.TLS.UTLS.Fingerprint = "chrome"
-			}
-		}
-		if !reflect.DeepEqual(ob, want) {
-			return fmt.Errorf("outbound %d differs from the public placeholder", i+1)
-		}
-		delete(expected, ob.Type)
+	if !runtime {
+		a := expected["anytls"]
+		a.IdleSessionCheckInterval = 30
+		a.IdleSessionTimeout = 30
+		a.MinIdleSession = 0
+		expected["anytls"] = a
+
+		v := expected["vless"]
+		v.ClientFingerprint = "chrome"
+		expected["vless"] = v
 	}
-	if runtime && len(groups) != 0 {
-		return errors.New("missing public outbound group")
+	for i, p := range proxies {
+		want, ok := expected[p.Type]
+		if !ok || !reflect.DeepEqual(p, want) {
+			return fmt.Errorf("proxy %d differs from the public placeholder", i+1)
+		}
+		delete(expected, p.Type)
 	}
 	if len(expected) != 0 {
-		return errors.New("missing public outbound example")
+		return errors.New("missing public proxy example")
 	}
 	return nil
 }
 
-func isPublicGroup(ob outboundSecurity) bool {
-	want := outboundSecurity{Tag: ob.Tag}
-	switch ob.Tag {
-	case "DIRECT":
-		want.Type = "direct"
-	case "PROXY":
-		want.Type = "selector"
-		allowed := []string{"example-anytls", "example-shadowsocks", "example-vless"}
-		if len(ob.Members) != len(allowed) || !slices.Contains(ob.Members, ob.Default) {
-			return false
+func checkProxyTLS(proxies []proxySecurity) error {
+	for i, p := range proxies {
+		if p.Type == "vless" && !p.TLS {
+			return fmt.Errorf("proxy %d must enable TLS", i+1)
 		}
-		for _, tag := range allowed {
-			if !slices.Contains(ob.Members, tag) {
-				return false
-			}
-		}
-		want.Members, want.Default = ob.Members, ob.Default
-	default:
-		return false
-	}
-	return reflect.DeepEqual(ob, want)
-}
-
-func checkOutboundTLS(outbounds []outboundSecurity) error {
-	for i, outbound := range outbounds {
-		if (outbound.Type == "anytls" || outbound.Type == "vless") && !outbound.TLS.Enabled {
-			return fmt.Errorf("outbound %d must enable TLS", i+1)
-		}
-		if outbound.TLS.Insecure {
-			return fmt.Errorf("outbound %d disables TLS certificate verification", i+1)
+		if p.SkipCertVerify {
+			return fmt.Errorf("proxy %d disables TLS certificate verification", i+1)
 		}
 	}
 	return nil
 }
 
-func requireDNSServer(servers map[string]dnsServer, tag, address, detour, serverName string) error {
-	server, ok := servers[tag]
-	if !ok {
-		return fmt.Errorf("missing DNS server %q", tag)
+func checkArtifactFiles(rulesDir string, config runtimeConfig) error {
+	specs := providerSpecMap()
+	expected := map[string]bool{runtimeFile: true}
+	for _, name := range config.RuleProviders.Keys {
+		spec, ok := specs[name]
+		if !ok {
+			return fmt.Errorf("unknown rule-provider %q", name)
+		}
+		prov := config.RuleProviders.Values[name]
+		wantPath := "config/" + spec.FileName()
+		if prov.Type != "file" || prov.Behavior != spec.Behavior || prov.Format != spec.Format || prov.Path != wantPath {
+			return fmt.Errorf("rule-provider %q must be type=file behavior=%s format=%s path=%s", name, spec.Behavior, spec.Format, wantPath)
+		}
+		expected[spec.FileName()] = true
 	}
-	if server.Type != "https" || server.Path != "/dns-query" || server.Port != 443 || !server.TLS.Enabled || server.TLS.Insecure || server.Server != address || server.Detour != detour || server.TLS.ServerName != serverName {
-		return fmt.Errorf("DNS server %q does not match required address, DoH transport, TLS name, and detour", tag)
+	if err := checkFiles(rulesDir, expected); err != nil {
+		return err
+	}
+	for name := range expected {
+		info, err := os.Lstat(filepath.Join(rulesDir, name))
+		if err != nil {
+			return err
+		}
+		if info.Size() == 0 {
+			return fmt.Errorf("empty artifact file %s", name)
+		}
 	}
 	return nil
 }
 
-type compilerInputs struct {
-	sets   map[string]ruleset.Sets
-	layers adblock.Layers
-}
-
-// Decode each source and packaged rule set once. Only domain rejects may
-// contain logic. Keep each exclusion separate from its enclosing match.
-func readMatchers(file, tag string, version int, decompiled bool) (ruleset.Sets, adblock.Layers, error) {
-	data, err := os.ReadFile(file)
+func checkFiles[V any](dir string, expected map[string]V) error {
+	if err := pathcheck.CheckDirectory(dir); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	source, err := ruleset.Decode(data, version)
-	if err != nil {
-		return nil, nil, fmt.Errorf("parse %s: %w", file, err)
-	}
-	if tag == "upstream-reject-domain" && len(source.Rules) > 0 {
-		if len(source.Rules) != 1 {
-			return nil, nil, fmt.Errorf("%s: unexpected independent reject rules", file)
+	found := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if _, ok := expected[name]; !ok {
+			return fmt.Errorf("unexpected file %q in %s", name, dir)
 		}
-		layers, err := readLayers(source.Rules[0])
+		info, err := os.Lstat(filepath.Join(dir, name))
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", tag, err)
+			return err
 		}
-		return layers[0], layers, nil
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("expected regular file for %s", filepath.Join(dir, name))
+		}
+		found[name] = true
 	}
-	set := ruleset.NewSets()
-	for _, rule := range source.Rules {
-		kind, values, err := rule.Matcher()
-		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", file, err)
-		}
-		for _, value := range values {
-			if err := addUnique(set, kind, value, file, decompiled); err != nil {
-				return nil, nil, err
-			}
+	for name := range expected {
+		if !found[name] {
+			return fmt.Errorf("missing expected file %q in %s", name, dir)
 		}
 	}
-	return set, nil, nil
+	return nil
 }
 
-// Validate the complete expression, including every operator, inversion,
-// label boundary and child count. A flat block list has a single level.
-func readLayers(rule ruleset.Rule) (adblock.Layers, error) {
-	var layers adblock.Layers
-	for {
-		depth := len(layers)
-		leaf := rule
-		more := rule.Mode == "and"
-		switch {
-		case depth >= 4:
-			return nil, errors.New("too many reject levels")
-		case more && len(rule.Rules) == 2 && rule.Invert == (depth > 0):
-			leaf = rule.Rules[0]
-		case depth > 0 && rule.Mode == "or" && rule.Invert && len(rule.Rules) == 1:
-			leaf = rule.Rules[0]
-		case depth == 0 && rule.Type == "":
-		default:
-			return nil, errors.New("invalid logical reject expression")
-		}
-		if len(leaf.DomainSuffix) == 0 {
-			return nil, errors.New("expected domain suffixes")
-		}
-		level := ruleset.NewSets()
-		for _, v := range leaf.DomainSuffix {
-			if err := addUnique(level, "domain_suffix", v, "reject level", false); err != nil {
-				return nil, err
-			}
-			if depth > 0 && !layers[depth-1].Covers("domain_suffix", v) {
-				return nil, errors.New("unrelated exception or override")
-			}
-			if depth > 0 {
-				if _, same := layers[depth-1]["domain_suffix"][v]; same {
-					return nil, errors.New("cancelled reject level")
-				}
-			}
-		}
-		level.Compact()
-		if level.Count() != len(leaf.DomainSuffix) {
-			return nil, errors.New("redundant reject suffixes")
-		}
-		layers = append(layers, level)
-		if !more {
-			return layers, nil
-		}
-		rule = rule.Rules[1]
-	}
+type sourceInputs struct {
+	providerSets   map[string]ruleset.Sets
+	classicalLines map[string][]string
+	counts         map[string]int
+	groups         map[string]ruleset.Sets // combined per action group & family (group+"-"+family)
+	layers         adblock.Layers
 }
 
-// Decode the validated artifact files in a fresh directory. A previous build's
-// JSON must never stand in for the SRS files being published.
-func loadFinalSets(dir string, refs []setReference, expected adblock.Layers, version int, decompile func(input, output string) error) (map[string]ruleset.Sets, error) {
-	if err := pathcheck.EnsureDirectory("work"); err != nil {
-		return nil, err
-	}
-	scratch, err := os.MkdirTemp("work", "output_check_")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(scratch)
-	sets := make(map[string]ruleset.Sets, len(refs))
-	for _, ref := range refs {
-		input := filepath.Join(dir, policy.FileStem(ref.Tag)+".srs")
-		output := filepath.Join(scratch, policy.FileStem(ref.Tag)+".json")
-		if err := decompile(input, output); err != nil {
-			return nil, fmt.Errorf("decompile %s: %w", input, err)
-		}
-		set, layers, err := readMatchers(output, ref.Tag, version, true)
-		if err != nil {
-			return nil, err
-		}
-		if ref.Tag == "upstream-reject-domain" && !reflect.DeepEqual(expected, layers) {
-			return nil, errors.New("compiled domain rejects differ from their source expression")
-		}
-		if set.Count() == 0 {
-			return nil, fmt.Errorf("empty SRS output %q must not be published", ref.Tag)
-		}
-		sets[ref.Tag] = set
-	}
-	return sets, nil
-}
-
-func loadSourceSets(dir string, version int) (*compilerInputs, error) {
-	expected := make(map[string]policy.RuleSet)
-	for _, spec := range policy.RuleSets() {
-		expected[spec.Stem+".json"] = spec
+func loadSourceInputs(dir string) (*sourceInputs, error) {
+	specs := policy.Providers()
+	expected := make(map[string]policy.ProviderSpec, len(specs))
+	for _, spec := range specs {
+		expected[spec.Stem+".txt"] = spec
 	}
 	if err := checkFiles(dir, expected); err != nil {
-		return nil, fmt.Errorf("compiler inputs: %w", err)
+		return nil, fmt.Errorf("provider inputs: %w", err)
 	}
-	inputs := &compilerInputs{sets: make(map[string]ruleset.Sets, len(expected))}
-	for name, src := range expected {
-		path := filepath.Join(dir, name)
-		set, layers, err := readMatchers(path, src.Tag, version, false)
+	inputs := &sourceInputs{
+		providerSets:   make(map[string]ruleset.Sets, len(specs)),
+		classicalLines: make(map[string][]string),
+		counts:         make(map[string]int, len(specs)),
+		groups:         make(map[string]ruleset.Sets),
+	}
+	for _, group := range policy.ActionGroups() {
+		for _, fam := range policy.Families() {
+			inputs.groups[group+"-"+fam.Name] = ruleset.NewSets()
+		}
+	}
+
+	layerSets := make([]ruleset.Sets, 4)
+	for _, spec := range specs {
+		path := filepath.Join(dir, spec.Stem+".txt")
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		for kind, values := range set {
-			if len(values) > 0 && !slices.Contains(src.Family.Matchers, kind) {
-				return nil, fmt.Errorf("%s contains unexpected %s matchers", src.Tag, kind)
+		switch spec.Role {
+		case "reject-layer":
+			set, err := ruleset.DecodeDomainText(data)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", spec.Name, err)
 			}
+			if len(set["domain"]) > 0 {
+				return nil, fmt.Errorf("%s: reject layers may contain only domain_suffix entries", spec.Name)
+			}
+			inputs.providerSets[spec.Name] = set
+			inputs.counts[spec.Name] = set.Count()
+			layerSets[spec.Layer] = set
+		case "dns-exception-direct":
+			set, err := ruleset.DecodeDomainText(data)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", spec.Name, err)
+			}
+			inputs.providerSets[spec.Name] = set
+			inputs.counts[spec.Name] = set.Count()
+		case "dns-exception-direct-classical":
+			lines, err := parseStrictLogicLines(data)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", spec.Name, err)
+			}
+			inputs.classicalLines[spec.Name] = lines
+			inputs.counts[spec.Name] = len(lines)
+		case "classical":
+			set, err := ruleset.DecodeClassicalText(data)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", spec.Name, err)
+			}
+			for kind, values := range set {
+				if len(values) > 0 && kind != "domain_keyword" && kind != "domain_regex" {
+					return nil, fmt.Errorf("%s: unexpected %s in classical domain provider", spec.Name, kind)
+				}
+			}
+			inputs.providerSets[spec.Name] = set
+			inputs.counts[spec.Name] = set.Count()
+			inputs.groups[spec.Group+"-domain"].Merge(set)
+		case "primary":
+			var set ruleset.Sets
+			switch spec.Family {
+			case "domain":
+				set, err = ruleset.DecodeDomainText(data)
+			case "ip":
+				set, err = ruleset.DecodeIPCIDRText(data, false)
+			case "port":
+				set, err = ruleset.DecodeClassicalText(data)
+				if err == nil {
+					for kind, values := range set {
+						if len(values) > 0 && kind != "port" && kind != "port_range" && kind != "source_port" && kind != "source_port_range" {
+							err = fmt.Errorf("unexpected %s in port provider", kind)
+							break
+						}
+					}
+				}
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", spec.Name, err)
+			}
+			if spec.Name == "upstream-reject-ip" {
+				for value := range set["ip_cidr"] {
+					if !strings.HasSuffix(value, "/32") {
+						return nil, fmt.Errorf("%s requires IPv4 host prefixes", spec.Name)
+					}
+				}
+			}
+			inputs.providerSets[spec.Name] = set
+			inputs.counts[spec.Name] = set.Count()
+			inputs.groups[spec.Group+"-"+spec.Family].Merge(set)
 		}
-		// The filter importer supports IPv4 hosts only. The binary compiler
-		// may coalesce adjacent hosts, so enforce this on source JSON.
-		if src.Tag == "upstream-reject-ip" {
-			for value := range set["ip_cidr"] {
-				if !strings.HasSuffix(value, "/32") {
-					return nil, fmt.Errorf("%s requires IPv4 host prefixes", src.Tag)
+	}
+
+	// Validate AdGuard layer structure: contiguous non-empty prefix, strict nesting, non-redundant.
+	for i, set := range layerSets {
+		if set.Count() == 0 {
+			for j := i + 1; j < len(layerSets); j++ {
+				if layerSets[j].Count() > 0 {
+					return nil, fmt.Errorf("reject layer %d is non-empty while layer %d is empty", j, i)
+				}
+			}
+			break
+		}
+		if i > 0 {
+			for suffix := range set["domain_suffix"] {
+				if !layerSets[i-1].Covers("domain_suffix", suffix) {
+					return nil, fmt.Errorf("reject layer %d suffix %q is not covered by layer %d", i, suffix, i-1)
+				}
+				if _, same := layerSets[i-1]["domain_suffix"][suffix]; same {
+					return nil, fmt.Errorf("reject layer %d cancels layer %d suffix %q", i, i-1, suffix)
 				}
 			}
 		}
-		if len(layers) > 0 {
-			inputs.layers = layers
-		} else {
-			before := set.Count()
-			set.Compact()
-			if removed := before - set.Count(); removed != 0 {
-				return nil, fmt.Errorf("%s contains %d redundant matchers", src.Tag, removed)
-			}
+		compacted := cloneSets(set)
+		compacted.Compact()
+		if compacted.Count() != set.Count() {
+			return nil, fmt.Errorf("reject layer %d contains redundant suffixes", i)
 		}
-		inputs.sets[src.Tag] = set
+		inputs.layers = append(inputs.layers, set)
+	}
+	if len(inputs.layers) > 0 {
+		inputs.groups["upstream-reject-domain"] = inputs.layers[0]
+	}
+
+	// Verify each non-layer group has zero internal redundancy.
+	for key, set := range inputs.groups {
+		if key == "upstream-reject-domain" {
+			continue
+		}
+		compacted := cloneSets(set)
+		compacted.Compact()
+		if removed := set.Count() - compacted.Count(); removed != 0 {
+			return nil, fmt.Errorf("%s contains %d redundant matchers", key, removed)
+		}
+	}
+
+	// Verify DNS exception-direct intersections match L1/L3 ∩ upstream-direct-domain exactly.
+	layers := policy.RejectLayerNames()
+	directDom := inputs.groups["upstream-direct-domain"]
+	for _, idx := range []int{1, 3} {
+		wantDom, wantCls, err := inputs.layers.DirectIntersection(idx, directDom)
+		if err != nil {
+			return nil, err
+		}
+		domName := layers[idx] + "-direct"
+		clsName := layers[idx] + "-direct-classical"
+		if !sameMatchersExceptCIDR(wantDom, inputs.providerSets[domName]) {
+			return nil, fmt.Errorf("%s differs from expected exception-direct intersection", domName)
+		}
+		if !slices.Equal(wantCls, inputs.classicalLines[clsName]) {
+			return nil, fmt.Errorf("%s differs from expected classical exception-direct intersection", clsName)
+		}
 	}
 	return inputs, nil
 }
 
-func checkPriority(sets map[string]ruleset.Sets, layers adblock.Layers) error {
+func checkPriority(sources *sourceInputs) error {
 	order := policy.ActionGroups()
 	for _, family := range policy.Families() {
 		for i, group := range order {
@@ -622,22 +648,22 @@ func checkPriority(sets map[string]ruleset.Sets, layers adblock.Layers) error {
 			for _, earlier := range order[:i] {
 				higher := earlier + "-" + family.Name
 				if family.Name == "ip" {
-					if overlapsIPv4(sets[tag]["ip_cidr"], sets[higher]["ip_cidr"]) {
+					if overlapsIPv4(sources.groups[tag]["ip_cidr"], sources.groups[higher]["ip_cidr"]) {
 						return fmt.Errorf("%s contains IP addresses already matched by %s", tag, higher)
 					}
 					continue
 				}
-				if higher == "upstream-reject-domain" && len(layers) > 0 {
-					for kind, values := range sets[tag] {
+				if higher == "upstream-reject-domain" && len(sources.layers) > 0 {
+					for kind, values := range sources.groups[tag] {
 						for value := range values {
-							if layers.Covers(kind, value) {
+							if sources.layers.Covers(kind, value) {
 								return fmt.Errorf("%s contains %s covered by %s", tag, kind, higher)
 							}
 						}
 					}
 					continue
 				}
-				if kind, value, found := firstCovered(sets[tag], sets[higher]); found {
+				if kind, value, found := firstCovered(sources.groups[tag], sources.groups[higher]); found {
 					return fmt.Errorf("%s matcher %s=%q is covered by %s", tag, kind, value, higher)
 				}
 			}
@@ -646,30 +672,172 @@ func checkPriority(sets map[string]ruleset.Sets, layers adblock.Layers) error {
 	return nil
 }
 
-// Compare each compiled set to the exact input used by the compiler.
-func checkPolicySets(sources, outputs map[string]ruleset.Sets) error {
-	for tag, source := range sources {
-		output, exists := outputs[tag]
-		if source.Count() == 0 {
-			if exists {
-				return fmt.Errorf("unexpected %s.srs for empty input", tag)
-			}
+func checkRoutingAndDNS(config runtimeConfig, sources *sourceInputs) error {
+	if !sources.groups["custom-direct-port"].Covers("port", "123") && !sources.groups["custom-reject-port"].Covers("port", "123") {
+		return errors.New("custom-direct-port must include destination port 123 unless custom reject covers the entire port")
+	}
+	present := make(map[string]bool)
+	var wantProviders []string
+	for _, spec := range policy.Providers() {
+		if sources.counts[spec.Name] > 0 {
+			present[spec.Name] = true
+			wantProviders = append(wantProviders, spec.Name)
+		}
+	}
+	if !slices.Equal(config.RuleProviders.Keys, wantProviders) {
+		return fmt.Errorf("rule-providers order/membership mismatch: got %v, want %v", config.RuleProviders.Keys, wantProviders)
+	}
+
+	var wantDNSKeys []string
+	wantDNSServers := make(map[string][]string)
+	for _, entry := range policy.DNSPolicyOrder() {
+		if !present[entry.Provider] {
 			continue
 		}
-		if !exists {
-			return fmt.Errorf("missing %s.srs", tag)
+		key := "rule-set:" + entry.Provider
+		wantDNSKeys = append(wantDNSKeys, key)
+		switch entry.Action {
+		case "reject":
+			wantDNSServers[key] = []string{"rcode://refused"}
+		case "direct":
+			wantDNSServers[key] = []string{alidnsURL}
+		case "proxy":
+			wantDNSServers[key] = []string{cloudflareURL}
 		}
-		if !sameMatchersExceptCIDR(source, output) || !sameCIDRUnion(source["ip_cidr"], output["ip_cidr"]) {
-			return fmt.Errorf("%s.srs differs from its compiler input: %s", tag, matcherDifferenceSummary(source, output))
+	}
+	if !slices.Equal(config.DNS.NameserverPolicy.Keys, wantDNSKeys) {
+		return fmt.Errorf("dns.nameserver-policy keys/order mismatch: got %v, want %v", config.DNS.NameserverPolicy.Keys, wantDNSKeys)
+	}
+	for _, key := range wantDNSKeys {
+		if !slices.Equal(config.DNS.NameserverPolicy.Values[key], wantDNSServers[key]) {
+			return fmt.Errorf("dns.nameserver-policy[%q] = %v, want %v", key, config.DNS.NameserverPolicy.Values[key], wantDNSServers[key])
+		}
+	}
+
+	wantRules := policy.ConnectionRules(present)
+	if !slices.Equal(config.Rules, wantRules) {
+		return fmt.Errorf("rules mismatch:\n got %v\nwant %v", config.Rules, wantRules)
+	}
+	return nil
+}
+
+func verifyPackagedProviders(rulesDir, sourceDir string, config runtimeConfig, sources *sourceInputs, decompile func(behavior, input, output string) error) error {
+	if err := pathcheck.EnsureDirectory("work"); err != nil {
+		return err
+	}
+	scratch, err := os.MkdirTemp("work", "output_check_")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(scratch)
+
+	specs := providerSpecMap()
+	for _, name := range config.RuleProviders.Keys {
+		spec := specs[name]
+		packagedPath := filepath.Join(rulesDir, spec.FileName())
+		sourcePath := filepath.Join(sourceDir, spec.Stem+".txt")
+		switch spec.Format {
+		case "text":
+			gotBytes, err := os.ReadFile(packagedPath)
+			if err != nil {
+				return err
+			}
+			wantBytes, err := os.ReadFile(sourcePath)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(gotBytes, wantBytes) {
+				return fmt.Errorf("%s differs from its compiler input", spec.FileName())
+			}
+		case "mrs":
+			dumped := filepath.Join(scratch, spec.Stem+".txt")
+			if err := decompile(spec.Behavior, packagedPath, dumped); err != nil {
+				return fmt.Errorf("decompile %s: %w", spec.FileName(), err)
+			}
+			dumpedBytes, err := os.ReadFile(dumped)
+			if err != nil {
+				return err
+			}
+			switch spec.Behavior {
+			case "domain":
+				gotSet, err := ruleset.DecodeDomainText(dumpedBytes)
+				if err != nil {
+					return fmt.Errorf("parse decompiled %s: %w", spec.FileName(), err)
+				}
+				if !sameMatchersExceptCIDR(sources.providerSets[name], gotSet) {
+					return fmt.Errorf("%s differs from compiler input (decompiled via Mihomo)", spec.FileName())
+				}
+				// Independently decode domain MRS without trusting Mihomo's dumper alone.
+				matchers, err := mrsdomain.Read(packagedPath)
+				if err != nil {
+					return fmt.Errorf("independent MRS decode %s: %w", spec.FileName(), err)
+				}
+				indep := ruleset.NewSets()
+				for _, m := range matchers {
+					indep.Add(m.Kind, m.Value)
+				}
+				if !sameMatchersExceptCIDR(sources.providerSets[name], indep) {
+					return fmt.Errorf("%s differs from compiler input (independent MRS decode)", spec.FileName())
+				}
+			case "ipcidr":
+				gotSet, err := ruleset.DecodeIPCIDRText(dumpedBytes, true)
+				if err != nil {
+					return fmt.Errorf("parse decompiled %s: %w", spec.FileName(), err)
+				}
+				if !sameCIDRUnion(sources.providerSets[name]["ip_cidr"], gotSet["ip_cidr"]) {
+					return fmt.Errorf("%s IPv4 coverage differs from compiler input", spec.FileName())
+				}
+			default:
+				return fmt.Errorf("unsupported MRS behavior %q", spec.Behavior)
+			}
+		default:
+			return fmt.Errorf("unsupported provider format %q", spec.Format)
 		}
 	}
 	return nil
 }
 
+func parseStrictLogicLines(data []byte) ([]string, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	if strings.Contains(string(data), "\r") || !strings.HasSuffix(string(data), "\n") {
+		return nil, errors.New("expected LF-terminated text with final newline")
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	seen := make(map[string]bool, len(lines))
+	for i, line := range lines {
+		if !strings.HasPrefix(line, "AND,((DOMAIN-SUFFIX,") || !strings.HasSuffix(line, "))") {
+			return nil, fmt.Errorf("line %d: unexpected logic rule %q", i+1, line)
+		}
+		if seen[line] {
+			return nil, fmt.Errorf("line %d: duplicate logic rule", i+1)
+		}
+		seen[line] = true
+	}
+	return lines, nil
+}
+
+func providerSpecMap() map[string]policy.ProviderSpec {
+	m := make(map[string]policy.ProviderSpec)
+	for _, spec := range policy.Providers() {
+		m[spec.Name] = spec
+	}
+	return m
+}
+
+func cloneSets(src ruleset.Sets) ruleset.Sets {
+	dst := ruleset.NewSets()
+	for k, v := range src {
+		maps.Copy(dst[k], v)
+	}
+	return dst
+}
+
 func firstCovered(lower, higher ruleset.Sets) (string, string, bool) {
 	for kind, values := range lower {
 		for value := range values {
-			if matcherCovered(kind, value, higher) {
+			if higher.Covers(kind, value) {
 				return kind, value, true
 			}
 		}
@@ -678,7 +846,7 @@ func firstCovered(lower, higher ruleset.Sets) (string, string, bool) {
 }
 
 func sameMatchersExceptCIDR(left, right ruleset.Sets) bool {
-	for _, kind := range matcherTypes {
+	for _, kind := range policy.MatcherTypes() {
 		if kind == "ip_cidr" {
 			continue
 		}
@@ -700,8 +868,6 @@ func sameCIDRUnion(left, right map[string]struct{}) bool {
 	return slices.Equal(cidrRanges(left), cidrRanges(right))
 }
 
-// Clipping must remove all shared addresses, including a higher-priority
-// host or subnet nested inside a broader lower-priority prefix.
 func overlapsIPv4(left, right map[string]struct{}) bool {
 	if len(left) == 0 || len(right) == 0 {
 		return false
@@ -728,9 +894,9 @@ func cidrRanges(values map[string]struct{}) []ipRange {
 			return nil
 		}
 		prefix = prefix.Masked()
-		bytes := prefix.Addr().As4()
+		addrBytes := prefix.Addr().As4()
 		var start uint64
-		for _, b := range bytes {
+		for _, b := range addrBytes {
 			start = start<<8 | uint64(b)
 		}
 		size := uint64(1) << uint(32-prefix.Bits())
@@ -748,221 +914,4 @@ func cidrRanges(values map[string]struct{}) []ipRange {
 		}
 	}
 	return merged
-}
-
-func checkDNSDomainRouting(config runtimeConfig, outputs map[string]ruleset.Sets) error {
-	if !outputs["custom-direct-port"].Covers("port", "123") && !outputs["custom-reject-port"].Covers("port", "123") {
-		return errors.New("custom-direct-port must include destination port 123 unless custom reject covers the entire port")
-	}
-	var declarations []string
-	dns := []dnsRule{
-		{QueryType: []string{"AAAA"}, Action: "predefined", Rcode: "NOERROR"},
-	}
-	routes := []routeRule{
-		{Action: "hijack-dns", IPCIDR: []string{"172.19.0.2/32"}, Port: []uint16{53}},
-		{Action: "reject", IPCIDR: []string{"::/0"}},
-	}
-	// DNS final serves upstream proxy domains. Keep the domain route for
-	// destinations supplied by name, ahead of IP and port fallbacks.
-	for _, stage := range policy.Routes() {
-		var tags []string
-		for _, tag := range stage.Tags {
-			if outputs[tag].Count() == 0 {
-				continue
-			}
-			declarations = append(declarations, tag)
-			tags = append(tags, tag)
-			if !strings.HasSuffix(tag, "-domain") || tag == "upstream-proxy-domain" {
-				continue
-			}
-			rule := dnsRule{RuleSet: []string{tag}, Action: "route"}
-			switch stage.Action {
-			case "reject":
-				rule.Action, rule.Method, rule.NoDrop = "reject", "default", true
-			case "direct":
-				rule.Server = "dns-alidns"
-			case "proxy":
-				rule.Server = "dns-cloudflare"
-			}
-			dns = append(dns, rule)
-		}
-		if len(tags) == 0 {
-			continue
-		}
-		rule := routeRule{RuleSet: tags, Action: "reject"}
-		if stage.Action != "reject" {
-			rule.Action, rule.Outbound = "route", strings.ToUpper(stage.Action)
-		}
-		routes = append(routes, rule)
-	}
-	var actual []string
-	for _, ref := range config.Route.RuleSet {
-		actual = append(actual, ref.Tag)
-	}
-	if len(outputs) != len(declarations) || !slices.Equal(actual, declarations) {
-		return fmt.Errorf("rule-set declarations must match non-empty policy sets in order: got %v, want %v", actual, declarations)
-	}
-	for i, rule := range config.DNS.Rules {
-		if rule.Race {
-			return errors.New("DNS race rules cannot be used with first-match source priority")
-		}
-		if i > 0 && len(rule.RuleSet) == 0 {
-			return errors.New("DNS policy rules must reference a policy rule-set")
-		}
-	}
-	if !slices.EqualFunc(config.DNS.Rules, dns, func(a, b dnsRule) bool { return reflect.DeepEqual(a, b) }) {
-		return fmt.Errorf("unsupported DNS policy action/server or incorrect custom-first reject > direct > proxy order: got %v, want %v", config.DNS.Rules, dns)
-	}
-	// Compare complete rules. A port or IP condition on a policy rule can
-	// silently narrow its match even when the action order is correct.
-	if len(routes) != len(config.Route.Rules) {
-		return fmt.Errorf("unsupported route action/outbound or missing policy: got %d rules, want %d", len(config.Route.Rules), len(routes))
-	}
-	for i, want := range routes {
-		if got := config.Route.Rules[i]; !reflect.DeepEqual(got, want) {
-			return fmt.Errorf("route rule %d violates custom reject > direct > proxy or upstream domain > IP > port order: got %+v, want %+v", i, got, want)
-		}
-	}
-	return nil
-}
-
-var ruleSetTagPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-
-func validateRuleSetReference(ref setReference) (string, error) {
-	if !ruleSetTagPattern.MatchString(ref.Tag) || ref.Type != "local" || ref.Format != "binary" {
-		return "", fmt.Errorf("invalid local binary rule-set reference: %+v", ref)
-	}
-	name := policy.FileStem(ref.Tag) + ".srs"
-	wantPath := "config/" + name
-	if ref.Path != wantPath {
-		return "", fmt.Errorf("rule-set %q path = %q, want %q", ref.Tag, ref.Path, wantPath)
-	}
-	return name, nil
-}
-
-func checkArtifactFiles(dir string, config runtimeConfig) error {
-	expected := map[string]struct{}{runtimeFile: {}}
-	for _, ref := range config.Route.RuleSet {
-		name, err := validateRuleSetReference(ref)
-		if err != nil {
-			return err
-		}
-		if _, exists := expected[name]; exists {
-			return fmt.Errorf("duplicate rule-set tag %q", ref.Tag)
-		}
-		expected[name] = struct{}{}
-	}
-	return checkFiles(dir, expected)
-}
-
-// Require exactly the expected nonempty regular files in a real directory.
-func checkFiles[T any](dir string, expected map[string]T) error {
-	if err := pathcheck.CheckDirectory(dir); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	actual := make(map[string]struct{}, len(entries))
-	for _, entry := range entries {
-		if _, ok := expected[entry.Name()]; !ok {
-			return fmt.Errorf("unexpected file %q", entry.Name())
-		}
-		entryPath := filepath.Join(dir, entry.Name())
-		info, err := os.Lstat(entryPath)
-		if err != nil {
-			return fmt.Errorf("inspect entry %q: %w", entry.Name(), err)
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("unexpected non-regular entry %q", entry.Name())
-		}
-		if info.Size() == 0 {
-			return fmt.Errorf("empty file %q", entry.Name())
-		}
-		actual[entry.Name()] = struct{}{}
-	}
-	for name := range expected {
-		if _, ok := actual[name]; !ok {
-			return fmt.Errorf("missing expected file %q", name)
-		}
-	}
-	return nil
-}
-
-func addUnique(sets ruleset.Sets, kind, value, setName string, decompiled bool) error {
-	// Decompilation can abbreviate IPv4 host prefixes.
-	if decompiled && kind == "ip_cidr" {
-		if addr, err := netip.ParseAddr(value); err == nil && addr.Is4() {
-			value += "/32"
-		}
-	}
-	canonical, err := ruleset.Normalize(kind, value)
-	if err != nil {
-		return fmt.Errorf("%s: %w", setName, err)
-	}
-	if canonical != value {
-		return fmt.Errorf("%s contains noncanonical %s matcher %q", setName, kind, value)
-	}
-	if _, exists := sets[kind][value]; exists {
-		return fmt.Errorf("%s contains duplicate %s matcher %q", setName, kind, value)
-	}
-	sets[kind][value] = struct{}{}
-	return nil
-}
-
-func matcherDifferenceSummary(want, got ruleset.Sets) string {
-	var differences []string
-	for _, kind := range matcherTypes {
-		missing := make([]string, 0)
-		unexpected := make([]string, 0)
-		for value := range want[kind] {
-			if _, ok := got[kind][value]; !ok {
-				missing = append(missing, value)
-			}
-		}
-		for value := range got[kind] {
-			if _, ok := want[kind][value]; !ok {
-				unexpected = append(unexpected, value)
-			}
-		}
-		if len(missing) == 0 && len(unexpected) == 0 {
-			continue
-		}
-		missingCount, unexpectedCount := len(missing), len(unexpected)
-		slices.Sort(missing)
-		slices.Sort(unexpected)
-		if len(missing) > 3 {
-			missing = missing[:3]
-		}
-		if len(unexpected) > 3 {
-			unexpected = unexpected[:3]
-		}
-		differences = append(differences, fmt.Sprintf("%s missing %d (e.g. %v), unexpected %d (e.g. %v)", kind, missingCount, missing, unexpectedCount, unexpected))
-	}
-	return strings.Join(differences, "; ")
-}
-
-func matcherCovered(kind, value string, higher ruleset.Sets) bool {
-	if kind != "port_range" && kind != "source_port_range" {
-		return higher.Covers(kind, value)
-	}
-	start, end, valid := ruleset.ParsePortRange(value)
-	if !valid {
-		return false
-	}
-	base := strings.TrimSuffix(kind, "_range")
-	for raw := range higher[base] {
-		port, err := strconv.Atoi(raw)
-		if err == nil && start <= port && port <= end {
-			return true
-		}
-	}
-	for raw := range higher[kind] {
-		low, high, valid := ruleset.ParsePortRange(raw)
-		if valid && start <= high && low <= end {
-			return true
-		}
-	}
-	return false
 }

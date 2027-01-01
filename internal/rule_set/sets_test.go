@@ -17,14 +17,14 @@ func TestWriteSets(t *testing.T) {
 	s := NewSets()
 	read := func() []Rule {
 		t.Helper()
-		if err := s.Write(path, 5); err != nil {
+		if err := s.Write(path); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		doc, err := Decode(data, 5)
+		doc, err := Decode(data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +57,7 @@ func TestWriteSets(t *testing.T) {
 	}
 	for _, value := range []string{"0", "65536", "invalid"} {
 		s.Add("port", value)
-		if s.Write(path, 5) == nil {
+		if s.Write(path) == nil {
 			t.Errorf("accepted invalid port %s", value)
 		}
 		delete(s["port"], value)

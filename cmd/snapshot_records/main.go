@@ -31,10 +31,9 @@ type fileDigest struct {
 	SHA256    string `json:"sha256"`
 }
 
-const manifestSchema = 4
+const manifestSchema = 5
 
 type recordManifest struct {
-	RuleSetVersion  int                 `json:"rule_set_version"`
 	SchemaVersion   int                 `json:"schema_version"`
 	Tools           map[string]string   `json:"tools"`
 	ToolSHA256      map[string]string   `json:"tool_sha256"`
@@ -47,21 +46,18 @@ type recordManifest struct {
 func main() {
 	dataDir := flag.String("data-dir", "upstream/data", "Directory containing retained upstream snapshots")
 	recordsDir := flag.String("records-dir", "upstream/records", "Directory containing normalized upstream data records")
-	singBoxVersion := flag.String("sing-box-version", "", "sing-box version used to compile and verify output")
-	mihomoVersion := flag.String("mihomo-version", "", "Mihomo version used to convert MRS")
-	singBoxSHA256 := flag.String("sing-box-sha256", "", "SHA-256 of the sing-box release asset used")
+	mihomoVersion := flag.String("mihomo-version", "", "Mihomo Alpha version used to compile and verify MRS rule sets")
 	mihomoSHA256 := flag.String("mihomo-sha256", "", "SHA-256 of the Mihomo release asset used")
 	aetherSailorRevision := flag.String("aether-sailor-revision", "", "Full commit of the Aethersailor snapshots")
 	adblockRevision := flag.String("adblock-revision", "", "Full commit of the adblock snapshot")
 	check := flag.Bool("check", false, "Verify raw snapshots and records against the committed manifest")
-	compiler := flag.String("sing-box", "work/sing_box/sing_box", "Verified compiler to probe when generating records")
 	flag.Parse()
 
 	var err error
 	if *check {
 		err = checkManifest(*dataDir, *recordsDir)
 	} else {
-		err = generate(*compiler, *dataDir, *recordsDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256, map[string]string{"217_heidai": *adblockRevision, "aether_sailor": *aetherSailorRevision})
+		err = generate(*dataDir, *recordsDir, *mihomoVersion, *mihomoSHA256, map[string]string{"217_heidai": *adblockRevision, "aether_sailor": *aetherSailorRevision})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "snapshot-records:", err)
@@ -69,17 +65,13 @@ func main() {
 	}
 }
 
-func generate(compiler, dataDir, recordsDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string, revisions map[string]string) error {
-	versions := map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion}
-	digests := map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256}
+func generate(dataDir, recordsDir, mihomoVersion, mihomoSHA256 string, revisions map[string]string) error {
+	versions := map[string]string{"mihomo": mihomoVersion}
+	digests := map[string]string{"mihomo": mihomoSHA256}
 	if err := provenance.CheckTools(versions, digests); err != nil {
 		return err
 	}
 	if err := provenance.CheckSourceRevisions(revisions); err != nil {
-		return err
-	}
-	version, err := ruleset.CompilerVersion(compiler)
-	if err != nil {
 		return err
 	}
 	if err := processAdblockRecords(dataDir, recordsDir, true); err != nil {
@@ -90,13 +82,12 @@ func generate(compiler, dataDir, recordsDir, singBoxVersion, mihomoVersion, sing
 			return fmt.Errorf("record IPv4 prefixes: %w", err)
 		}
 	}
-	raw, records, err := inspectRecords(dataDir, recordsDir, version)
+	raw, records, err := inspectRecords(dataDir, recordsDir)
 	if err != nil {
 		return err
 	}
 	manifest := recordManifest{
 		SchemaVersion:   manifestSchema,
-		RuleSetVersion:  version,
 		Tools:           versions,
 		ToolSHA256:      digests,
 		SourceRevisions: revisions,
@@ -166,7 +157,7 @@ func validateSources(raw, records []fileDigest) error {
 }
 
 // Run the same content checks before writing and before accepting a manifest.
-func inspectRecords(dataDir, recordsDir string, version int) ([]fileDigest, []fileDigest, error) {
+func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, error) {
 	raw, err := snapshotDigests(dataDir)
 	if err != nil {
 		return nil, nil, err
@@ -187,11 +178,11 @@ func inspectRecords(dataDir, recordsDir string, version int) ([]fileDigest, []fi
 				return nil, nil, err
 			}
 		case strings.HasPrefix(name, "aether_sailor/rules/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), version, true); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), true); err != nil {
 				return nil, nil, err
 			}
 		case strings.HasPrefix(name, "build/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), version, false); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), false); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -259,12 +250,12 @@ func checkCIDRRecord(input, record string) error {
 }
 
 // Required provider inputs must contain matchers. Derived policy groups may be empty.
-func checkRuleRecord(path string, version int, requireNonEmpty bool) error {
+func checkRuleRecord(path string, requireNonEmpty bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	source, err := ruleset.Decode(data, version)
+	source, err := ruleset.Decode(data)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -302,9 +293,6 @@ func checkManifest(dataDir, recordsDir string) error {
 	if expected.SchemaVersion != manifestSchema || len(expected.SourceRecords) == 0 {
 		return fmt.Errorf("unsupported or incomplete manifest schema %d", expected.SchemaVersion)
 	}
-	if !ruleset.ValidVersion(expected.RuleSetVersion) {
-		return fmt.Errorf("invalid or obsolete rule_set_version %d", expected.RuleSetVersion)
-	}
 	if err := provenance.CheckTools(expected.Tools, expected.ToolSHA256); err != nil {
 		return err
 	}
@@ -314,7 +302,7 @@ func checkManifest(dataDir, recordsDir string) error {
 	if !reflect.DeepEqual(expected.SourceRecords, sourceMapping()) {
 		return errors.New("manifest source mapping differs from canonical input and record paths")
 	}
-	raw, records, err := inspectRecords(dataDir, recordsDir, expected.RuleSetVersion)
+	raw, records, err := inspectRecords(dataDir, recordsDir)
 	if err != nil {
 		return err
 	}

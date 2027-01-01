@@ -15,20 +15,16 @@ import (
 )
 
 func main() {
-	version, err := ruleset.RecordedVersion("upstream/records/manifest.json")
-	if err == nil {
-		err = checkProviders(version, "upstream/data/aether_sailor/rule", "upstream/records/aether_sailor/rules")
-	}
-	if err != nil {
+	if err := checkProviders("upstream/data/aether_sailor/rule", "upstream/records/aether_sailor/rules"); err != nil {
 		fmt.Fprintln(os.Stderr, "provider-check:", err)
 		os.Exit(1)
 	}
 }
 
-func checkProviders(version int, dataDir, recordDir string) error {
+func checkProviders(dataDir, recordDir string) error {
 	for _, name := range policy.PayloadNames() {
 		source := filepath.Join(dataDir, recordpath.PayloadSnapshotName(name))
-		want, err := replay(source, version)
+		want, err := replay(source)
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
@@ -44,7 +40,7 @@ func checkProviders(version int, dataDir, recordDir string) error {
 	return nil
 }
 
-func replay(path string, version int) ([]byte, error) {
+func replay(path string) ([]byte, error) {
 	set := ruleset.NewSets()
 	switch filepath.Ext(path) {
 	case ".mrs":
@@ -70,7 +66,7 @@ func replay(path string, version int) ([]byte, error) {
 	if set.Count() == 0 {
 		return nil, fmt.Errorf("empty provider snapshot")
 	}
-	doc, err := set.Document(version)
+	doc, err := set.Document()
 	if err != nil {
 		return nil, err
 	}

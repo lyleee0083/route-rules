@@ -2,7 +2,6 @@ package workflowcheck
 
 import (
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -93,19 +92,18 @@ func TestArchiveAndCheckoutGates(t *testing.T) {
 		t.Fatal(err)
 	}
 	helper := string(data)
-	if strings.Contains(workflow, "fetch-depth: 0") || !strings.Contains(workflow, "fetch --depth=1 --no-tags origin refs/heads/sing-box") {
+	if strings.Contains(workflow, "fetch-depth: 0") || !strings.Contains(workflow, "fetch --depth=1 --no-tags origin refs/heads/mihomo") {
 		t.Error("snapshot jobs only need the checked revision and the current remote tip")
 	}
 	if !strings.Contains(helper, "--proto '=https' --proto-redir '=https'") {
 		t.Error("require HTTPS for downloads and redirects")
 	}
-	if strings.Count(workflow, "source tools/download_assets.sh") != 3 || strings.Count(workflow, "download_sing_box ") != 2 ||
-		!strings.Contains(workflow, `download_sing_box "$sing_box_version" "$sing_box_asset" "$sing_box_sha256"`) ||
-		!strings.Contains(workflow, `download_sing_box "$version" "$asset" "$sha256"`) ||
-		!strings.Contains(helper, `go run ./tools/release_check -archive work/sing_box.tar.gz -sha256 "$sing_box_sha256"`) ||
-		!strings.Contains(workflow, `go run ./tools/release_check -archive work/mihomo.gz -sha256 "$mihomo_sha256"`) ||
+	if strings.Count(workflow, "source tools/download_assets.sh") != 3 || strings.Count(workflow, "download_mihomo ") != 2 ||
+		!strings.Contains(workflow, `download_mihomo "$mihomo_version" "$mihomo_asset" "$mihomo_sha256"`) ||
+		!strings.Contains(workflow, `download_mihomo "$version" "$asset" "$sha256"`) ||
+		!strings.Contains(helper, `go run ./tools/release_check -archive work/mihomo.gz -sha256 "$mihomo_sha256"`) ||
 		strings.Contains(workflow+helper, "tar -x") || strings.Contains(workflow+helper, "gzip -d") {
-		t.Error("all three executable downloads must use the checked unpacker")
+		t.Error("all executable downloads must use the checked Mihomo unpacker")
 	}
 	for _, gate := range []string{
 		"skip-decompress: true", "digest-mismatch: error", "steps.snapshots.outputs.artifact-digest",
@@ -132,50 +130,29 @@ func TestFilterSnapshotsUseOneRevision(t *testing.T) {
 	}
 }
 
-func TestSRSWriterVerificationGates(t *testing.T) {
+func TestMihomoBuildAndValidationGates(t *testing.T) {
 	buildScriptBytes, err := os.ReadFile("../build_runtime.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	buildScript := string(buildScriptBytes)
-	if strings.Contains(buildScript, "rule-set compile") {
-		t.Error("build_runtime.sh must use the current-version SRS writer instead of the downgrading CLI compile command")
-	}
 	for _, required := range []string{
-		"unset GH_TOKEN GITHUB_TOKEN",
-		"trap 'rm -rf \"$writer_dir\"' EXIT",
-		"export GOWORK=off GOTOOLCHAIN=local GOPRIVATE= GONOPROXY=none GONOSUMDB=none GOINSECURE= GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org GOFLAGS=",
-		"go mod download -json \"$module@v$version\"",
-		".Origin.VCS != \"git\"",
-		"https://github.com/sagernet/sing-box",
-		".Origin.Hash != $sha",
-		"grep -Fxq \"$module v$version $sum\" go.sum",
-		"grep -Fxq \"$module v$version/go.mod $mod_sum\" go.sum",
-		"go mod verify",
-		"go vet -mod=readonly \"$writer\"",
-		"go run -mod=readonly \"$writer\"",
+		`mihomo="${MIHOMO_BIN:?Set MIHOMO_BIN to the verified Mihomo executable}"`,
+		`jq -er '.tools["mihomo"]' upstream/records/manifest.json`,
+		`"$mihomo" convert-ruleset "$behavior" text "$src" "$artifact_dir/config/$stem.mrs"`,
+		`"$mihomo" -t -d "$examples_home" -f config/mihomo_outbound_examples.yaml`,
+		`"$mihomo" -t -d "$artifact_dir" -f "$runtime"`,
+		`go run ./tools/output_check`,
 	} {
 		if !strings.Contains(buildScript, required) {
-			t.Errorf("build_runtime.sh missing writer gate %q", required)
-		}
-	}
-	writerBytes, err := os.ReadFile("../../cmd/compile_rules/main.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	writer := string(writerBytes)
-	for _, required := range []string{
-		"//go:build ignore",
-		"constant.RuleSetVersionCurrent < minimumRuleSetVersion",
-		"source.Version != constant.RuleSetVersionCurrent",
-		"srs.Write(output, source.Options, constant.RuleSetVersionCurrent)",
-	} {
-		if !strings.Contains(writer, required) {
-			t.Errorf("compile_rules missing %q", required)
+			t.Errorf("build_runtime.sh missing gate %q", required)
 		}
 	}
 	workflow := readWorkflow(t)
-	if strings.Count(workflow, "X-GitHub-Api-Version: 2026-03-10") < 7 {
+	if strings.Contains(strings.ToLower(workflow+buildScript), "sing-box") || strings.Contains(strings.ToLower(workflow+buildScript), "sing_box") {
+		t.Error("mihomo branch workflow and build script must not retain sing-box references")
+	}
+	if strings.Count(workflow, "X-GitHub-Api-Version: 2026-03-10") < 5 {
 		t.Error("workflow REST calls must send the current GitHub REST API version header")
 	}
 	for _, required := range []string{
@@ -189,12 +166,5 @@ func TestSRSWriterVerificationGates(t *testing.T) {
 		if !strings.Contains(workflow, required) {
 			t.Errorf("workflow missing validation gate %q", required)
 		}
-	}
-	noticeBytes, err := os.ReadFile("../../upstream_notice.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if regexp.MustCompile(`SagerNet/sing-box/blob/[a-f0-9]{40}/`).Match(noticeBytes) {
-		t.Error("upstream_notice.md must not hardcode a stale sing-box commit SHA")
 	}
 }

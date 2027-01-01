@@ -34,23 +34,39 @@ func TestFileStemSeparatesTagsFromPaths(t *testing.T) {
 	}
 }
 
-func TestRuleSetsCoverRoutesOnce(t *testing.T) {
-	remaining := make(map[string]bool)
-	for _, route := range Routes() {
-		for _, tag := range route.Tags {
-			remaining[tag] = true
-		}
-	}
+func TestProvidersAndRulesConsistency(t *testing.T) {
 	seen := make(map[string]bool)
-	for _, set := range RuleSets() {
-		if !remaining[set.Tag] || seen[set.Stem] || set.Stem != FileStem(set.Tag) {
-			t.Fatalf("unexpected or repeated compiler input %q for %q", set.Stem, set.Tag)
+	stems := make(map[string]bool)
+	for _, spec := range Providers() {
+		if seen[spec.Name] || stems[spec.Stem] || spec.Stem != FileStem(spec.Name) {
+			t.Fatalf("duplicate or non-canonical provider %+v", spec)
 		}
-		delete(remaining, set.Tag)
-		seen[set.Stem] = true
+		seen[spec.Name] = true
+		stems[spec.Stem] = true
 	}
-	if len(remaining) != 0 {
-		t.Fatalf("missing compiler inputs for %v", remaining)
+	for _, entry := range DNSPolicyOrder() {
+		if !seen[entry.Provider] {
+			t.Fatalf("DNS policy references unknown provider %q", entry.Provider)
+		}
+	}
+	if got := RejectDomainRule(nil); got != "" {
+		t.Fatalf("RejectDomainRule(nil) = %q", got)
+	}
+	layers := RejectLayerNames()
+	wantRules := []string{
+		"RULE-SET,upstream-reject-domain,REJECT",
+		"AND,((RULE-SET,upstream-reject-domain),(NOT,((RULE-SET,upstream-reject-domain-exception)))),REJECT",
+		"AND,((RULE-SET,upstream-reject-domain),(NOT,((AND,((RULE-SET,upstream-reject-domain-exception),(NOT,((RULE-SET,upstream-reject-domain-important)))))))),REJECT",
+		"AND,((RULE-SET,upstream-reject-domain),(NOT,((AND,((RULE-SET,upstream-reject-domain-exception),(NOT,((AND,((RULE-SET,upstream-reject-domain-important),(NOT,((RULE-SET,upstream-reject-domain-important-exception)))))))))))),REJECT",
+	}
+	for i, want := range wantRules {
+		if got := RejectDomainRule(layers[:i+1]); got != want {
+			t.Errorf("RejectDomainRule(%d layers):\n got %s\nwant %s", i+1, got, want)
+		}
+	}
+	rules := ConnectionRules(AllPresent())
+	if rules[0] != "IP-CIDR6,::/0,REJECT,no-resolve" || rules[len(rules)-1] != "MATCH,PROXY" {
+		t.Fatalf("unexpected bookend rules: %v", rules)
 	}
 }
 

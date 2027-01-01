@@ -18,25 +18,25 @@ JSONL rows are sorted and deduplicated. Each row is a complete source data recor
 
 ## Generating records
 
-Follow the [sync job](../../.github/workflows/build.yml) for verified downloads, conversion and provenance arguments. Export the index first. Then run `go run ./cmd/upstream_import -records-dir upstream/records` to write the provider records and both aggregates directly to their final locations. The importer requires an explicit destination. Run `go run ./cmd/snapshot_records` with verified tool and source metadata to normalize both adblock text files and the Clang records, then write the manifest. Both Clang lists come from the `clang/` subdirectory of `-data-dir`.
-
-Both commands use the verified compiler at `work/sing_box/sing_box` by default. Supply `-sing-box` to both commands when the verified executable is elsewhere. Offline manifest checks do not execute the compiler.
+Follow the [sync job](../../.github/workflows/build.yml) for verified downloads, conversion and provenance arguments. Export the index first. Then run `go run ./cmd/upstream_import -records-dir upstream/records` to write the provider records and both aggregates directly to their final locations. The importer requires an explicit destination. Run `go run ./cmd/snapshot_records` with verified Mihomo and source metadata to normalize both adblock text files and the Clang records, then write the manifest. Both Clang lists come from the `clang/` subdirectory of `-data-dir`.
 
 For a local replay, use a fresh directory under `work/` for both commands' `-records-dir` and point the index export's `-record` at `aether_sailor/index.json` inside it.
 
 ## Rule format
 
-Each sync asks the verified Beta for its current JSON rule-set version. The [probe](../../internal/rule_set/source.go) runs `rule-set upgrade stdin` on a synthetic version 1 port rule because the command skips newer inputs. The probe must return a single JSON document with a valid version of at least 5. Failure stops the sync. The importer writes this version to every provider and aggregate record. Manifest generation probes independently and checks all eight records before storing `rule_set_version` in [manifest.json](manifest.json).
+Canonical JSON matcher records (`aether_sailor/rules/*.json` and `build/*.json`) use `{"rules": [...]}` where each rule object contains exactly one nonempty matcher array (`domain`, `domain_suffix`, `domain_keyword`, `domain_regex`, `ip_cidr`, `source_port`, `source_port_range`, `port`, or `port_range`). Single ports are sorted numerically and strings lexically. Empty matcher arrays, nulls, unknown fields, duplicate keys and omitted `rules` arrays fail validation. Mapped provider inputs require nonempty records. Derived build aggregates may use an explicit empty array.
 
-The [generator](../../cmd/route_rules/) uses the recorded version for every compiler input. The [output checker](../../tools/output_check/) compares that version with the verified compiler's current format. The [SRS writer](../../cmd/compile_rules/main.go) passes the current format directly to the official library. The checker requires the same version in the source and decompiled output, then compares all matchers and logical conditions. For example, source version 5 requires binary version 5 even when a rule contains only a port.
+The [route generator](../../cmd/route_rules/) exports Mihomo provider inputs into `work/rule_sets/`:
 
-The [decoder](../../internal/rule_set/source.go) accepts a scalar or list from sing-box. Each leaf rule must contain exactly one matcher kind. Logical rules preserve conjunctions, disjunctions and inversions, so exception conditions remain intact. Empty matcher lists, nulls and omitted `rules` arrays fail validation. Adblock and mapped provider inputs require nonempty records. Derived groups may use an explicit empty array. The [writer](../../internal/rule_set/sets.go) uses the recorded source version with one array per kind, sorting single ports numerically and strings lexically.
+- `domain` providers emit exact domains (`example.com`) and inclusive suffixes (`+.example.org`) compiled by `mihomo convert-ruleset domain text` into binary `.mrs`.
+- `ipcidr` providers emit masked IPv4 CIDRs compiled by `mihomo convert-ruleset ipcidr text` into binary `.mrs`.
+- `classical` providers emit `DOMAIN-KEYWORD`, `DOMAIN-REGEX`, `SRC-PORT`, `DST-PORT` (hyphenated ranges) and `AND` logic rules in plain LF text `.txt`.
 
 ## Manifest and integrity
 
-`manifest.json` records the SHA-256 and size of every retained raw snapshot and normalized data record, maps each upstream snapshot to its record paths, and records the sing-box and Mihomo versions and release-asset SHA-256 digests. It also records the full GitHub commits used for the adblock and Aethersailor snapshots. The manifest has no generation timestamp, so identical inputs and tool versions produce no noise. Directory documentation is excluded from the snapshot hashes.
+`manifest.json` (schema version 5) records the SHA-256 and size of every retained raw snapshot and normalized data record, maps each upstream snapshot to its record paths, and records the Mihomo Alpha version and release-asset SHA-256 digest. It also records the full GitHub commits used for the adblock and Aethersailor snapshots. The manifest has no generation timestamp, so identical inputs and tool versions produce no noise. Directory documentation is excluded from the snapshot hashes.
 
-The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot_records -check` before compiling. It also checks the snapshots against their recorded GitHub commits and release digests with `go run ./tools/source_check`, which requires GitHub API access. Set `GH_TOKEN` for authenticated requests when needed. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
+The sync job generates `manifest.json` only after all records are written. The build job runs `go run ./cmd/snapshot_records -check` before compiling. It also checks the snapshots and Mihomo Alpha release against GitHub metadata with `go run ./tools/source_check`, which requires GitHub API access. Set `GH_TOKEN` for authenticated requests when needed. Changes to files or their digests, missing records and unlisted records stop the build until the manifest matches.
 
 Both generation and verification replay the adblock parser and the two Clang lists from raw snapshots, then compare normalized records byte for byte.
 
@@ -56,8 +56,8 @@ Cosmetic rules, scriptlets, URL paths, wildcards, request context, browser-only 
 
 ## Tool releases
 
-The sync job selects the highest published sing-box `vX.Y.Z-beta.N` prerelease by version across all release pages. It records `X.Y.Z-beta.N`. The Mihomo `Prerelease-Alpha` tag is updated in place, so the manifest records the `alpha-<commit>` version from the standard Linux AMD64 asset name. Missing, ambiguous or unverified assets stop the workflow. Run `jq -L tools/release_check -ne -f tools/release_check/release_test.jq` to check release selection offline.
+The Mihomo `Prerelease-Alpha` tag is updated in place, so the sync job selects the single standard Linux AMD64 asset (`mihomo-linux-amd64-alpha-<commit>.gz`, excluding `compatible` and `v1`/`v2`/`v3` variants) and records `alpha-<commit>` together with its SHA-256 digest. Missing, ambiguous or unverified assets stop the workflow. Run `jq -L tools/release_check -ne -f tools/release_check/release_test.jq` to check release selection offline.
 
-The source check compares both recorded tool versions, asset names and digests with their GitHub releases. It rejects ambiguous JSON responses, trailing data and responses larger than 4 MiB. If the moving Mihomo Alpha tag no longer contains the recorded asset, the source check stops and a fresh snapshot sync is required.
+The source check compares the recorded Mihomo Alpha version, asset name and digest with its GitHub release. It rejects ambiguous JSON responses, trailing data and responses larger than 4 MiB. If the moving Mihomo Alpha tag no longer contains the recorded asset, the source check stops and a fresh snapshot sync is required.
 
-The [release checker](../../tools/release_check/main.go) verifies the downloaded SHA-256 before decompressing either tool. It checks the versioned sing-box directory, the compiler and any license or Cronet library entries. Only the compiler is written to `work/sing_box/sing_box`. The Mihomo gzip payload is written to `work/mihomo`. Both paths must be new. An unexpected archive layout requires review.
+The [release checker](../../tools/release_check/main.go) verifies the downloaded SHA-256 before decompressing the gzip payload to `work/mihomo/mihomo`. The destination path must be new. An invalid gzip trailer or oversized payload stops installation.

@@ -105,58 +105,48 @@ func TestVerifyRelease(t *testing.T) {
 }
 
 func TestVerifyToolReleases(t *testing.T) {
-	versions := map[string]string{"sing-box": "1.15.0-beta.6", "mihomo": "alpha-500a0d7"}
-	digests := map[string]string{"sing-box": fmt.Sprintf("%064d", 1), "mihomo": fmt.Sprintf("%064d", 2)}
+	versions := map[string]string{"mihomo": "alpha-500a0d7"}
+	digests := map[string]string{"mihomo": fmt.Sprintf("%064d", 2)}
 	for _, tc := range []struct {
 		name      string
-		tool      string
 		change    string
 		wantValid bool
 	}{
-		{"matching releases", "", "", true},
-		{"sing-box digest", "sing-box", "digest", false},
-		{"mihomo digest", "mihomo", "digest", false},
-		{"rotated alpha", "mihomo", "name", false},
-		{"duplicate asset", "mihomo", "duplicate", false},
-		{"multiple alpha assets", "mihomo", "ambiguous", false},
-		{"unpublished asset", "sing-box", "state", false},
-		{"draft release", "mihomo", "draft", false},
-		{"stable release", "sing-box", "stable", false},
+		{"matching release", "", true},
+		{"mihomo digest", "digest", false},
+		{"rotated alpha", "name", false},
+		{"duplicate asset", "duplicate", false},
+		{"multiple alpha assets", "ambiguous", false},
+		{"unpublished asset", "state", false},
+		{"draft release", "draft", false},
+		{"stable release", "stable", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var tool, tag, asset string
-				switch r.URL.Path {
-				case "/repos/SagerNet/sing-box/releases/tags/v1.15.0-beta.6":
-					tool, tag, asset = "sing-box", "v1.15.0-beta.6", "sing-box-1.15.0-beta.6-linux-amd64.tar.gz"
-				case "/repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha":
-					tool, tag, asset = "mihomo", "Prerelease-Alpha", "mihomo-linux-amd64-alpha-500a0d7.gz"
-				default:
-					t.Errorf("unexpected release path")
+				if r.URL.Path != "/repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha" {
+					t.Errorf("unexpected release path %q", r.URL.Path)
 					w.WriteHeader(http.StatusNotFound)
 					return
 				}
-				entry := map[string]any{"name": asset, "state": "uploaded", "digest": "sha256:" + digests[tool]}
-				release := map[string]any{"tag_name": tag, "draft": false, "prerelease": true}
-				if tc.tool == tool {
-					switch tc.change {
-					case "digest":
-						entry["digest"] = "sha256:" + fmt.Sprintf("%064d", 0)
-					case "name":
-						entry["name"] = "mihomo-linux-amd64-alpha-deadbee.gz"
-					case "state":
-						entry["state"] = "new"
-					case "draft":
-						release["draft"] = true
-					case "stable":
-						release["prerelease"] = false
-					}
+				entry := map[string]any{"name": "mihomo-linux-amd64-alpha-500a0d7.gz", "state": "uploaded", "digest": "sha256:" + digests["mihomo"]}
+				release := map[string]any{"tag_name": "Prerelease-Alpha", "draft": false, "prerelease": true}
+				switch tc.change {
+				case "digest":
+					entry["digest"] = "sha256:" + fmt.Sprintf("%064d", 0)
+				case "name":
+					entry["name"] = "mihomo-linux-amd64-alpha-deadbee.gz"
+				case "state":
+					entry["state"] = "new"
+				case "draft":
+					release["draft"] = true
+				case "stable":
+					release["prerelease"] = false
 				}
 				assets := []any{entry}
-				if tc.tool == tool && tc.change == "duplicate" {
+				if tc.change == "duplicate" {
 					assets = append(assets, entry)
 				}
-				if tc.tool == tool && tc.change == "ambiguous" {
+				if tc.change == "ambiguous" {
 					assets = append(assets, map[string]any{"name": "mihomo-linux-amd64-alpha-deadbee.gz"})
 				}
 				release["assets"] = assets

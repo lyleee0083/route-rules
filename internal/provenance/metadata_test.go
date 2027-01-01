@@ -13,28 +13,29 @@ func TestSourceRevisionsRequireFullCommits(t *testing.T) {
 	}
 }
 
-func TestPrereleaseVersions(t *testing.T) {
-	const beta, alpha = "1.15.0-beta.4", "alpha-9417623"
-	if err := checkVersions(beta, alpha); err != nil {
-		t.Fatal(err)
+func TestMihomoAlphaVersions(t *testing.T) {
+	for _, valid := range []string{"alpha-9417623", "alpha-449589c", "alpha-" + strings.Repeat("a", 40)} {
+		if !MihomoAlpha(valid) {
+			t.Errorf("rejected valid version %q", valid)
+		}
 	}
-	for _, pair := range [][2]string{
-		{"1.14.10", alpha}, {"1.15.0-alpha.4", alpha}, {"1.15.0-beta", alpha},
-		{beta, "v1.19.35"}, {beta, "Prerelease-Alpha"}, {beta, "alpha-123xyz0"},
-	} {
-		if checkVersions(pair[0], pair[1]) == nil {
-			t.Errorf("accepted %q", pair)
+	for _, invalid := range []string{"", "v1.19.35", "Prerelease-Alpha", "alpha-123xyz0", "alpha-123456"} {
+		if MihomoAlpha(invalid) {
+			t.Errorf("accepted invalid version %q", invalid)
 		}
 	}
 }
 
 func TestToolDigests(t *testing.T) {
-	versions := map[string]string{"sing-box": "1.15.0-beta.6", "mihomo": "alpha-abcdef1"}
 	valid := strings.Repeat("a", 64)
+	versions := map[string]string{"mihomo": "alpha-abcdef1"}
 	for _, value := range []string{valid, valid[:63], strings.ToUpper(valid), "sha256:" + valid, strings.Repeat("z", 64)} {
-		err := CheckTools(versions, map[string]string{"sing-box": value, "mihomo": valid})
+		err := CheckTools(versions, map[string]string{"mihomo": value})
 		if (err == nil) != (value == valid) {
 			t.Fatalf("digest %q: %v", value, err)
 		}
+	}
+	if CheckTools(map[string]string{"mihomo": "alpha-abcdef1", "extra": "1"}, map[string]string{"mihomo": valid, "extra": valid}) == nil {
+		t.Fatal("accepted unexpected extra tool")
 	}
 }

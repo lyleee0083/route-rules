@@ -100,7 +100,7 @@ func run(dataDir, manifest string) error {
 	if err := verifyRelease(client, "https://api.github.com", os.Getenv("GH_TOKEN"), dataDir); err != nil {
 		return fmt.Errorf("Loyalsoldier release: %w", err)
 	}
-	fmt.Printf("Verified %d pinned GitHub snapshots, both DAT files, and both tool release assets.\n", len(sources))
+	fmt.Printf("Verified %d pinned GitHub snapshots, both DAT files, and the Mihomo Alpha release asset.\n", len(sources))
 	return nil
 }
 
@@ -110,49 +110,44 @@ func verifyToolReleases(client *http.Client, base, token string, versions, diges
 	if err := provenance.CheckTools(versions, digests); err != nil {
 		return err
 	}
-	for _, tool := range []struct {
-		name, repo, tag, asset string
-	}{
-		{"sing-box", "SagerNet/sing-box", "v" + versions["sing-box"], "sing-box-" + versions["sing-box"] + "-linux-amd64.tar.gz"},
-		{"mihomo", "MetaCubeX/mihomo", "Prerelease-Alpha", "mihomo-linux-amd64-" + versions["mihomo"] + ".gz"},
-	} {
-		var release struct {
-			Tag        string `json:"tag_name"`
-			Draft      bool   `json:"draft"`
-			Prerelease bool   `json:"prerelease"`
-			Assets     []struct {
-				Name   string `json:"name"`
-				State  string `json:"state"`
-				Digest string `json:"digest"`
-			} `json:"assets"`
+	const tag = "Prerelease-Alpha"
+	wantAsset := "mihomo-linux-amd64-" + versions["mihomo"] + ".gz"
+	var release struct {
+		Tag        string `json:"tag_name"`
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
+		Assets     []struct {
+			Name   string `json:"name"`
+			State  string `json:"state"`
+			Digest string `json:"digest"`
+		} `json:"assets"`
+	}
+	endpoint := strings.TrimSuffix(base, "/") + "/repos/MetaCubeX/mihomo/releases/tags/" + tag
+	if err := getMetadata(client, endpoint, token, &release); err != nil {
+		return fmt.Errorf("mihomo release: %w", err)
+	}
+	if release.Tag != tag || release.Draft || !release.Prerelease {
+		return fmt.Errorf("mihomo: unexpected release")
+	}
+	count, alphaCandidates := 0, 0
+	for _, asset := range release.Assets {
+		version, standard := strings.CutPrefix(asset.Name, "mihomo-linux-amd64-")
+		version, gzip := strings.CutSuffix(version, ".gz")
+		if standard && gzip && provenance.MihomoAlpha(version) {
+			alphaCandidates++
 		}
-		endpoint := strings.TrimSuffix(base, "/") + "/repos/" + tool.repo + "/releases/tags/" + tool.tag
-		if err := getMetadata(client, endpoint, token, &release); err != nil {
-			return fmt.Errorf("%s release: %w", tool.name, err)
-		}
-		if release.Tag != tool.tag || release.Draft || !release.Prerelease {
-			return fmt.Errorf("%s: unexpected release", tool.name)
-		}
-		count, alphaCandidates := 0, 0
-		for _, asset := range release.Assets {
-			version, standard := strings.CutPrefix(asset.Name, "mihomo-linux-amd64-")
-			version, gzip := strings.CutSuffix(version, ".gz")
-			if tool.name == "mihomo" && standard && gzip && provenance.MihomoAlpha(version) {
-				alphaCandidates++
-			}
-			if asset.Name == tool.asset {
-				count++
-				if asset.State != "uploaded" || asset.Digest != "sha256:"+digests[tool.name] {
-					return fmt.Errorf("%s: release asset digest or state differs", tool.name)
-				}
+		if asset.Name == wantAsset {
+			count++
+			if asset.State != "uploaded" || asset.Digest != "sha256:"+digests["mihomo"] {
+				return fmt.Errorf("mihomo: release asset digest or state differs")
 			}
 		}
-		if count != 1 {
-			return fmt.Errorf("%s: recorded release asset is unavailable or ambiguous; refresh the snapshot", tool.name)
-		}
-		if tool.name == "mihomo" && alphaCandidates != 1 {
-			return fmt.Errorf("mihomo: ambiguous Linux AMD64 Alpha assets")
-		}
+	}
+	if count != 1 {
+		return fmt.Errorf("mihomo: recorded release asset is unavailable or ambiguous; refresh the snapshot")
+	}
+	if alphaCandidates != 1 {
+		return fmt.Errorf("mihomo: ambiguous Linux AMD64 Alpha assets")
 	}
 	return nil
 }

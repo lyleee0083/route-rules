@@ -56,11 +56,7 @@ func run(path string, init bool, report *strings.Builder) error {
 	if err := d.CheckRecords("upstream/records/loyal_soldier"); err != nil {
 		return err
 	}
-	version, err := ruleset.RecordedVersion("upstream/records/manifest.json")
-	if err != nil {
-		return err
-	}
-	if err := checkBuild("upstream/records", version, p, d.Selections); err != nil {
+	if err := checkBuild("upstream/records", p, d.Selections); err != nil {
 		return err
 	}
 	current := analyze(d.Selections, report)
@@ -144,7 +140,7 @@ func addRange(ports *[65536]bool, pair, sep string) error {
 	return nil
 }
 
-func checkBuild(dir string, version int, p policy.Map, selected []*geodata.Selection) error {
+func checkBuild(dir string, p policy.Map, selected []*geodata.Selection) error {
 	for _, group := range []struct {
 		action string
 		refs   []string
@@ -157,7 +153,7 @@ func checkBuild(dir string, version int, p policy.Map, selected []*geodata.Selec
 			}
 			name := recordpath.ForSource(p.Downloads[ref])
 			var ports portCoverage
-			if err := readRules(filepath.Join(dir, "aether_sailor", "rules", name), version, want, &ports, true); err != nil {
+			if err := readRules(filepath.Join(dir, "aether_sailor", "rules", name), want, &ports, true); err != nil {
 				return err
 			}
 			if name == "custom_port_direct.json" {
@@ -195,7 +191,7 @@ func checkBuild(dir string, version int, p policy.Map, selected []*geodata.Selec
 		}
 		got := map[geodata.Item]struct{}{}
 		path := filepath.Join(dir, "build", "route_upstream_"+group.action+"_source.json")
-		if err := readRules(path, version, got, &gotPorts, false); err != nil {
+		if err := readRules(path, got, &gotPorts, false); err != nil {
 			return err
 		}
 		for n := range wantPorts.source {
@@ -213,12 +209,12 @@ func checkBuild(dir string, version int, p policy.Map, selected []*geodata.Selec
 	return nil
 }
 
-func readRules(path string, version int, dest map[geodata.Item]struct{}, ports *portCoverage, provider bool) error {
+func readRules(path string, dest map[geodata.Item]struct{}, ports *portCoverage, provider bool) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	source, err := ruleset.Decode(b, version)
+	source, err := ruleset.Decode(b)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
