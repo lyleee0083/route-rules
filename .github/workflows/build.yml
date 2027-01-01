@@ -109,8 +109,8 @@ jobs:
           source tools/download_assets.sh
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p work/upstream
-          aether_sailor_revision="$(gh api repos/Aethersailor/Custom_OpenClash_Rules/commits/main --jq .sha)"
-          adblock_revision="$(gh api repos/217heidai/adblockfilters/commits/dist --jq .sha)"
+          aether_sailor_revision="$(gh api repos/Aethersailor/Custom_OpenClash_Rules/commits/main -H 'X-GitHub-Api-Version: 2026-03-10' --jq .sha)"
+          adblock_revision="$(gh api repos/217heidai/adblockfilters/commits/dist -H 'X-GitHub-Api-Version: 2026-03-10' --jq .sha)"
           [[ "$aether_sailor_revision" =~ ^[a-f0-9]{40}$ ]]
           [[ "$adblock_revision" =~ ^[a-f0-9]{40}$ ]]
           echo "AETHERSAILOR_REVISION=$aether_sailor_revision" >> "$GITHUB_ENV"
@@ -132,6 +132,7 @@ jobs:
             --output work/all_cn_apnic.txt
           release_json="$(download \
             -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2026-03-10' \
             -H @- <<<"Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest)"
           unset GH_TOKEN
@@ -192,9 +193,9 @@ jobs:
                 }
               }
             }' | jq -L tools/release_check -ser 'include "release"; latest_beta')"
-          sing_box="$(gh api "repos/SagerNet/sing-box/releases/tags/$sing_box_tag" |
+          sing_box="$(gh api "repos/SagerNet/sing-box/releases/tags/$sing_box_tag" -H 'X-GitHub-Api-Version: 2026-03-10' |
             jq -L tools/release_check -e --arg tag "$sing_box_tag" 'include "release"; sing_box($tag)')"
-          mihomo="$(gh api repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha |
+          mihomo="$(gh api repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha -H 'X-GitHub-Api-Version: 2026-03-10' |
             jq -L tools/release_check -e 'include "release"; mihomo')"
           unset GH_TOKEN
           sing_box_version="$(jq -er .version <<<"$sing_box")"
@@ -494,9 +495,12 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
           endpoint="repos/SagerNet/sing-box/releases/tags/v$version"
           if [[ -n "$GH_TOKEN" ]]; then
-            metadata="$(gh api "$endpoint")"
+            metadata="$(gh api "$endpoint" -H 'X-GitHub-Api-Version: 2026-03-10')"
           else
-            metadata="$(download "https://api.github.com/$endpoint")"
+            metadata="$(download \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2026-03-10' \
+              "https://api.github.com/$endpoint")"
           fi
           unset GH_TOKEN
           asset="$(jq -L tools/release_check -er --arg tag "v$version" --arg digest "$sha256" '

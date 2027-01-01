@@ -302,6 +302,9 @@ func checkManifest(dataDir, recordsDir string) error {
 	if expected.SchemaVersion != manifestSchema || len(expected.SourceRecords) == 0 {
 		return fmt.Errorf("unsupported or incomplete manifest schema %d", expected.SchemaVersion)
 	}
+	if !ruleset.ValidVersion(expected.RuleSetVersion) {
+		return fmt.Errorf("invalid or obsolete rule_set_version %d", expected.RuleSetVersion)
+	}
 	if err := provenance.CheckTools(expected.Tools, expected.ToolSHA256); err != nil {
 		return err
 	}

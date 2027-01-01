@@ -456,7 +456,7 @@ type compilerInputs struct {
 
 // Decode each source and packaged rule set once. Only domain rejects may
 // contain logic. Keep each exclusion separate from its enclosing match.
-func readMatchers(file, tag string, version int) (ruleset.Sets, adblock.Layers, error) {
+func readMatchers(file, tag string, version int, decompiled bool) (ruleset.Sets, adblock.Layers, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, nil, err
@@ -482,7 +482,7 @@ func readMatchers(file, tag string, version int) (ruleset.Sets, adblock.Layers, 
 			return nil, nil, fmt.Errorf("%s: %w", file, err)
 		}
 		for _, value := range values {
-			if err := addUnique(set, kind, value, file); err != nil {
+			if err := addUnique(set, kind, value, file, decompiled); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -514,7 +514,7 @@ func readLayers(rule ruleset.Rule) (adblock.Layers, error) {
 		}
 		level := ruleset.NewSets()
 		for _, v := range leaf.DomainSuffix {
-			if err := addUnique(level, "domain_suffix", v, "reject level"); err != nil {
+			if err := addUnique(level, "domain_suffix", v, "reject level", false); err != nil {
 				return nil, err
 			}
 			if depth > 0 && !layers[depth-1].Covers("domain_suffix", v) {
@@ -556,7 +556,7 @@ func loadFinalSets(dir string, refs []setReference, expected adblock.Layers, ver
 		if err := decompile(input, output); err != nil {
 			return nil, fmt.Errorf("decompile %s: %w", input, err)
 		}
-		set, layers, err := readMatchers(output, ref.Tag, version)
+		set, layers, err := readMatchers(output, ref.Tag, version, true)
 		if err != nil {
 			return nil, err
 		}
@@ -582,7 +582,7 @@ func loadSourceSets(dir string, version int) (*compilerInputs, error) {
 	inputs := &compilerInputs{sets: make(map[string]ruleset.Sets, len(expected))}
 	for name, src := range expected {
 		path := filepath.Join(dir, name)
-		set, layers, err := readMatchers(path, src.Tag, version)
+		set, layers, err := readMatchers(path, src.Tag, version, false)
 		if err != nil {
 			return nil, err
 		}
@@ -890,9 +890,9 @@ func checkFiles[T any](dir string, expected map[string]T) error {
 	return nil
 }
 
-func addUnique(sets ruleset.Sets, kind, value, setName string) error {
+func addUnique(sets ruleset.Sets, kind, value, setName string, decompiled bool) error {
 	// Decompilation can abbreviate IPv4 host prefixes.
-	if kind == "ip_cidr" {
+	if decompiled && kind == "ip_cidr" {
 		if addr, err := netip.ParseAddr(value); err == nil && addr.Is4() {
 			value += "/32"
 		}

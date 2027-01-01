@@ -1,11 +1,15 @@
 # Read all pages of the compact GitHub release index before choosing a tag.
 def beta_tag: test("\\Av[0-9]+\\.[0-9]+\\.[0-9]+-beta\\.[0-9]+\\z");
 
+def beta_version:
+  capture("\\Av(?<major>[0-9]+)\\.(?<minor>[0-9]+)\\.(?<patch>[0-9]+)-beta\\.(?<beta>[0-9]+)\\z")
+  | [.major, .minor, .patch, .beta] | map(tonumber);
+
 def latest_beta:
   [.[].data.repository.releases.nodes[]
    | select(.isDraft == false and .isPrerelease == true and
             .publishedAt != null and (.tagName | beta_tag))]
-  | max_by(.publishedAt) | .tagName // error("No published sing-box Beta");
+  | max_by([(.tagName | beta_version), .publishedAt]) | .tagName // error("No published sing-box Beta");
 
 def checked_asset($tag; matches):
   if .tag_name != $tag or .draft != false or .prerelease != true then

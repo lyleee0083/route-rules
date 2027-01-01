@@ -2,7 +2,10 @@ package ruleset
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -52,7 +55,7 @@ func TestRejectMalformedSource(t *testing.T) {
 }
 
 func TestRuleSetVersions(t *testing.T) {
-	for _, raw := range []string{`{}`, `{"version":4}`, `{"version":256}`, `{"version":5,"version":6}`, `{"version":"5"}`, `{"version":5}{}`} {
+	for _, raw := range []string{`{}`, `null`, `{"version":null}`, `{"version":5.0}`, `{"version":4}`, `{"version":256}`, `{"version":5,"version":6}`, `{"version":"5"}`, `{"version":5}{}`} {
 		if _, err := sourceVersion([]byte(raw), "version"); err == nil {
 			t.Errorf("accepted probe %s", raw)
 		}
@@ -75,6 +78,9 @@ func TestRuleSetVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, version := range []int{0, 1, 2, 4, 5, 6, 7, 256} {
+		if ValidVersion(version) != (version >= 5 && version <= 255) {
+			t.Errorf("ValidVersion(%d) = %v", version, ValidVersion(version))
+		}
 		doc.Version = version
 		raw, err := json.Marshal(doc)
 		if err != nil {
@@ -86,5 +92,31 @@ func TestRuleSetVersions(t *testing.T) {
 		if _, err := doc.Encode(); (err == nil) != (version >= 5 && version <= 255) {
 			t.Errorf("encode %d: %v", version, err)
 		}
+	}
+}
+
+func TestCompilerVersionProbe(t *testing.T) {
+	dir := t.TempDir()
+	okScript := filepath.Join(dir, "ok_compiler")
+	if err := os.WriteFile(okScript, []byte("#!/bin/sh\necho '{\"version\":6,\"rules\":[{\"port\":123}]}'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := CompilerVersion(okScript)
+	if err != nil || got != 6 {
+		t.Fatalf("CompilerVersion(ok) = %d, %v", got, err)
+	}
+	oldScript := filepath.Join(dir, "old_compiler")
+	if err := os.WriteFile(oldScript, []byte("#!/bin/sh\necho '{\"version\":4,\"rules\":[{\"port\":123}]}'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompilerVersion(oldScript); err == nil {
+		t.Fatal("accepted obsolete rule-set version from compiler probe")
+	}
+	failScript := filepath.Join(dir, "fail_compiler")
+	if err := os.WriteFile(failScript, []byte("#!/bin/sh\necho 'unsupported upgrade' >&2\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompilerVersion(failScript); err == nil || !strings.Contains(err.Error(), "unsupported upgrade") {
+		t.Fatalf("expected stderr diagnostic from failed probe, got %v", err)
 	}
 }

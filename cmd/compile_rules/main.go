@@ -29,9 +29,27 @@ func main() {
 	}
 }
 
+const minimumRuleSetVersion = 5
+
+func validStem(stem string) bool {
+	if stem == "" {
+		return false
+	}
+	for i := 0; i < len(stem); i++ {
+		c := stem[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
 func compile(sourceDir, outputDir, stem string) error {
-	if stem == "" || filepath.Base(stem) != stem {
+	if !validStem(stem) {
 		return errors.New("expected a rule-set file stem")
+	}
+	if constant.RuleSetVersionCurrent < minimumRuleSetVersion {
+		return fmt.Errorf("obsolete writer rule-set version %d", constant.RuleSetVersionCurrent)
 	}
 	data, err := os.ReadFile(filepath.Join(sourceDir, stem+".json"))
 	if err != nil {

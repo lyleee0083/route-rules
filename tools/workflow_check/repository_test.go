@@ -88,4 +88,21 @@ func TestRuntimeOutputGuards(t *testing.T) {
 	if files, err := os.ReadDir(root); err != nil || len(files) != 1 {
 		t.Fatal("failed preflight changed build tree")
 	}
+	stale := filepath.Join(root, "work", "rule_sets")
+	if err := os.MkdirAll(stale, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stale, "stale.json"), []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", script)
+	cmd.Dir = root
+	cmd.Env = append(cmd.Environ(), "BUILD_WORK_DIR=work", "SING_BOX_COMPILER="+script, "ARTIFACT_DIR=dist/fresh")
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "existing rule_sets") {
+		t.Errorf("expected stale rule_sets rejection, got: %v %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(root, "dist", "fresh")); !os.IsNotExist(err) {
+		t.Fatal("failed rule_sets preflight created artifact directory")
+	}
 }

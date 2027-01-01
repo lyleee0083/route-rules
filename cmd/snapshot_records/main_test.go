@@ -63,6 +63,15 @@ func TestManifestRejectsStaleToolMetadata(t *testing.T) {
 		}
 		delete(fields, "obsolete")
 	}
+	for _, badVersion := range []int{0, 2, 4, 256} {
+		m.RuleSetVersion = badVersion
+		if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkManifest(dir, dir); err == nil || !strings.Contains(err.Error(), "rule_set_version") {
+			t.Fatalf("expected rule_set_version error for %d, got %v", badVersion, err)
+		}
+	}
 }
 
 func TestSourceMappingRequiresEveryRecord(t *testing.T) {

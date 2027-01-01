@@ -17,7 +17,7 @@ import (
 
 const minimumSourceVersion = 5
 
-func validSourceVersion(v int) bool { return v >= minimumSourceVersion && v <= 255 }
+func ValidVersion(v int) bool { return v >= minimumSourceVersion && v <= 255 }
 
 // CompilerVersion asks the verified compiler to emit its current source
 // format. Only a version 1 probe triggers sing-box's upgrade command.
@@ -26,6 +26,12 @@ func CompilerVersion(compiler string) (int, error) {
 	cmd.Stdin = strings.NewReader(`{"version":1,"rules":[{"port":123}]}`)
 	data, err := cmd.Output()
 	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			if msg := strings.TrimSpace(string(exitErr.Stderr)); msg != "" {
+				return 0, fmt.Errorf("probe sing-box rule-set format: %w (%s)", err, msg)
+			}
+		}
 		return 0, fmt.Errorf("probe sing-box rule-set format: %w", err)
 	}
 	return sourceVersion(data, "version")
@@ -45,7 +51,7 @@ func sourceVersion(data []byte, key string) (int, error) {
 		return 0, err
 	}
 	var version int
-	if err := json.Unmarshal(fields[key], &version); err != nil || !validSourceVersion(version) {
+	if err := json.Unmarshal(fields[key], &version); err != nil || !ValidVersion(version) {
 		return 0, fmt.Errorf("invalid or obsolete %s", key)
 	}
 	return version, nil
@@ -102,7 +108,7 @@ func (v *values[T]) UnmarshalJSON(data []byte) error {
 }
 
 func Decode(data []byte, wantVersion int) (Document, error) {
-	if !validSourceVersion(wantVersion) {
+	if !ValidVersion(wantVersion) {
 		return Document{}, fmt.Errorf("invalid source rule-set version %d", wantVersion)
 	}
 	var d Document
@@ -174,7 +180,7 @@ func WriteDocument(path string, doc Document) error {
 }
 
 func (doc Document) Encode() ([]byte, error) {
-	if !validSourceVersion(doc.Version) {
+	if !ValidVersion(doc.Version) {
 		return nil, fmt.Errorf("invalid source rule-set version %d", doc.Version)
 	}
 	if err := doc.Validate(); err != nil {

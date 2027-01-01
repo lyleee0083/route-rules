@@ -2,6 +2,7 @@ package workflowcheck
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -128,5 +129,60 @@ func TestFilterSnapshotsUseOneRevision(t *testing.T) {
 		if !strings.Contains(workflow, base+"$adblock_revision/"+name) {
 			t.Errorf("missing pinned filter %s", name)
 		}
+	}
+}
+
+func TestSRSWriterVerificationGates(t *testing.T) {
+	buildScriptBytes, err := os.ReadFile("../build_runtime.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	buildScript := string(buildScriptBytes)
+	if strings.Contains(buildScript, "rule-set compile") {
+		t.Error("build_runtime.sh must use the current-version SRS writer instead of the downgrading CLI compile command")
+	}
+	for _, required := range []string{
+		"unset GH_TOKEN GITHUB_TOKEN",
+		"trap 'rm -rf \"$writer_dir\"' EXIT",
+		"export GOWORK=off GOTOOLCHAIN=local GOPRIVATE= GONOPROXY=none GONOSUMDB=none GOINSECURE= GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org GOFLAGS=",
+		"go mod download -json \"$module@v$version\"",
+		".Origin.VCS != \"git\"",
+		"https://github.com/sagernet/sing-box",
+		".Origin.Hash != $sha",
+		"grep -Fxq \"$module v$version $sum\" go.sum",
+		"grep -Fxq \"$module v$version/go.mod $mod_sum\" go.sum",
+		"go mod verify",
+		"go vet -mod=readonly \"$writer\"",
+		"go run -mod=readonly \"$writer\"",
+	} {
+		if !strings.Contains(buildScript, required) {
+			t.Errorf("build_runtime.sh missing writer gate %q", required)
+		}
+	}
+	writerBytes, err := os.ReadFile("../../cmd/compile_rules/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := string(writerBytes)
+	for _, required := range []string{
+		"//go:build ignore",
+		"constant.RuleSetVersionCurrent < minimumRuleSetVersion",
+		"source.Version != constant.RuleSetVersionCurrent",
+		"srs.Write(output, source.Options, constant.RuleSetVersionCurrent)",
+	} {
+		if !strings.Contains(writer, required) {
+			t.Errorf("compile_rules missing %q", required)
+		}
+	}
+	workflow := readWorkflow(t)
+	if strings.Count(workflow, "X-GitHub-Api-Version: 2026-03-10") < 7 {
+		t.Error("workflow REST calls must send the current GitHub REST API version header")
+	}
+	noticeBytes, err := os.ReadFile("../../upstream_notice.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if regexp.MustCompile(`SagerNet/sing-box/blob/[a-f0-9]{40}/`).Match(noticeBytes) {
+		t.Error("upstream_notice.md must not hardcode a stale sing-box commit SHA")
 	}
 }

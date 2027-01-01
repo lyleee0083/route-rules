@@ -824,7 +824,7 @@ func TestRejectUnmodeledConditions(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"version":5,"rules":[{"domain":"example.org","port":123}]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readMatchers(file, "custom-direct-domain", 5); err == nil {
+	if _, _, err := readMatchers(file, "custom-direct-domain", 5, false); err == nil {
 		t.Fatal("accepted conditional port rule")
 	}
 }
@@ -1063,5 +1063,26 @@ func TestRejectMalformedCompilerInputs(t *testing.T) {
 		if _, err := loadSourceSets(dir, 5); err == nil {
 			t.Errorf("accepted %s", raw)
 		}
+	}
+	write("custom-direct-domain", "[]")
+	write("custom-direct-ip", `[{"ip_cidr":["192.0.2.1"]}]`)
+	if _, err := loadSourceSets(dir, 5); err == nil {
+		t.Error("accepted bare IPv4 without /32 in compiler source input")
+	}
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("config", 0700); err != nil {
+		t.Fatal(err)
+	}
+	const tag = "custom-direct-ip"
+	refs := runtimeConfigWithRuleSet(tag).Route.RuleSet
+	decode := func(_, dst string) error {
+		return os.WriteFile(dst, []byte(`{"version":5,"rules":[{"ip_cidr":"192.0.2.1"}]}`), 0600)
+	}
+	got, err := loadFinalSets("config", refs, nil, 5, decode)
+	if err != nil {
+		t.Fatalf("rejected abbreviated IPv4 host from decompiled SRS: %v", err)
+	}
+	if _, ok := got[tag]["ip_cidr"]["192.0.2.1/32"]; !ok {
+		t.Fatalf("unexpected decompiled IPv4 set: %v", got[tag])
 	}
 }
