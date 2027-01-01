@@ -12,7 +12,9 @@
 
 ## 规则优先级
 
-接管指定 DNS 流量并拦截 IPv6 目标后，普通连接先匹配自定义规则，再匹配上游规则。自定义规则按动作优先，上游规则按域名、IP、端口依次匹配，未命中时走代理。DNS 只共享域名规则。端口 123、域名与 IP 冲突等情况见[匹配顺序和示例](docs/runtime_configuration.md#route-order-and-domain-association)。
+模板只接管发往 `172.19.0.2:53` 的 DNS 请求，按域名选择解析器或拦截请求。模板关闭 DNS 反向映射和流量嗅探。TUN 收到的 IP 连接按 IP 和端口分流，DNS 选用的解析器不决定连接出口。
+
+IPv6 目标会被拒绝。普通 IPv4 连接先匹配自定义规则，再匹配上游规则。自定义规则按拒绝、直连、代理的顺序匹配，上游规则先匹配 IP，再匹配端口。非标准目标端口按[既定范围](upstream/aether_sailor_policy_map.json)直连，范围排除 53、80、443、3478 和 19302。未命中任何规则时走代理。目标端口 123 和源端口 41641 的直连条件见[匹配顺序和示例](docs/runtime_configuration.md#route-order-and-domain-association)。
 
 上游广告例外只取消对应的拦截，之后仍按分流顺序匹配。例如，父域被拦截时，例外子域可以继续匹配直连或代理，同一父域下的其他子域仍受拦截。重要规则和导入范围见[转换说明](upstream/records/README.md#adblock-text-records)。
 
@@ -80,7 +82,7 @@ go run ./tools/geo_data_check
 
 ## 配置说明
 
-在本地副本中替换示例节点，保留规则集的相对路径。仓库内测试可用已忽略的 `config/sing_box_runtime_local.json`。请勿提交个人订阅、真实节点或认证信息。
+在本地副本中替换示例节点，保留规则集的相对路径。代理节点和直连目标的域名都只查询 IPv4 地址。仅有 AAAA 记录的域名无法连接。仓库内测试可用已忽略的 `config/sing_box_runtime_local.json`。请勿提交个人订阅、真实节点或认证信息。
 
 - [运行配置、TUN、DNS 和 Dashboard](docs/runtime_configuration.md)
 - [自定义规则格式与校验](docs/custom_rules.md)

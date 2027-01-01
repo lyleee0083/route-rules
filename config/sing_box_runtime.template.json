@@ -98,7 +98,7 @@
       }
     ],
     "final": "dns-cloudflare",
-    "reverse_mapping": true
+    "reverse_mapping": false
   },
   "outbounds": [
     {
@@ -286,9 +286,6 @@
         "action": "reject"
       },
       {
-        "action": "sniff"
-      },
-      {
         "rule_set": [
           "custom-reject-domain",
           "custom-reject-ip",
@@ -377,7 +374,10 @@
     ],
     "final": "PROXY",
     "auto_detect_interface": true,
-    "default_domain_resolver": "dns-alidns"
+    "default_domain_resolver": {
+      "server": "dns-alidns",
+      "strategy": "ipv4_only"
+    }
   },
   "services": [
     {

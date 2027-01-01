@@ -135,7 +135,10 @@ type runtimeConfig struct {
 		Final   string      `json:"final"`
 	} `json:"dns"`
 	Route struct {
-		Resolver            string         `json:"default_domain_resolver"`
+		Resolver struct {
+			Server   string `json:"server"`
+			Strategy string `json:"strategy"`
+		} `json:"default_domain_resolver"`
 		AutoDetectInterface bool           `json:"auto_detect_interface"`
 		RuleSet             []setReference `json:"rule_set"`
 		Rules               []routeRule    `json:"rules"`
@@ -306,11 +309,11 @@ func checkRuntime(config runtimeConfig) error {
 	if api.Type != "api" || api.Listen != "127.0.0.1" || api.Port != 9090 || !api.Dashboard {
 		return errors.New("native Dashboard must listen on 127.0.0.1:9090")
 	}
-	if config.Route.Resolver != "dns-alidns" || !config.Route.AutoDetectInterface {
-		return errors.New("route must use dns-alidns for outbound resolution and detect the interface")
+	if config.Route.Resolver.Server != "dns-alidns" || config.Route.Resolver.Strategy != "ipv4_only" || !config.Route.AutoDetectInterface {
+		return errors.New("route must use dns-alidns with ipv4_only for outbound resolution and detect the interface")
 	}
-	if !config.DNS.ReverseMapping {
-		return errors.New("DNS reverse_mapping must be enabled so resolved IP connections can use domain route policy")
+	if config.DNS.ReverseMapping {
+		return errors.New("disable DNS reverse_mapping to keep TUN routing independent of previous DNS answers")
 	}
 	if config.Route.Final != "PROXY" {
 		return fmt.Errorf("route.final = %q, want PROXY", config.Route.Final)
@@ -782,10 +785,9 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]ruleset.Sets
 	routes := []routeRule{
 		{Action: "hijack-dns", IPCIDR: []string{"172.19.0.2/32"}, Port: []uint16{53}},
 		{Action: "reject", IPCIDR: []string{"::/0"}},
-		{Action: "sniff"},
 	}
-	// DNS final already serves upstream proxy domains. Connections still
-	// need the explicit match before direct IP and port fallbacks.
+	// DNS final serves upstream proxy domains. Keep the domain route for
+	// destinations supplied by name, ahead of IP and port fallbacks.
 	for _, stage := range policy.Routes() {
 		var tags []string
 		for _, tag := range stage.Tags {

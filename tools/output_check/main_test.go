@@ -432,7 +432,7 @@ func TestFirstMatchingRoute(t *testing.T) {
 		{"custom proxy before upstream reject", []string{"upstream-reject-domain", "custom-proxy-ip"}, "PROXY"},
 		{"known proxy domain", []string{"upstream-direct-ip", "upstream-direct-port", "upstream-proxy-domain"}, "PROXY"},
 		{"known proxy IP", []string{"upstream-direct-port", "upstream-proxy-ip"}, "PROXY"},
-		{"unclassified nonstandard port", []string{"upstream-direct-port"}, "DIRECT"},
+		{"explicit provider port", []string{"upstream-direct-port"}, "DIRECT"},
 		{"unmatched", nil, "PROXY"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -454,6 +454,23 @@ func TestFirstMatchingRoute(t *testing.T) {
 	}
 }
 
+func routeIndex(t *testing.T, rules []routeRule, tag string) int {
+	t.Helper()
+	for i, rule := range rules {
+		if slices.Contains(rule.RuleSet, tag) {
+			return i
+		}
+	}
+	t.Fatalf("runtime template missing route for %s", tag)
+	return -1
+}
+
+func swapRoutes(t *testing.T, rules []routeRule, first, second string) {
+	t.Helper()
+	i, j := routeIndex(t, rules, first), routeIndex(t, rules, second)
+	rules[i], rules[j] = rules[j], rules[i]
+}
+
 func TestRejectUpstreamBeforeCustomProxy(t *testing.T) {
 	for _, part := range []string{"dns", "route", "declarations"} {
 		t.Run(part, func(t *testing.T) {
@@ -464,8 +481,7 @@ func TestRejectUpstreamBeforeCustomProxy(t *testing.T) {
 				r := c.DNS.Rules
 				r[3], r[4] = r[4], r[3]
 			case "route":
-				r := c.Route.Rules
-				r[5], r[6] = r[6], r[5]
+				swapRoutes(t, c.Route.Rules, "custom-proxy-domain", "upstream-reject-domain")
 			case "declarations":
 				r := c.Route.RuleSet
 				r[6], r[9] = r[9], r[6]
@@ -499,11 +515,12 @@ func TestPortOnlyCustomDirect(t *testing.T) {
 	config.Route.RuleSet = slices.DeleteFunc(config.Route.RuleSet, func(ref setReference) bool {
 		return outputs[ref.Tag] == nil
 	})
-	config.Route.Rules[4].RuleSet = []string{"custom-direct-port"}
+	i := routeIndex(t, config.Route.Rules, "custom-direct-port")
+	config.Route.Rules[i].RuleSet = []string{"custom-direct-port"}
 	if err := checkDNSDomainRouting(config, outputs); err != nil {
 		t.Fatalf("port-only direct rule rejected: %v", err)
 	}
-	config.Route.Rules = slices.Delete(config.Route.Rules, 4, 5)
+	config.Route.Rules = slices.Delete(config.Route.Rules, i, i+1)
 	if checkDNSDomainRouting(config, outputs) == nil {
 		t.Fatal("dropping empty domain and IP sets also removed the direct port rule")
 	}
@@ -512,21 +529,7 @@ func TestPortOnlyCustomDirect(t *testing.T) {
 func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
 	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
-	var directIndex, proxyIndex = -1, -1
-	for index, rule := range config.Route.Rules {
-		for _, tag := range rule.RuleSet {
-			switch tag {
-			case "custom-direct-domain":
-				directIndex = index
-			case "custom-proxy-domain":
-				proxyIndex = index
-			}
-		}
-	}
-	if directIndex < 0 || proxyIndex < 0 {
-		t.Fatal("runtime template must include direct and proxy policy rules")
-	}
-	config.Route.Rules[directIndex], config.Route.Rules[proxyIndex] = config.Route.Rules[proxyIndex], config.Route.Rules[directIndex]
+	swapRoutes(t, config.Route.Rules, "custom-direct-domain", "custom-proxy-domain")
 
 	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "reject > direct > proxy") {
 		t.Fatalf("checkDNSDomainRouting() error = %v, want source and action priority error", err)
@@ -536,21 +539,7 @@ func TestCheckDNSDomainRoutingRejectsProxyBeforeDirect(t *testing.T) {
 func TestCheckDNSDomainRoutingRejectsDirectBeforeReject(t *testing.T) {
 	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)
-	var rejectIndex, directIndex = -1, -1
-	for index, rule := range config.Route.Rules {
-		for _, tag := range rule.RuleSet {
-			switch tag {
-			case "custom-reject-domain":
-				rejectIndex = index
-			case "custom-direct-domain":
-				directIndex = index
-			}
-		}
-	}
-	if rejectIndex < 0 || directIndex < 0 {
-		t.Fatal("runtime template must include custom reject and direct policy rules")
-	}
-	config.Route.Rules[rejectIndex], config.Route.Rules[directIndex] = config.Route.Rules[directIndex], config.Route.Rules[rejectIndex]
+	swapRoutes(t, config.Route.Rules, "custom-reject-domain", "custom-direct-domain")
 
 	if err := checkDNSDomainRouting(config, outputs); err == nil || !strings.Contains(err.Error(), "reject > direct > proxy") {
 		t.Fatalf("checkDNSDomainRouting() error = %v, want source and action priority error", err)
@@ -656,6 +645,8 @@ func TestRejectBypassBeforePolicyMatching(t *testing.T) {
 	for _, tc := range []struct{ from, to string }{
 		{`"auto_route": true`, `"auto_route": true, "route_exclude_address":["192.0.2.0/24"]`},
 		{`"disable_cache": false`, `"disable_cache": false, "strategy":"ipv6_only"`},
+		{`"type": "direct"`, `"type": "direct", "domain_resolver":{"server":"dns-alidns","strategy":"prefer_ipv6"}`},
+		{`"type": "direct"`, `"type": "direct", "domain_strategy":"ipv6_only"`},
 		{`"level": "warn"`, `"level":"debug","level":"warn"`},
 		{`"services":`, `"experimental":{"clash_api":{}}, "services":`},
 	} {
@@ -711,9 +702,12 @@ func TestRejectRuntimeDrift(t *testing.T) {
 		"unused outbound": func(c *runtimeConfig) {
 			c.Outbounds = append(c.Outbounds, outboundSecurity{Tag: "stale", Type: "shadowsocks"})
 		},
-		"wrong resolver":      func(c *runtimeConfig) { c.Route.Resolver = "dns-cloudflare" },
-		"missing route final": func(c *runtimeConfig) { c.Route.Final = "" },
-		"direct route final":  func(c *runtimeConfig) { c.Route.Final = "DIRECT" },
+		"reverse mapping":           func(c *runtimeConfig) { c.DNS.ReverseMapping = true },
+		"wrong resolver":            func(c *runtimeConfig) { c.Route.Resolver.Server = "dns-cloudflare" },
+		"missing resolver strategy": func(c *runtimeConfig) { c.Route.Resolver.Strategy = "" },
+		"dual stack resolver":       func(c *runtimeConfig) { c.Route.Resolver.Strategy = "prefer_ipv4" },
+		"missing route final":       func(c *runtimeConfig) { c.Route.Final = "" },
+		"direct route final":        func(c *runtimeConfig) { c.Route.Final = "DIRECT" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, _ := makeReferenceFixture(t)
@@ -729,17 +723,29 @@ func TestRejectRuntimeDrift(t *testing.T) {
 }
 
 func TestRejectPolicyDrift(t *testing.T) {
-	for name, change := range map[string]func(*runtimeConfig){
-		"missing route":  func(c *runtimeConfig) { c.Route.Rules = append(c.Route.Rules[:5], c.Route.Rules[6:]...) },
-		"repeated route": func(c *runtimeConfig) { c.Route.Rules[5] = c.Route.Rules[6] },
-		"scoped reject":  func(c *runtimeConfig) { c.Route.Rules[1].Port = []uint16{123} },
-		"reordered hijack and IPv6 reject": func(c *runtimeConfig) {
+	for name, change := range map[string]func(*testing.T, *runtimeConfig){
+		"missing route": func(t *testing.T, c *runtimeConfig) {
+			i := routeIndex(t, c.Route.Rules, "custom-proxy-domain")
+			c.Route.Rules = slices.Delete(c.Route.Rules, i, i+1)
+		},
+		"repeated route": func(t *testing.T, c *runtimeConfig) {
+			i := routeIndex(t, c.Route.Rules, "custom-proxy-domain")
+			c.Route.Rules[i] = c.Route.Rules[i+1]
+		},
+		"scoped reject": func(t *testing.T, c *runtimeConfig) { c.Route.Rules[1].Port = []uint16{123} },
+		"reordered hijack and IPv6 reject": func(t *testing.T, c *runtimeConfig) {
 			c.Route.Rules[0], c.Route.Rules[1] = c.Route.Rules[1], c.Route.Rules[0]
 		},
-		"IPv6 reject after sniff": func(c *runtimeConfig) {
+		"traffic sniffing": func(t *testing.T, c *runtimeConfig) {
+			if slices.ContainsFunc(c.Route.Rules, func(r routeRule) bool { return r.Action == "sniff" }) {
+				t.Fatal("TUN template already enables sniffing")
+			}
+			c.Route.Rules = slices.Insert(c.Route.Rules, 2, routeRule{Action: "sniff"})
+		},
+		"IPv6 reject after custom policy": func(t *testing.T, c *runtimeConfig) {
 			c.Route.Rules[1], c.Route.Rules[2] = c.Route.Rules[2], c.Route.Rules[1]
 		},
-		"conditional direct": func(c *runtimeConfig) {
+		"conditional direct": func(t *testing.T, c *runtimeConfig) {
 			for i, r := range c.Route.Rules {
 				if r.Outbound == "DIRECT" {
 					c.Route.Rules[i].IPCIDR = []string{"192.0.2.0/24"}
@@ -747,30 +753,41 @@ func TestRejectPolicyDrift(t *testing.T) {
 				}
 			}
 		},
-		"unknown DNS set":                   func(c *runtimeConfig) { c.DNS.Rules[1].RuleSet = []string{"removed-domain"} },
-		"unknown route set":                 func(c *runtimeConfig) { c.Route.Rules[3].RuleSet = []string{"removed-domain"} },
-		"IP set in DNS":                     func(c *runtimeConfig) { c.DNS.Rules[1].RuleSet = []string{"custom-reject-ip"} },
-		"port set in DNS":                   func(c *runtimeConfig) { c.DNS.Rules[2].RuleSet = []string{"custom-direct-port"} },
-		"IP before proxy domain":            func(c *runtimeConfig) { r := c.Route.Rules; r[8], r[10] = r[10], r[8] },
-		"port before proxy IP":              func(c *runtimeConfig) { r := c.Route.Rules; r[11], r[13] = r[13], r[11] },
-		"duplicate domain":                  func(c *runtimeConfig) { r := &c.Route.Rules[4]; r.RuleSet = append(r.RuleSet, "custom-direct-domain") },
-		"missing custom reject IP and port": func(c *runtimeConfig) { c.Route.Rules[3].RuleSet = []string{"custom-reject-domain"} },
-		"missing AAAA rule":                 func(c *runtimeConfig) { c.DNS.Rules = c.DNS.Rules[1:] },
-		"wrong AAAA rcode":                  func(c *runtimeConfig) { c.DNS.Rules[0].Rcode = "NXDOMAIN" },
-		"reordered AAAA rule":               func(c *runtimeConfig) { c.DNS.Rules[0], c.DNS.Rules[1] = c.DNS.Rules[1], c.DNS.Rules[0] },
-		"missing DNS policy rule":           func(c *runtimeConfig) { c.DNS.Rules = append(c.DNS.Rules[:1], c.DNS.Rules[2:]...) },
-		"missing DNS declaration":           func(c *runtimeConfig) { c.Route.RuleSet = c.Route.RuleSet[1:] },
-		"wrong DNS response":                func(c *runtimeConfig) { c.DNS.Rules[1].NoDrop = false },
-		"scoped proxy":                      func(c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
-		"redundant proxy route": func(c *runtimeConfig) {
+		"unknown DNS set": func(t *testing.T, c *runtimeConfig) { c.DNS.Rules[1].RuleSet = []string{"removed-domain"} },
+		"unknown route set": func(t *testing.T, c *runtimeConfig) {
+			c.Route.Rules[routeIndex(t, c.Route.Rules, "custom-reject-domain")].RuleSet = []string{"removed-domain"}
+		},
+		"IP set in DNS":   func(t *testing.T, c *runtimeConfig) { c.DNS.Rules[1].RuleSet = []string{"custom-reject-ip"} },
+		"port set in DNS": func(t *testing.T, c *runtimeConfig) { c.DNS.Rules[2].RuleSet = []string{"custom-direct-port"} },
+		"IP before proxy domain": func(t *testing.T, c *runtimeConfig) {
+			swapRoutes(t, c.Route.Rules, "upstream-proxy-domain", "upstream-direct-ip")
+		},
+		"port before proxy IP": func(t *testing.T, c *runtimeConfig) {
+			swapRoutes(t, c.Route.Rules, "upstream-proxy-ip", "upstream-direct-port")
+		},
+		"duplicate domain": func(t *testing.T, c *runtimeConfig) {
+			r := &c.Route.Rules[routeIndex(t, c.Route.Rules, "custom-direct-domain")]
+			r.RuleSet = append(r.RuleSet, "custom-direct-domain")
+		},
+		"missing custom reject IP and port": func(t *testing.T, c *runtimeConfig) {
+			c.Route.Rules[routeIndex(t, c.Route.Rules, "custom-reject-domain")].RuleSet = []string{"custom-reject-domain"}
+		},
+		"missing AAAA rule":       func(t *testing.T, c *runtimeConfig) { c.DNS.Rules = c.DNS.Rules[1:] },
+		"wrong AAAA rcode":        func(t *testing.T, c *runtimeConfig) { c.DNS.Rules[0].Rcode = "NXDOMAIN" },
+		"reordered AAAA rule":     func(t *testing.T, c *runtimeConfig) { c.DNS.Rules[0], c.DNS.Rules[1] = c.DNS.Rules[1], c.DNS.Rules[0] },
+		"missing DNS policy rule": func(t *testing.T, c *runtimeConfig) { c.DNS.Rules = append(c.DNS.Rules[:1], c.DNS.Rules[2:]...) },
+		"missing DNS declaration": func(t *testing.T, c *runtimeConfig) { c.Route.RuleSet = c.Route.RuleSet[1:] },
+		"wrong DNS response":      func(t *testing.T, c *runtimeConfig) { c.DNS.Rules[1].NoDrop = false },
+		"scoped proxy":            func(t *testing.T, c *runtimeConfig) { c.Route.Rules[len(c.Route.Rules)-1].Port = []uint16{443} },
+		"redundant proxy route": func(t *testing.T, c *runtimeConfig) {
 			c.Route.Rules = append(c.Route.Rules, routeRule{Action: "route", Outbound: "PROXY"})
 		},
-		"reordered declarations": func(c *runtimeConfig) { refs := c.Route.RuleSet; refs[0], refs[1] = refs[1], refs[0] },
+		"reordered declarations": func(t *testing.T, c *runtimeConfig) { refs := c.Route.RuleSet; refs[0], refs[1] = refs[1], refs[0] },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, _ := makeReferenceFixture(t)
 			outs := makePolicyOutputFixture(c)
-			change(&c)
+			change(t, &c)
 			if checkDNSDomainRouting(c, outs) == nil {
 				t.Fatal("accepted modified policy")
 			}
