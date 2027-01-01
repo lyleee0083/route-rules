@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	maxSize  = 32 << 20
-	maxNodes = 1_000_000
+	maxSize  = 64 << 20
+	maxNodes = 8_000_000
 )
 
 type Matcher struct {

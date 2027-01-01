@@ -46,8 +46,6 @@ The [configured ranges](../upstream/aether_sailor_policy_map.json) for `Custom_P
 
 With no earlier match, ports 22, 853, 8096 and 8443 go direct. For example, an SSH connection to an unclassified IP uses DIRECT even if a previous DNS query for `github.com` used Cloudflare through `PROXY`. Use a [custom IP or port rule](custom_rules.md) for exceptions. An IP rule affects all services sharing that address.
 
-To migrate an older local copy, use the rendered configuration and SRS files from the same build. Restore private node settings locally and restart sing-box. Review services that relied on recovering a domain from a DNS answer or client payload.
-
 A destination-port rule cannot select a DNS resolver because the destination port is not known when the DNS query is made. For an IPv4 connection, a custom reject beats the custom direct rule for destination port 123. That direct rule overrides custom proxy and every upstream rule, including upstream reject. An upstream DNS reject can still return `REFUSED` and prevent the application from initiating the connection.
 
 ## Outbound server name resolution
@@ -59,3 +57,17 @@ An IP destination from the TUN requires no additional lookup. The application's 
 ## Outbound examples
 
 The build runs `sing-box check` on the [outbound examples](../config/sing_box_outbound_examples.json) as well as the rendered template. The build requires TLS with certificate verification for the public AnyTLS and VLESS examples. The VLESS example uses XUDP packet encoding. The public template and standalone examples must retain the approved placeholder endpoints, credentials, TLS settings and other outbound options. The selector may reorder the public examples and choose any of them as its default.
+
+## Branch parity and approved differences
+
+The `sing-box` and `mihomo` branches share identical custom rules, upstream snapshots, fixed policy mappings, priority order, pure-IP DoH upstreams (`223.5.5.5` direct and `1.1.1.1` via `PROXY`, verifying TLS IP SAN without hostname SNI), IPv6 rejection (`::/0` + empty `NOERROR` for `AAAA`), disabled reverse IP mapping and sniffing, loopback `127.0.0.1:9090` dashboard without API secret, placeholder proxies with verified TLS, `65535` DNS cache capacity, and strict CI/artifact verification.
+
+Only the following core-imposed differences are approved between the two branches; any unrecorded divergence is a policy violation:
+
+| Area | `sing-box` branch | `mihomo` branch | Approved rationale |
+| --- | --- | --- | --- |
+| Core, config, and manifest | Latest `sing-box` Beta (`json` templates, `manifest.json` schema 4 with `rule_set_version: 5` and `sing-box` + `mihomo` tools, versioned build records). | Latest `Mihomo Meta` Alpha (`yaml` templates, `manifest.json` schema 5 with `mihomo` tool only, tool-independent build records; `udp: true` set on proxies because Mihomo defaults `udp` to `false`). | Separate target cores with zero cross-core legacy remnants; `sing-box` retains Mihomo Alpha solely to convert Aethersailor `.mrs` snapshots. |
+| Rule-provider format | All nonempty sets compile to binary `.srs` (version 5). | `domain` and `ipcidr` compile to binary `.mrs`; `classical` regex, keyword, and port providers ship as single-line `payload:` YAML (`.yaml`). | Mihomo `.mrs` supports flat domain tries and IPv4 CIDRs only; classical `.yaml` was explicitly selected over `.txt`. |
+| AdGuard multi-layer exceptions | Single nested `AND`/`OR`/`invert` logical rule inside `upstream_reject_domain.srs` shared by DNS and route. | Per-layer `.mrs` (`L0`–`L3`) combined via `AND`/`NOT` in `rules`, plus ordered `dns.nameserver-policy` with precomputed `*-exception-direct` intersection providers. | Preserves identical four-layer DNS and connection precedence despite flat `.mrs` domain tries. |
+| TUN IPv4 address and DNS hijack | `172.19.0.1/30` + `fdfe:dcba:9876::1/126`, `dns_address: ["172.19.0.2"]`, route rule hijacking `172.19.0.2:53`. | Default TUN IPv4 `198.18.0.1/30` + `inet6-address: [fdfe:dcba:9876::1/126]`, `dns-hijack: [198.18.0.2:53]` (Mihomo also registers `[fdfe:dcba:9876::2]:53` internally). | `fake-ip` and `fake-ip-range` are explicitly prohibited; Mihomo has no separate non-fake-ip IPv4 TUN address knob. |
+| DNS cache and stale refresh | `cache_capacity: 65535` with `optimistic: { enabled: true, timeout: "1d" }`. | `cache-max-size: 65535` with Mihomo's default `lru` cache (`cache-algorithm` omitted; built-in stale refresh without a configurable timeout). | Explicitly selected Mihomo default `lru` cache rather than adding `cache-algorithm: arc`. |
