@@ -7,7 +7,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
+
+// Provider records must survive a single-line text or YAML round trip.
+func invalidProviderRune(r rune) bool {
+	return unicode.IsControl(r) || r == '\ufeff' || r == '\u2028' || r == '\u2029'
+}
 
 // Normalize returns the canonical value used for matching and deduplication.
 func Normalize(typeName, raw string) (string, error) {
@@ -20,15 +26,26 @@ func Normalize(typeName, raw string) (string, error) {
 		value = strings.ToLower(value)
 		if typeName != "domain_keyword" {
 			value = strings.TrimSuffix(value, ".")
-			if strings.HasPrefix(value, ".") || strings.HasSuffix(value, ".") || strings.Contains(value, "..") {
+			if strings.ContainsAny(value, "+#") || strings.HasPrefix(value, ".") ||
+				strings.HasSuffix(value, ".") || strings.Contains(value, "..") {
 				return "", fmt.Errorf("invalid %s value %q", typeName, raw)
 			}
 		}
-		if value == "" || strings.ContainsAny(value, "/:* @\t\r\n") {
+		if value == "" || strings.ContainsAny(value, "/:*@,") ||
+			strings.ContainsFunc(value, unicode.IsSpace) || strings.ContainsFunc(value, invalidProviderRune) {
 			return "", fmt.Errorf("invalid %s value %q", typeName, raw)
 		}
 		return value, nil
 	case "domain_regex":
+		if strings.ContainsFunc(value, invalidProviderRune) {
+			return "", fmt.Errorf("invalid domain_regex character in %q", raw)
+		}
+		// Classical parsers trim each comma-separated field, including regex fragments.
+		for part := range strings.SplitSeq(value, ",") {
+			if strings.TrimSpace(part) != part {
+				return "", fmt.Errorf("domain_regex %q has whitespace adjacent to a comma", raw)
+			}
+		}
 		if _, err := regexp.Compile(value); err != nil {
 			return "", fmt.Errorf("invalid domain_regex value %q: %w", raw, err)
 		}

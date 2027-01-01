@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           test -z "$(gofmt -l $(git ls-files '*.go'))"
           go mod verify
-          bash -n tools/*.sh
+          for script in tools/*.sh; do bash -n "$script"; done
 
       - name: Test prerelease selection and asset checks
         run: jq -L tools/release_check -ne -f tools/release_check/release_test.jq
@@ -240,12 +240,7 @@ jobs:
           mihomo_version="$(jq -er .version <<<"$mihomo")"
           mihomo_asset="$(jq -er .asset <<<"$mihomo")"
           mihomo_sha256="$(jq -er .sha256 <<<"$mihomo")"
-          download \
-            "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/$mihomo_asset" \
-            --output work/mihomo.gz
-          go run ./tools/release_check -archive work/mihomo.gz -sha256 "$mihomo_sha256" \
-            -version "$mihomo_version" -output work/mihomo
-          work/mihomo -v
+          download_mihomo "$mihomo_version" "$mihomo_asset" "$mihomo_sha256"
           echo "SING_BOX_VERSION=$sing_box_version" >> "$GITHUB_ENV"
           echo "MIHOMO_VERSION=$mihomo_version" >> "$GITHUB_ENV"
           echo "SING_BOX_SHA256=$sing_box_sha256" >> "$GITHUB_ENV"
@@ -255,7 +250,7 @@ jobs:
         run: |
           set -euo pipefail
           for path in work/upstream/*.mrs; do
-            work/mihomo convert-ruleset domain mrs "$path" "$path.txt"
+            work/mihomo/mihomo convert-ruleset domain mrs "$path" "$path.txt"
           done
           go run ./tools/index_check -export-current
           go run ./cmd/upstream_import -records-dir upstream/records

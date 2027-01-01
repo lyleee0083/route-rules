@@ -716,6 +716,20 @@ func TestRejectRuntimeDrift(t *testing.T) {
 		"wrong IPv4 network": func(c *runtimeConfig) { c.Inbounds[0].Address[0] = "192.0.2.1/30" },
 		"extra inbound":      func(c *runtimeConfig) { c.Inbounds = append(c.Inbounds, c.Inbounds[0]) },
 		"exposed Dashboard":  func(c *runtimeConfig) { c.Services[0].Listen = "0.0.0.0" },
+		"selector order": func(c *runtimeConfig) {
+			for _, ob := range c.Outbounds {
+				if ob.Tag == "PROXY" {
+					ob.Members[0], ob.Members[1] = ob.Members[1], ob.Members[0]
+				}
+			}
+		},
+		"selector default": func(c *runtimeConfig) {
+			for i, ob := range c.Outbounds {
+				if ob.Tag == "PROXY" {
+					c.Outbounds[i].Default = "example-vless"
+				}
+			}
+		},
 		"proxy bypass": func(c *runtimeConfig) {
 			for i, ob := range c.Outbounds {
 				if ob.Tag == "PROXY" {

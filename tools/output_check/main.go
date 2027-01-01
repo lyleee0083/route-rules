@@ -409,16 +409,8 @@ func isPublicGroup(ob outboundSecurity) bool {
 		want.Type = "direct"
 	case "PROXY":
 		want.Type = "selector"
-		allowed := []string{"example-anytls", "example-shadowsocks", "example-vless"}
-		if len(ob.Members) != len(allowed) || !slices.Contains(ob.Members, ob.Default) {
-			return false
-		}
-		for _, tag := range allowed {
-			if !slices.Contains(ob.Members, tag) {
-				return false
-			}
-		}
-		want.Members, want.Default = ob.Members, ob.Default
+		want.Members = []string{"example-anytls", "example-shadowsocks", "example-vless"}
+		want.Default = want.Members[0]
 	default:
 		return false
 	}

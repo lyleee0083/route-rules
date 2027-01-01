@@ -103,7 +103,8 @@ func TestArchiveAndCheckoutGates(t *testing.T) {
 		!strings.Contains(workflow, `download_sing_box "$sing_box_version" "$sing_box_asset" "$sing_box_sha256"`) ||
 		!strings.Contains(workflow, `download_sing_box "$version" "$asset" "$sha256"`) ||
 		!strings.Contains(helper, `go run ./tools/release_check -archive work/sing_box.tar.gz -sha256 "$sing_box_sha256"`) ||
-		!strings.Contains(workflow, `go run ./tools/release_check -archive work/mihomo.gz -sha256 "$mihomo_sha256"`) ||
+		!strings.Contains(workflow, `download_mihomo "$mihomo_version" "$mihomo_asset" "$mihomo_sha256"`) ||
+		!strings.Contains(helper, `go run ./tools/release_check -archive work/mihomo.gz -sha256 "$mihomo_sha256"`) ||
 		strings.Contains(workflow+helper, "tar -x") || strings.Contains(workflow+helper, "gzip -d") {
 		t.Error("all three executable downloads must use the checked unpacker")
 	}
@@ -181,7 +182,7 @@ func TestSRSWriterVerificationGates(t *testing.T) {
 	for _, required := range []string{
 		`gofmt -l $(git ls-files '*.go')`,
 		"go mod verify",
-		"bash -n tools/*.sh",
+		`for script in tools/*.sh; do bash -n "$script"; done`,
 		"go test -race ./...",
 		"reject_duplicates",
 		`select(.draft == false and .prerelease == false)`,

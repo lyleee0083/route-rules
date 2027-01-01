@@ -44,7 +44,7 @@ func Read(path string) (Map, error) {
 	return value, nil
 }
 
-// DirectPortExclusions returns the complement as inclusive sing-box ranges.
+// DirectPortExclusions returns the complement as inclusive colon-separated ranges.
 func DirectPortExclusions(ranges []string) ([]string, error) {
 	if len(ranges) == 0 {
 		return nil, errors.New("nonstandard_direct_port_ranges must be a nonempty array")

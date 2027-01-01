@@ -4,9 +4,9 @@
 
 [`config/sing_box_runtime.template.json`](../config/sing_box_runtime.template.json) is the manually maintained, sanitized TUN configuration. [`config/sing_box_outbound_examples.json`](../config/sing_box_outbound_examples.json) demonstrates optional settings beyond the template, including AnyTLS idle sessions and VLESS uTLS. Neither file is generated from personal subscriptions.
 
-After [verifying the download](../README.md#正式构建与下载), copy the rendered configuration together with its SRS files. Replace placeholder nodes in the local copy. Keep subscriptions, node addresses, credentials and certificate data private. Git ignores local JSON files in `config/` except for the two public files linked above.
+After [verifying the download](../README.md#正式构建与下载), copy the rendered configuration together with its SRS files. Replace placeholder nodes in the local copy. Keep subscriptions, node addresses, credentials and certificate data private. Git ignores all local files in `config/` except for the two public files linked above.
 
-The build checks that the rendered template enables logging at `warn` and that every example proxy appears in the `PROXY` selector. The public configuration checks reject unrecognized fields, including TUN route exclusions or DNS strategies that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
+The build checks that the rendered template enables logging at `warn` and that every example proxy appears in the `PROXY` selector in the order AnyTLS, Shadowsocks, VLESS. AnyTLS is the initial default. The public configuration checks reject unrecognized fields, including TUN route exclusions or DNS strategies that would change traffic handling before the policy rules run. Keep platform overrides in local copies. Use `debug` temporarily in a local copy to trace routing decisions.
 
 ## sing-box Dashboard
 
