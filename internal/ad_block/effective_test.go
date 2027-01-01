@@ -24,7 +24,7 @@ func TestEffectiveDomainDocumentAppliesExceptionsAndHigherPriorityRules(t *testi
 	higher := ruleset.NewSets()
 	higher.Add("domain_suffix", "local.example.org")
 	layers, _ := Batches{parsed["dns"].Records}.Resolve(higher)
-	doc := layers.Document()
+	doc := layers.Document(5)
 	if err := doc.Validate(); err != nil {
 		t.Fatal(err)
 	}

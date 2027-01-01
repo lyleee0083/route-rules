@@ -33,7 +33,7 @@ The first matching connection policy wins.
 1. Hijack port 53 traffic addressed to `172.19.0.2` into the DNS module.
 2. Reject destination IPv6 `::/0`.
 3. Apply custom reject, custom direct (including destination port 123), then custom proxy. Each action matches if either its IP or port set matches.
-4. Evaluate upstream IPs, then upstream ports. Within each family, evaluate reject, direct and proxy in that order.
+4. Evaluate upstream IPs in reject, direct and proxy order. Then check upstream direct ports. Upstream filters supply no port rejects and the final proxy already covers all remaining ports.
 5. Send remaining connections to `PROXY` via `route.final`.
 
 The template retains domain rules for destinations supplied by name, such as those from a SOCKS inbound added locally. In that case custom rules can also match the name, and upstream domains precede upstream IPs and ports.

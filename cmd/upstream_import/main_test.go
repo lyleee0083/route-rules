@@ -12,7 +12,7 @@ import (
 )
 
 func TestImportRequiresRecordsDirectory(t *testing.T) {
-	if err := importSources("", "", "", ""); err == nil || !strings.Contains(err.Error(), "-records-dir") {
+	if err := importSources(5, "", "", "", ""); err == nil || !strings.Contains(err.Error(), "-records-dir") {
 		t.Fatalf("expected a missing destination error, got %v", err)
 	}
 }

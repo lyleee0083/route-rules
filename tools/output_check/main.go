@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-
 	"net/netip"
 	"os"
 	"os/exec"
@@ -239,14 +238,18 @@ func check(artifactDir, compiler, sourceDir, examplesPath string) error {
 	if err := checkArtifactFiles(rulesDir, config); err != nil {
 		return err
 	}
-	sources, err := loadSourceSets(sourceDir)
+	version, err := ruleset.CompilerVersion(compiler)
+	if err != nil {
+		return err
+	}
+	sources, err := loadSourceSets(sourceDir, version)
 	if err != nil {
 		return err
 	}
 	if err := checkPriority(sources.sets, sources.layers); err != nil {
 		return err
 	}
-	sets, err := loadFinalSets(rulesDir, config.Route.RuleSet, sources.layers, func(input, output string) error {
+	sets, err := loadFinalSets(rulesDir, config.Route.RuleSet, sources.layers, version, func(input, output string) error {
 		cmd := exec.Command(compiler, "rule-set", "decompile", input, "-o", output)
 		cmd.Stderr = os.Stderr
 		return cmd.Run()
@@ -274,33 +277,6 @@ func checkRuntime(config runtimeConfig) error {
 	}
 	if err := checkPublicOutbounds(config.Outbounds, true); err != nil {
 		return err
-	}
-	outbounds := make(map[string]outboundSecurity)
-	for _, ob := range config.Outbounds {
-		if _, ok := outbounds[ob.Tag]; ok {
-			return fmt.Errorf("duplicate outbound tag %q", ob.Tag)
-		}
-		outbounds[ob.Tag] = ob
-	}
-	if direct := outbounds["DIRECT"]; direct.Type != "direct" || direct.Detour != "" {
-		return errors.New("DIRECT must use the direct outbound without a detour")
-	}
-	proxy := outbounds["PROXY"]
-	if proxy.Type != "selector" || len(proxy.Members) == 0 || !slices.Contains(proxy.Members, proxy.Default) {
-		return errors.New("PROXY must select a configured proxy by default")
-	}
-	members := make(map[string]bool)
-	for _, tag := range proxy.Members {
-		ob, exists := outbounds[tag]
-		if !exists || members[tag] || ob.Type == "direct" || ob.Type == "selector" || ob.Type == "block" || ob.Type == "dns" {
-			return fmt.Errorf("unexpected or repeated PROXY member %q", tag)
-		}
-		members[tag] = true
-	}
-	for tag := range outbounds {
-		if tag != "DIRECT" && tag != "PROXY" && !members[tag] {
-			return fmt.Errorf("unused template outbound %q", tag)
-		}
 	}
 	if len(config.Services) != 1 {
 		return errors.New("expected one native API service")
@@ -380,8 +356,10 @@ func checkPublicOutbounds(outbounds []outboundSecurity, runtime bool) error {
 		"shadowsocks": {Server: "ss.example.invalid", Port: 8388, Password: "REDACTED_SHADOWSOCKS_PASSWORD", Method: "chacha20-ietf-poly1305"},
 		"vless":       {Server: "vless.example.invalid", Port: 443, UUID: "00000000-0000-4000-8000-000000000000", PacketEncoding: "xudp"},
 	}
+	groups := map[string]bool{"DIRECT": true, "PROXY": true}
 	for i, ob := range outbounds {
-		if runtime && (ob.Tag == "PROXY" || ob.Tag == "DIRECT") {
+		if runtime && groups[ob.Tag] {
+			delete(groups, ob.Tag)
 			if !isPublicGroup(ob) {
 				return fmt.Errorf("outbound %d differs from the public group", i+1)
 			}
@@ -415,6 +393,9 @@ func checkPublicOutbounds(outbounds []outboundSecurity, runtime bool) error {
 			return fmt.Errorf("outbound %d differs from the public placeholder", i+1)
 		}
 		delete(expected, ob.Type)
+	}
+	if runtime && len(groups) != 0 {
+		return errors.New("missing public outbound group")
 	}
 	if len(expected) != 0 {
 		return errors.New("missing public outbound example")
@@ -475,12 +456,12 @@ type compilerInputs struct {
 
 // Decode each source and packaged rule set once. Only domain rejects may
 // contain logic. Keep each exclusion separate from its enclosing match.
-func readMatchers(file, tag string) (ruleset.Sets, adblock.Layers, error) {
+func readMatchers(file, tag string, version int, decode func([]byte, int) (ruleset.Document, error)) (ruleset.Sets, adblock.Layers, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, nil, err
 	}
-	source, err := ruleset.Decode(data, ruleset.GeneratedVersion)
+	source, err := decode(data, version)
 	if err != nil {
 		return nil, nil, fmt.Errorf("parse %s: %w", file, err)
 	}
@@ -559,7 +540,7 @@ func readLayers(rule ruleset.Rule) (adblock.Layers, error) {
 
 // Decode the validated artifact files in a fresh directory. A previous build's
 // JSON must never stand in for the SRS files being published.
-func loadFinalSets(dir string, refs []setReference, expected adblock.Layers, decompile func(input, output string) error) (map[string]ruleset.Sets, error) {
+func loadFinalSets(dir string, refs []setReference, expected adblock.Layers, version int, decompile func(input, output string) error) (map[string]ruleset.Sets, error) {
 	if err := pathcheck.EnsureDirectory("work"); err != nil {
 		return nil, err
 	}
@@ -575,7 +556,7 @@ func loadFinalSets(dir string, refs []setReference, expected adblock.Layers, dec
 		if err := decompile(input, output); err != nil {
 			return nil, fmt.Errorf("decompile %s: %w", input, err)
 		}
-		set, layers, err := readMatchers(output, ref.Tag)
+		set, layers, err := readMatchers(output, ref.Tag, version, ruleset.DecodeCompiled)
 		if err != nil {
 			return nil, err
 		}
@@ -590,7 +571,7 @@ func loadFinalSets(dir string, refs []setReference, expected adblock.Layers, dec
 	return sets, nil
 }
 
-func loadSourceSets(dir string) (*compilerInputs, error) {
+func loadSourceSets(dir string, version int) (*compilerInputs, error) {
 	expected := make(map[string]policy.RuleSet)
 	for _, spec := range policy.RuleSets() {
 		expected[spec.Stem+".json"] = spec
@@ -601,7 +582,7 @@ func loadSourceSets(dir string) (*compilerInputs, error) {
 	inputs := &compilerInputs{sets: make(map[string]ruleset.Sets, len(expected))}
 	for name, src := range expected {
 		path := filepath.Join(dir, name)
-		set, layers, err := readMatchers(path, src.Tag)
+		set, layers, err := readMatchers(path, src.Tag, version, ruleset.Decode)
 		if err != nil {
 			return nil, err
 		}
@@ -612,16 +593,11 @@ func loadSourceSets(dir string) (*compilerInputs, error) {
 		}
 		// The filter importer supports IPv4 hosts only. The binary compiler
 		// may coalesce adjacent hosts, so enforce this on source JSON.
-		switch src.Tag {
-		case "upstream-reject-ip":
+		if src.Tag == "upstream-reject-ip" {
 			for value := range set["ip_cidr"] {
 				if !strings.HasSuffix(value, "/32") {
 					return nil, fmt.Errorf("%s requires IPv4 host prefixes", src.Tag)
 				}
-			}
-		case "upstream-reject-port":
-			if set.Count() != 0 {
-				return nil, fmt.Errorf("%s has no port source", src.Tag)
 			}
 		}
 		if len(layers) > 0 {

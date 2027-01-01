@@ -42,6 +42,9 @@ func RuleSets() []RuleSet {
 	var sets []RuleSet
 	for _, group := range ActionGroups() {
 		for _, family := range Families() {
+			if !hasRuleSet(group, family.Name) {
+				continue
+			}
 			tag := group + "-" + family.Name
 			sets = append(sets, RuleSet{Group: group, Family: family, Tag: tag, Stem: FileStem(tag)})
 		}
@@ -56,6 +59,12 @@ func MatcherTypes() []string {
 		kinds = append(kinds, family.Matchers...)
 	}
 	return kinds
+}
+
+// Upstream filters reject domains and IPs only. After upstream direct
+// ports the final proxy already covers every remaining connection.
+func hasRuleSet(group, family string) bool {
+	return family != "port" || group != "upstream-reject" && group != "upstream-proxy"
 }
 
 type Route struct {
@@ -77,7 +86,11 @@ func Routes() []Route {
 	}
 	for _, family := range Families() {
 		for _, action := range actions {
-			tag := "upstream-" + action + "-" + family.Name
+			group := "upstream-" + action
+			if !hasRuleSet(group, family.Name) {
+				continue
+			}
+			tag := group + "-" + family.Name
 			routes = append(routes, Route{Name: tag, Action: action, Tags: []string{tag}})
 		}
 	}

@@ -42,30 +42,25 @@ inputs="$(go run ./cmd/route_rules -rules-output-dir "$build_work/rule_sets")"
 cp licenses/artifact_notice.md "$artifact_dir/notices/notice.md"
 cp LICENSE "$artifact_dir/notices/project_gpl_2.0.txt"
 cp licenses/gpl_3.0.txt "$artifact_dir/notices/gpl_3.0.txt"
-cp config/sing_box_runtime.template.json "$runtime"
-while IFS=$'\t' read -r tag stem; do
-  source="$build_work/rule_sets/$stem.json"
-  count="$(jq '.rules | length' "$source")"
-  if [ "$count" -eq 0 ]; then
-    rendered="$(jq --arg tag "$tag" '
-      def drop_empty_set:
-        map(if has("rule_set") then
-          .rule_set -= [$tag] | select(.rule_set | length > 0)
-        else . end);
-      .route.rule_set |= map(select(.tag != $tag)) |
-      .route.rules |= drop_empty_set |
-      .dns.rules |= drop_empty_set
-    ' "$runtime")"
-    printf '%s\n' "$rendered" > "$runtime"
-    echo "Skipping empty ruleset: $tag"
+empty=()
+while IFS=$'\t' read -r tag stem count; do
+  [[ "$count" =~ ^[0-9]+$ ]]
+  if [[ "$count" == 0 ]]; then
+    empty+=("$tag")
     continue
   fi
-  if ! jq -e --arg tag "$tag" '(.route.rule_set | any(.tag == $tag)) and ((.route.rules | any((.rule_set // []) | index($tag))) or (.dns.rules | any((.rule_set // []) | index($tag))))' "$runtime" >/dev/null; then
-    echo "Error: non-empty ruleset '$tag' has no runtime route or DNS action."
-    exit 1
-  fi
-  "$compiler" rule-set compile --output "$artifact_dir/config/$stem.srs" "$source"
+  "$compiler" rule-set compile --output "$artifact_dir/config/$stem.srs" "$build_work/rule_sets/$stem.json"
 done <<< "$inputs"
+# Drop only known empty inputs. The output checker verifies every remaining reference.
+jq -e --args '
+  def drop_empty_sets:
+    map(if has("rule_set") then
+      .rule_set -= $ARGS.positional | select(.rule_set | length > 0)
+    else . end);
+  .route.rule_set |= map(select(.tag as $tag | $ARGS.positional | index($tag) == null)) |
+  .route.rules |= drop_empty_sets |
+  .dns.rules |= drop_empty_sets
+' -- "${empty[@]}" < config/sing_box_runtime.template.json > "$runtime"
 "$compiler" check -c config/sing_box_outbound_examples.json
 (
   cd "$artifact_dir"

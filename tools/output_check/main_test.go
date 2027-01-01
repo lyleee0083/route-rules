@@ -18,7 +18,7 @@ func TestRejectExpressionValidation(t *testing.T) {
 	const rule = `{"type":"logical","mode":"and","rules":[{"domain_suffix":"example.org"},{"type":"logical","mode":"or","invert":true,"rules":[{"domain_suffix":"safe.example.org"}]}]}`
 	write(tag, "["+rule+"]")
 	write("upstream-direct-domain", `[{"domain":"safe.example.org"}]`)
-	inputs, err := loadSourceSets(dir)
+	inputs, err := loadSourceSets(dir, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestRejectExpressionValidation(t *testing.T) {
 	flattened := func(_, path string) error {
 		return os.WriteFile(path, []byte(`{"version":2,"rules":[{"domain_suffix":"example.org"}]}`), 0600)
 	}
-	if _, err := loadFinalSets("config", []setReference{{Tag: tag}}, inputs.layers, flattened); err == nil || !strings.Contains(err.Error(), "source expression") {
+	if _, err := loadFinalSets("config", []setReference{{Tag: tag}}, inputs.layers, 5, flattened); err == nil || !strings.Contains(err.Error(), "source expression") {
 		t.Fatalf("expected missing exception failure, got %v", err)
 	}
 	inputs.sets["upstream-direct-domain"].Add("domain", "ads.example.org")
@@ -43,7 +43,7 @@ func TestRejectExpressionValidation(t *testing.T) {
 		rule + "," + rule,
 	} {
 		write(tag, "["+bad+"]")
-		if _, err := loadSourceSets(dir); err == nil {
+		if _, err := loadSourceSets(dir, 5); err == nil {
 			t.Fatal("accepted invalid logical reject")
 		}
 	}
@@ -117,6 +117,19 @@ func TestRuntimeDirectAndSelectorRejectPrivateOptions(t *testing.T) {
 		}
 		if err := checkPublicOutbounds(config.Outbounds, true); err == nil {
 			t.Errorf("accepted private ALPN on %s", tag)
+		}
+	}
+}
+
+func TestRuntimeRequiresEachGroupOnce(t *testing.T) {
+	c, _ := makeReferenceFixture(t)
+	for i, ob := range c.Outbounds {
+		if ob.Tag != "DIRECT" && ob.Tag != "PROXY" {
+			continue
+		}
+		missing := slices.Delete(slices.Clone(c.Outbounds), i, i+1)
+		if checkPublicOutbounds(missing, true) == nil || checkPublicOutbounds(append(slices.Clone(c.Outbounds), ob), true) == nil {
+			t.Errorf("accepted missing or repeated %s", ob.Tag)
 		}
 	}
 }
@@ -607,11 +620,11 @@ func TestOnlyCustomRejectMaySupersedePort123(t *testing.T) {
 	outputs := makePolicyOutputFixture(c)
 	delete(outputs["custom-direct-port"]["port"], "123")
 	outputs["custom-direct-port"]["port"]["456"] = struct{}{}
-	outputs["upstream-reject-port"]["port"]["123"] = struct{}{}
+	outputs["upstream-direct-port"]["port"]["123"] = struct{}{}
 	if checkDNSDomainRouting(c, outputs) == nil {
-		t.Fatal("upstream reject displaced custom direct")
+		t.Fatal("upstream direct displaced custom direct")
 	}
-	delete(outputs["upstream-reject-port"]["port"], "123")
+	delete(outputs["upstream-direct-port"]["port"], "123")
 	outputs["custom-reject-port"]["port_range"]["122:124"] = struct{}{}
 	if err := checkDNSDomainRouting(c, outputs); err != nil {
 		t.Fatal(err)
@@ -808,10 +821,10 @@ func TestRejectUnmodeledConditions(t *testing.T) {
 		}
 	}
 	file := filepath.Join(t.TempDir(), "compound.json")
-	if err := os.WriteFile(file, []byte(`{"version":2,"rules":[{"domain":"example.org","port":123}]}`), 0600); err != nil {
+	if err := os.WriteFile(file, []byte(`{"version":5,"rules":[{"domain":"example.org","port":123}]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readMatchers(file, "custom-direct-domain"); err == nil {
+	if _, _, err := readMatchers(file, "custom-direct-domain", 5, ruleset.Decode); err == nil {
 		t.Fatal("accepted conditional port rule")
 	}
 }
@@ -851,14 +864,14 @@ func sourceFixture(t *testing.T) (string, func(string, string)) {
 	dir := t.TempDir()
 	write := func(tag, rules string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, policy.FileStem(tag)+".json"), []byte(`{"version":2,"rules":`+rules+"}"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, policy.FileStem(tag)+".json"), []byte(`{"version":5,"rules":`+rules+"}"), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, ref := range config.Route.RuleSet {
 		write(ref.Tag, "[]")
 	}
-	if _, err := loadSourceSets(dir); err != nil {
+	if _, err := loadSourceSets(dir, 5); err != nil {
 		t.Fatal(err)
 	}
 	return dir, write
@@ -866,12 +879,12 @@ func sourceFixture(t *testing.T) (string, func(string, string)) {
 
 func TestRejectStaleCompilerInputs(t *testing.T) {
 	dir, _ := sourceFixture(t)
-	for _, name := range []string{"custom-direct-domain.json", "route_upstream_direct_source.json", "backup.json"} {
+	for _, name := range []string{"custom-direct-domain.json", "route_upstream_direct_source.json", "upstream_reject_port.json", "upstream_proxy_port.json", "backup.json"} {
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(`{"version":2,"rules":[]}`), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(`{"version":5,"rules":[]}`), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := loadSourceSets(dir); err == nil {
+		if _, err := loadSourceSets(dir, 5); err == nil {
 			t.Errorf("accepted stale compiler input %q", name)
 		}
 		if err := os.Remove(path); err != nil {
@@ -887,10 +900,9 @@ func TestRejectUnsupportedCompilerMatchers(t *testing.T) {
 		"upstream-direct-ip":   `[{"domain_suffix":"example.org"}]`,
 		"upstream-direct-port": `[{"ip_cidr":"192.0.2.0/24"}]`,
 		"upstream-reject-ip":   `[{"ip_cidr":"192.0.2.0/24"}]`,
-		"upstream-reject-port": `[{"port":8080}]`,
 	} {
 		write(tag, rules)
-		if _, err := loadSourceSets(dir); err == nil || !strings.Contains(err.Error(), tag) {
+		if _, err := loadSourceSets(dir, 5); err == nil || !strings.Contains(err.Error(), tag) {
 			t.Errorf("expected compiler input check to reject %s, got %v", tag, err)
 		}
 		write(tag, "[]")
@@ -903,7 +915,7 @@ func TestRejectLinkedCompilerInputs(t *testing.T) {
 	if err := os.Symlink(dir, linked); err != nil {
 		t.Skip(err)
 	}
-	if _, err := loadSourceSets(linked); err == nil {
+	if _, err := loadSourceSets(linked, 5); err == nil {
 		t.Error("accepted redirected compiler input directory")
 	}
 	file := filepath.Join(dir, "custom_direct_domain.json")
@@ -913,7 +925,7 @@ func TestRejectLinkedCompilerInputs(t *testing.T) {
 	if err := os.Symlink(filepath.Join(dir, "custom_proxy_domain.json"), file); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadSourceSets(dir); err == nil {
+	if _, err := loadSourceSets(dir, 5); err == nil {
 		t.Error("accepted linked compiler input")
 	}
 }
@@ -987,7 +999,7 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 		if err := os.WriteFile(input, b, 0600); err != nil {
 			t.Fatal(err)
 		}
-		got, err := loadFinalSets("config", refs, nil, decode)
+		got, err := loadFinalSets("config", refs, nil, 5, decode)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -996,7 +1008,7 @@ func TestValidateCurrentSRSInsteadOfStaleJSON(t *testing.T) {
 			t.Fatalf("port %s: %v", port, err)
 		}
 	}
-	if _, err := loadFinalSets("config", refs, nil, func(string, string) error { return nil }); err == nil {
+	if _, err := loadFinalSets("config", refs, nil, 5, func(string, string) error { return nil }); err == nil {
 		t.Fatal("accepted missing decoder output")
 	}
 	if entries, err := os.ReadDir("work"); err != nil || len(entries) != 0 {
@@ -1012,7 +1024,7 @@ func TestRejectRedundantCompilerInputs(t *testing.T) {
 		"custom-direct-port":   `[{"port_range":["120:125","124:129"]}]`,
 	} {
 		write(tag, rules)
-		if _, err := loadSourceSets(dir); err == nil || !strings.Contains(err.Error(), tag) {
+		if _, err := loadSourceSets(dir, 5); err == nil || !strings.Contains(err.Error(), tag) {
 			t.Errorf("expected redundant matcher error for %s, got %v", tag, err)
 		}
 		write(tag, "[]")
@@ -1039,7 +1051,7 @@ func TestRejectMalformedCompilerInputs(t *testing.T) {
 		`[{"domain_regex":"["}]`, `[{"domain":"bad..example"}]`, `[{"domain":"Example.Org."}]`,
 	} {
 		write("custom-direct-domain", raw)
-		if _, err := loadSourceSets(dir); err == nil {
+		if _, err := loadSourceSets(dir, 5); err == nil {
 			t.Errorf("accepted %s", raw)
 		}
 	}

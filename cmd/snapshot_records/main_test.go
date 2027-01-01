@@ -52,7 +52,7 @@ func TestRejectAmbiguousManifest(t *testing.T) {
 
 func TestManifestRejectsStaleToolMetadata(t *testing.T) {
 	dir := t.TempDir()
-	m := recordManifest{SchemaVersion: 3, SourceRecords: sourceMapping(), Tools: map[string]string{"sing-box": "1.15.0-beta.4", "mihomo": "alpha-9417623"}, ToolSHA256: map[string]string{"sing-box": strings.Repeat("1", 64), "mihomo": strings.Repeat("2", 64)}, SourceRevisions: map[string]string{"217_heidai": strings.Repeat("1", 40), "aether_sailor": strings.Repeat("2", 40)}}
+	m := recordManifest{SchemaVersion: manifestSchema, RuleSetVersion: 5, SourceRecords: sourceMapping(), Tools: map[string]string{"sing-box": "1.15.0-beta.4", "mihomo": "alpha-9417623"}, ToolSHA256: map[string]string{"sing-box": strings.Repeat("1", 64), "mihomo": strings.Repeat("2", 64)}, SourceRevisions: map[string]string{"217_heidai": strings.Repeat("1", 40), "aether_sailor": strings.Repeat("2", 40)}}
 	for _, fields := range []map[string]string{m.Tools, m.ToolSHA256} {
 		fields["obsolete"] = "old"
 		if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
@@ -151,20 +151,20 @@ func TestRuleRecordValidation(t *testing.T) {
 		requireNonEmpty bool
 		valid           bool
 	}{
-		{`{"version":3,"rules":[{"domain":"example.org"}]}`, true, false},
-		{`{"version":1,"rules":[{"domain":"example.org"}]}`, true, false},
-		{`{"version":2,"rules":[{"source_port":[41641]}]}`, true, true},
-		{`{"version":2,"rules":[]}`, true, false},
-		{`{"version":2,"rules":[]}`, false, true},
-		{`{"version":1,"rules":[]}`, false, false},
-		{`{"version":2,"rules":[{}]}`, false, false},
-		{`{"version":2,"rules":[{"domain":null}]}`, true, false},
-		{`{"version":2,"rules":[{"domain":"example.org","port":443}]}`, true, false},
+		{`{"version":6,"rules":[{"domain":"example.org"}]}`, true, false},
+		{`{"version":2,"rules":[{"domain":"example.org"}]}`, true, false},
+		{`{"version":5,"rules":[{"source_port":[41641]}]}`, true, true},
+		{`{"version":5,"rules":[]}`, true, false},
+		{`{"version":5,"rules":[]}`, false, true},
+		{`{"version":2,"rules":[]}`, false, false},
+		{`{"version":5,"rules":[{}]}`, false, false},
+		{`{"version":5,"rules":[{"domain":null}]}`, true, false},
+		{`{"version":5,"rules":[{"domain":"example.org","port":443}]}`, true, false},
 	} {
 		if err := os.WriteFile(file, []byte(tc.input), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := checkRuleRecord(file, tc.requireNonEmpty); (err == nil) != tc.valid {
+		if err := checkRuleRecord(file, 5, tc.requireNonEmpty); (err == nil) != tc.valid {
 			t.Errorf("requireNonEmpty=%v %s: %v", tc.requireNonEmpty, tc.input, err)
 		}
 	}

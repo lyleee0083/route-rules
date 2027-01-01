@@ -36,8 +36,8 @@ func (s Sets) Count() int {
 	return total
 }
 
-func (s Sets) Write(path string) error {
-	doc, err := s.Document()
+func (s Sets) Write(path string, version int) error {
+	doc, err := s.Document(version)
 	if err != nil {
 		return err
 	}
@@ -45,8 +45,8 @@ func (s Sets) Write(path string) error {
 }
 
 // Document emits one rule per kind. Sort ports numerically and strings lexically.
-func (s Sets) Document() (Document, error) {
-	doc := Document{Version: GeneratedVersion, Rules: []Rule{}}
+func (s Sets) Document(version int) (Document, error) {
+	doc := Document{Version: version, Rules: []Rule{}}
 	for _, kind := range policy.MatcherTypes() {
 		values := s[kind]
 		if len(values) == 0 {

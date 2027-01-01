@@ -59,7 +59,7 @@ func TestValidatePolicyPriorityRequiresSourceOrderAndPort123(t *testing.T) {
 			"global-ipv6-reject", "custom-reject", "custom-direct", "custom-proxy",
 			"upstream-reject-domain", "upstream-direct-domain", "upstream-proxy-domain",
 			"upstream-reject-ip", "upstream-direct-ip", "upstream-proxy-ip",
-			"upstream-reject-port", "upstream-direct-port", "upstream-proxy-port", "default-proxy",
+			"upstream-direct-port", "default-proxy",
 		},
 		ActionPriority:        []string{"reject", "direct", "proxy"},
 		DestinationPortDirect: []uint16{123},

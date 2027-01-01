@@ -11,9 +11,7 @@
     "upstream-reject-ip",
     "upstream-direct-ip",
     "upstream-proxy-ip",
-    "upstream-reject-port",
     "upstream-direct-port",
-    "upstream-proxy-port",
     "default-proxy"
   ],
   "action_priority": [

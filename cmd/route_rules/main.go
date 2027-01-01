@@ -35,25 +35,37 @@ func main() {
 	clangSecondaryPath := flag.String("clang-secondary", "upstream/records/clang/all_cn_apnic.txt", "Clang secondary China IPv4 CIDR source")
 	directUpstreamPath := flag.String("direct-upstream", "upstream/records/build/route_upstream_direct_source.json", "Merged upstream direct matcher JSON")
 	proxyUpstreamPath := flag.String("proxy-upstream", "upstream/records/build/route_upstream_proxy_source.json", "Merged upstream proxy matcher JSON")
+	manifest := flag.String("manifest", "upstream/records/manifest.json", "Manifest for the upstream rule-set sources")
 	flag.Parse()
 
 	var paths []string
 	for _, source := range adblock.Sources() {
 		paths = append(paths, filepath.Join(*recordsDir, source.Rules))
 	}
-	stats, err := generate(*inputPath, paths, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath)
+	version, err := ruleset.RecordedVersion(*manifest)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "route-rules:", err)
 		os.Exit(1)
 	}
-	for _, set := range policy.RuleSets() {
-		fmt.Printf("%s\t%s\n", set.Tag, set.Stem)
+	stats, err := generate(version, *inputPath, paths, *rulesOutputDir, *clangPrimaryPath, *clangSecondaryPath, *directUpstreamPath, *proxyUpstreamPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "route-rules:", err)
+		os.Exit(1)
+	}
+	for _, set := range stats.inputs {
+		fmt.Printf("%s\t%s\t%d\n", set.tag, set.stem, set.count)
 	}
 	fmt.Fprintf(os.Stderr, "Generated SRS source data; ad block records %d, effective block entries %d; custom values %d; upstream direct values %d; upstream proxy values %d.\n",
 		stats.upstreamInputValues, stats.upstreamRemaining, stats.customValues, stats.directValues, stats.proxyValues)
 }
 
+type compilerInput struct {
+	tag, stem string
+	count     int
+}
+
 type generationStats struct {
+	inputs              []compilerInput
 	upstreamInputValues int
 	upstreamRemaining   int
 	customValues        int
@@ -61,7 +73,7 @@ type generationStats struct {
 	proxyValues         int
 }
 
-func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
+func generate(version int, inputPath string, paths []string, rulesOutputDir, clangPrimaryPath, clangSecondaryPath, directUpstreamPath, proxyUpstreamPath string) (generationStats, error) {
 	var stats generationStats
 	inputData, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -79,11 +91,11 @@ func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath
 	if err != nil {
 		return stats, err
 	}
-	directUpstream, err := readMatcherRuleSet(directUpstreamPath)
+	directUpstream, err := readMatcherRuleSet(directUpstreamPath, version)
 	if err != nil {
 		return stats, fmt.Errorf("read upstream direct rules: %w", err)
 	}
-	proxyUpstream, err := readMatcherRuleSet(proxyUpstreamPath)
+	proxyUpstream, err := readMatcherRuleSet(proxyUpstreamPath, version)
 	if err != nil {
 		return stats, fmt.Errorf("read upstream proxy rules: %w", err)
 	}
@@ -101,21 +113,24 @@ func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath
 
 	// Generate each set once, including domain sets shared with DNS.
 	for _, spec := range policy.RuleSets() {
-		set := make(ruleset.Sets)
-		for _, kind := range spec.Family.Matchers {
-			set[kind] = groups[spec.Group][kind]
+		var doc ruleset.Document
+		if spec.Tag == "upstream-reject-domain" {
+			doc = domains.Document(version)
+		} else {
+			set := make(ruleset.Sets)
+			for _, kind := range spec.Family.Matchers {
+				set[kind] = groups[spec.Group][kind]
+			}
+			doc, err = set.Document(version)
+			if err != nil {
+				return stats, fmt.Errorf("prepare %s: %w", spec.Tag, err)
+			}
 		}
 		path := filepath.Join(rulesOutputDir, spec.Stem+".json")
-		if spec.Tag == "upstream-reject-domain" {
-			document := domains.Document()
-			if err := ruleset.WriteDocument(path, document); err != nil {
-				return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
-			}
-		} else {
-			if err := set.Write(path); err != nil {
-				return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
-			}
+		if err := ruleset.WriteDocument(path, doc); err != nil {
+			return stats, fmt.Errorf("write %s: %w", spec.Tag, err)
 		}
+		stats.inputs = append(stats.inputs, compilerInput{spec.Tag, spec.Stem, len(doc.Rules)})
 	}
 	return stats, nil
 }
@@ -154,12 +169,12 @@ func readDirectCN(paths []string) (ruleset.Sets, error) {
 	return sets, nil
 }
 
-func readMatcherRuleSet(path string) (ruleset.Sets, error) {
+func readMatcherRuleSet(path string, version int) (ruleset.Sets, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	source, err := ruleset.Decode(data, ruleset.GeneratedVersion)
+	source, err := ruleset.Decode(data, version)
 	if err != nil {
 		return nil, err
 	}

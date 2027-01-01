@@ -3,15 +3,53 @@ package ruleset
 
 import (
 	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"strconv"
+	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/path_check"
 )
 
-const GeneratedVersion = 2
+const minimumSourceVersion = 5
+
+func validSourceVersion(v int) bool { return v >= minimumSourceVersion && v <= 255 }
+
+// CompilerVersion asks the verified compiler to emit its current source
+// format. Only a version 1 probe triggers sing-box's upgrade command.
+func CompilerVersion(compiler string) (int, error) {
+	cmd := exec.Command(compiler, "rule-set", "upgrade", "stdin")
+	cmd.Stdin = strings.NewReader(`{"version":1,"rules":[{"port":123}]}`)
+	data, err := cmd.Output()
+	if err != nil {
+		return 0, fmt.Errorf("probe sing-box rule-set format: %w", err)
+	}
+	return sourceVersion(data, "version")
+}
+
+func RecordedVersion(manifest string) (int, error) {
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		return 0, err
+	}
+	return sourceVersion(data, "rule_set_version")
+}
+
+func sourceVersion(data []byte, key string) (int, error) {
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return 0, err
+	}
+	var version int
+	if err := json.Unmarshal(fields[key], &version); err != nil || !validSourceVersion(version) {
+		return 0, fmt.Errorf("invalid or obsolete %s", key)
+	}
+	return version, nil
+}
 
 type Document struct {
 	Version int    `json:"version"`
@@ -64,11 +102,27 @@ func (v *values[T]) UnmarshalJSON(data []byte) error {
 }
 
 func Decode(data []byte, wantVersion int) (Document, error) {
+	return decode(data, wantVersion, false)
+}
+
+// DecodeCompiled accepts the format selected by the official compiler for
+// the matchers present in this file. Source inputs always require an exact match.
+func DecodeCompiled(data []byte, sourceVersion int) (Document, error) {
+	return decode(data, sourceVersion, true)
+}
+
+func decode(data []byte, wantVersion int, compiled bool) (Document, error) {
+	if !validSourceVersion(wantVersion) {
+		return Document{}, fmt.Errorf("invalid source rule-set version %d", wantVersion)
+	}
 	var d Document
 	if err := json.Unmarshal(data, &d, json.RejectUnknownMembers(true)); err != nil {
 		return Document{}, err
 	}
-	if d.Version != wantVersion {
+	if compiled && (d.Version < 2 || d.Version > wantVersion) {
+		return Document{}, fmt.Errorf("invalid compiled rule-set version %d for source %d", d.Version, wantVersion)
+	}
+	if !compiled && d.Version != wantVersion {
 		return Document{}, fmt.Errorf("rule-set version %d, want %d", d.Version, wantVersion)
 	}
 	if err := d.Validate(); err != nil {
@@ -133,6 +187,9 @@ func WriteDocument(path string, doc Document) error {
 }
 
 func (doc Document) Encode() ([]byte, error) {
+	if !validSourceVersion(doc.Version) {
+		return nil, fmt.Errorf("invalid source rule-set version %d", doc.Version)
+	}
 	if err := doc.Validate(); err != nil {
 		return nil, err
 	}

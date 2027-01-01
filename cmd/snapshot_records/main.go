@@ -31,7 +31,10 @@ type fileDigest struct {
 	SHA256    string `json:"sha256"`
 }
 
+const manifestSchema = 4
+
 type recordManifest struct {
+	RuleSetVersion  int                 `json:"rule_set_version"`
 	SchemaVersion   int                 `json:"schema_version"`
 	Tools           map[string]string   `json:"tools"`
 	ToolSHA256      map[string]string   `json:"tool_sha256"`
@@ -51,13 +54,14 @@ func main() {
 	aetherSailorRevision := flag.String("aether-sailor-revision", "", "Full commit of the Aethersailor snapshots")
 	adblockRevision := flag.String("adblock-revision", "", "Full commit of the adblock snapshot")
 	check := flag.Bool("check", false, "Verify raw snapshots and records against the committed manifest")
+	compiler := flag.String("sing-box", "work/sing_box/sing_box", "Verified compiler to probe when generating records")
 	flag.Parse()
 
 	var err error
 	if *check {
 		err = checkManifest(*dataDir, *recordsDir)
 	} else {
-		err = generate(*dataDir, *recordsDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256, map[string]string{"217_heidai": *adblockRevision, "aether_sailor": *aetherSailorRevision})
+		err = generate(*compiler, *dataDir, *recordsDir, *singBoxVersion, *mihomoVersion, *singBoxSHA256, *mihomoSHA256, map[string]string{"217_heidai": *adblockRevision, "aether_sailor": *aetherSailorRevision})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "snapshot-records:", err)
@@ -65,13 +69,17 @@ func main() {
 	}
 }
 
-func generate(dataDir, recordsDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string, revisions map[string]string) error {
+func generate(compiler, dataDir, recordsDir, singBoxVersion, mihomoVersion, singBoxSHA256, mihomoSHA256 string, revisions map[string]string) error {
 	versions := map[string]string{"sing-box": singBoxVersion, "mihomo": mihomoVersion}
 	digests := map[string]string{"sing-box": singBoxSHA256, "mihomo": mihomoSHA256}
 	if err := provenance.CheckTools(versions, digests); err != nil {
 		return err
 	}
 	if err := provenance.CheckSourceRevisions(revisions); err != nil {
+		return err
+	}
+	version, err := ruleset.CompilerVersion(compiler)
+	if err != nil {
 		return err
 	}
 	if err := processAdblockRecords(dataDir, recordsDir, true); err != nil {
@@ -82,12 +90,13 @@ func generate(dataDir, recordsDir, singBoxVersion, mihomoVersion, singBoxSHA256,
 			return fmt.Errorf("record IPv4 prefixes: %w", err)
 		}
 	}
-	raw, records, err := inspectRecords(dataDir, recordsDir)
+	raw, records, err := inspectRecords(dataDir, recordsDir, version)
 	if err != nil {
 		return err
 	}
 	manifest := recordManifest{
-		SchemaVersion:   3,
+		SchemaVersion:   manifestSchema,
+		RuleSetVersion:  version,
 		Tools:           versions,
 		ToolSHA256:      digests,
 		SourceRevisions: revisions,
@@ -157,7 +166,7 @@ func validateSources(raw, records []fileDigest) error {
 }
 
 // Run the same content checks before writing and before accepting a manifest.
-func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, error) {
+func inspectRecords(dataDir, recordsDir string, version int) ([]fileDigest, []fileDigest, error) {
 	raw, err := snapshotDigests(dataDir)
 	if err != nil {
 		return nil, nil, err
@@ -178,11 +187,11 @@ func inspectRecords(dataDir, recordsDir string) ([]fileDigest, []fileDigest, err
 				return nil, nil, err
 			}
 		case strings.HasPrefix(name, "aether_sailor/rules/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), true); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), version, true); err != nil {
 				return nil, nil, err
 			}
 		case strings.HasPrefix(name, "build/"):
-			if err := checkRuleRecord(filepath.Join(recordsDir, name), false); err != nil {
+			if err := checkRuleRecord(filepath.Join(recordsDir, name), version, false); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -250,13 +259,12 @@ func checkCIDRRecord(input, record string) error {
 }
 
 // Required provider inputs must contain matchers. Derived policy groups may be empty.
-// Repository-generated records always use rule-set version 2.
-func checkRuleRecord(path string, requireNonEmpty bool) error {
+func checkRuleRecord(path string, version int, requireNonEmpty bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	source, err := ruleset.Decode(data, ruleset.GeneratedVersion)
+	source, err := ruleset.Decode(data, version)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -291,7 +299,7 @@ func checkManifest(dataDir, recordsDir string) error {
 	if err := jsonv2.Unmarshal(data, &expected, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("parse manifest: %w", err)
 	}
-	if expected.SchemaVersion != 3 || len(expected.SourceRecords) == 0 {
+	if expected.SchemaVersion != manifestSchema || len(expected.SourceRecords) == 0 {
 		return fmt.Errorf("unsupported or incomplete manifest schema %d", expected.SchemaVersion)
 	}
 	if err := provenance.CheckTools(expected.Tools, expected.ToolSHA256); err != nil {
@@ -303,7 +311,7 @@ func checkManifest(dataDir, recordsDir string) error {
 	if !reflect.DeepEqual(expected.SourceRecords, sourceMapping()) {
 		return errors.New("manifest source mapping differs from canonical input and record paths")
 	}
-	raw, records, err := inspectRecords(dataDir, recordsDir)
+	raw, records, err := inspectRecords(dataDir, recordsDir, expected.RuleSetVersion)
 	if err != nil {
 		return err
 	}

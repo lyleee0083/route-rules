@@ -20,11 +20,17 @@ JSONL rows are sorted and deduplicated. Each row is a complete source data recor
 
 Follow the [sync job](../../.github/workflows/build.yml) for verified downloads, conversion and provenance arguments. Export the index first. Then run `go run ./cmd/upstream_import -records-dir upstream/records` to write the provider records and both aggregates directly to their final locations. The importer requires an explicit destination. Run `go run ./cmd/snapshot_records` with verified tool and source metadata to normalize both adblock text files and the Clang records, then write the manifest. Both Clang lists come from the `clang/` subdirectory of `-data-dir`.
 
+Both commands use the verified compiler at `work/sing_box/sing_box` by default. Supply `-sing-box` to both commands when the verified executable is elsewhere. Offline manifest checks do not execute the compiler.
+
 For a local replay, use a fresh directory under `work/` for both commands' `-records-dir` and point the index export's `-record` at `aether_sailor/index.json` inside it.
 
 ## Rule format
 
-The [decoder](../../internal/rule_set/source.go) accepts a scalar or list from sing-box. Each leaf rule must contain exactly one matcher kind. Logical rules preserve conjunctions, disjunctions and inversions, so exception conditions remain intact. Empty matcher lists, nulls and omitted `rules` arrays fail validation. Adblock and mapped provider inputs require nonempty records. Derived groups may use an explicit empty array. The [writer](../../internal/rule_set/sets.go) emits version 2 with one array per kind, sorting single ports numerically and strings lexically.
+Each sync asks the verified Beta for its current JSON rule-set version. The [probe](../../internal/rule_set/source.go) runs `rule-set upgrade stdin` on a synthetic version 1 port rule because the command skips newer inputs. The probe must return a single JSON document with a valid version of at least 5. Failure stops the sync. The importer writes this version to every provider and aggregate record. Manifest generation probes independently and checks all eight records before storing `rule_set_version` in [manifest.json](manifest.json).
+
+The [generator](../../cmd/route_rules/) uses the recorded version for every compiler input. The [output checker](../../tools/output_check/) compares that version with the verified compiler's current format. The official compiler can select a lower binary SRS version when newer fields are unused. Only decompiled output can use that lower version. The checker still compares all matchers and logical conditions.
+
+The [decoder](../../internal/rule_set/source.go) accepts a scalar or list from sing-box. Each leaf rule must contain exactly one matcher kind. Logical rules preserve conjunctions, disjunctions and inversions, so exception conditions remain intact. Empty matcher lists, nulls and omitted `rules` arrays fail validation. Adblock and mapped provider inputs require nonempty records. Derived groups may use an explicit empty array. The [writer](../../internal/rule_set/sets.go) uses the recorded source version with one array per kind, sorting single ports numerically and strings lexically.
 
 ## Manifest and integrity
 

@@ -1,5 +1,6 @@
 {
-  "schema_version": 3,
+  "rule_set_version": 5,
+  "schema_version": 4,
   "tools": {
     "mihomo": "alpha-449589c",
     "sing-box": "1.15.0-beta.8"
@@ -159,42 +160,42 @@
     {
       "path": "upstream/records/aether_sailor/rules/custom_direct_classical_ip.json",
       "size_bytes": 6534,
-      "sha256": "677d57396988afd4f8f3eff0e9261c587336abff3e2f1f28c07e877460f75bf2"
+      "sha256": "9ea111481788ce19b68e25237f57427f0c5acbdd0edbd50fee1670d9c6b50ad7"
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_direct_domain.json",
       "size_bytes": 39693,
-      "sha256": "1daca24cf5d3300fde15d4deab1a653d8e9bcabf1a1085734192ee9f0639efe3"
+      "sha256": "23ff1d05f3d46f3be50d1c511d15d7c16b5910a878468031b0b9fedd56f947cf"
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_port_direct.json",
       "size_bytes": 133,
-      "sha256": "d0f0e0a251888d996ff5166701783b6187fef56587a33286cb5b3a876f723e75"
+      "sha256": "ab9f69771e69449d4a0c6c604b7a123012dca246f75fd8c1eb1b9470164e9e2b"
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_proxy_classical_ip.json",
       "size_bytes": 103,
-      "sha256": "4ba09d4f81959c2683b2bcf70627710f35af0c7110dbb395089809425bee9d82"
+      "sha256": "9628111751c678880402306d28994781eb524b111488d23a50f8d810850dd764"
     },
     {
       "path": "upstream/records/aether_sailor/rules/custom_proxy_domain.json",
       "size_bytes": 661,
-      "sha256": "fb8844826729a7196708edde55d5423ec472f684b57b6baf109faef15315b7d9"
+      "sha256": "01b537ada108310d27d166303a62965b6aaf08461fd97bc2dd2ae2138b50840e"
     },
     {
       "path": "upstream/records/aether_sailor/rules/steam_cdn_classical.json",
       "size_bytes": 842,
-      "sha256": "67d4ecac3508d45dca848d8a82eada5c5b57a97b9bbf20a90bdebca16fdce69b"
+      "sha256": "2d293a5eab588687850ad6b6d21ef5d320907149ac818debdfa74f083bcd1b35"
     },
     {
       "path": "upstream/records/build/route_upstream_direct_source.json",
       "size_bytes": 2797741,
-      "sha256": "1e39515b336c076f7e050bcb34429c5be4069929195215ac96f28190cb6b0012"
+      "sha256": "3ce3bb300ee6057a46a5cc0768cab1ff3f59a1c5134427d11c13d9a50230e42a"
     },
     {
       "path": "upstream/records/build/route_upstream_proxy_source.json",
       "size_bytes": 782912,
-      "sha256": "af55341d8a2871e7d37ffcbe0f16fec642e496ebe7feb124c66402ba52952feb"
+      "sha256": "4d4fcc57a9974c48f4c6840eefc0b3fd854a968f5c7b8f3f39a3eacd9c6c3c69"
     },
     {
       "path": "upstream/records/clang/all_cn.txt",

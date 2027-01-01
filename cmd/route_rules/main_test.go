@@ -93,7 +93,7 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	writeSource := func(name string, set ruleset.Sets) string {
 		t.Helper()
 		path := filepath.Join(root, name)
-		if err := set.Write(path); err != nil {
+		if err := set.Write(path, 5); err != nil {
 			t.Fatal(err)
 		}
 		return path
@@ -134,15 +134,15 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 	}
 	rulesDir := filepath.Join(root, "rules")
 
-	_, err := generate(customPath, []string{upstreamRejectPath, upstreamRejectPath}, rulesDir,
+	stats, err := generate(5, customPath, []string{upstreamRejectPath, upstreamRejectPath}, rulesDir,
 		cnPath, cnPath, directPath, proxyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	files, err := os.ReadDir(rulesDir)
-	if err != nil || len(files) != 18 {
-		t.Fatalf("expected 18 compiler inputs, got %d, err=%v", len(files), err)
+	if err != nil || len(files) != 16 {
+		t.Fatalf("expected 16 compiler inputs, got %d, err=%v", len(files), err)
 	}
 	// A single domain file serves both DNS and route. Directional port
 	// ranges only lose port 123 on the destination side.
@@ -159,25 +159,29 @@ func TestGenerateKeepsSourcePriorityAndPort123(t *testing.T) {
 			"source_port": {"7844"}, "source_port_range": {"81:442"},
 		},
 	}
-	for _, group := range []string{"custom-reject", "custom-direct", "custom-proxy", "upstream-reject", "upstream-direct", "upstream-proxy"} {
-		for _, family := range []string{"domain", "ip", "port"} {
-			tag := group + "-" + family
-			got, err := readMatcherRuleSet(filepath.Join(rulesDir, policy.FileStem(tag)+".json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			count := 0
-			for kind, values := range want[tag] {
-				for _, value := range values {
-					count++
-					if _, ok := got[kind][value]; !ok {
-						t.Errorf("%s missing %s=%s", tag, kind, value)
-					}
+	if len(stats.inputs) != len(files) {
+		t.Fatalf("reported %d of %d inputs", len(stats.inputs), len(files))
+	}
+	for i, spec := range policy.RuleSets() {
+		tag := spec.Tag
+		if input := stats.inputs[i]; input.tag != tag || input.stem != spec.Stem || input.count != len(want[tag]) {
+			t.Errorf("unexpected compiler input %+v for %s", input, tag)
+		}
+		got, err := readMatcherRuleSet(filepath.Join(rulesDir, policy.FileStem(tag)+".json"), 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := 0
+		for kind, values := range want[tag] {
+			for _, value := range values {
+				count++
+				if _, ok := got[kind][value]; !ok {
+					t.Errorf("%s missing %s=%s", tag, kind, value)
 				}
 			}
-			if got.Count() != count {
-				t.Errorf("%s got %v, want %v", tag, got, want[tag])
-			}
+		}
+		if got.Count() != count {
+			t.Errorf("%s got %v, want %v", tag, got, want[tag])
 		}
 	}
 }
@@ -214,7 +218,7 @@ func TestRejectAmbiguousInputs(t *testing.T) {
 }
 
 func TestNormalizedBuildMatchers(t *testing.T) {
-	d, err := ruleset.Decode([]byte(`{"version":2,"rules":[{"domain_keyword":"Track."},{"domain_keyword":".ad."},{"domain":"Example.Org."},{"ip_cidr":"192.0.2.1/32"},{"source_port":995},{"port":123}]}`), ruleset.GeneratedVersion)
+	d, err := ruleset.Decode([]byte(`{"version":5,"rules":[{"domain_keyword":"Track."},{"domain_keyword":".ad."},{"domain":"Example.Org."},{"ip_cidr":"192.0.2.1/32"},{"source_port":995},{"port":123}]}`), 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,17 +236,17 @@ func TestNormalizedBuildMatchers(t *testing.T) {
 	}
 }
 
-func TestReadMatcherRuleSetRequiresVersion2(t *testing.T) {
+func TestReadMatcherRuleSetRequiresRecordedVersion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "legacy.json")
 	for _, raw := range []string{
-		`{"version":1,"rules":[{"domain":["example.org"]}]}`,
-		`{"version":3,"rules":[{"domain":["example.org"]}]}`,
+		`{"version":2,"rules":[{"domain":["example.org"]}]}`,
+		`{"version":6,"rules":[{"domain":["example.org"]}]}`,
 	} {
 		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := readMatcherRuleSet(path); err == nil {
-			t.Fatalf("accepted non-v2 build record %s", raw)
+		if _, err := readMatcherRuleSet(path, 5); err == nil {
+			t.Fatalf("accepted mismatched build record %s", raw)
 		}
 	}
 }
@@ -443,10 +447,10 @@ func TestExceptionFallback(t *testing.T) {
 {"kind":"ip_cidr","value":"192.0.2.1/32","action":"exception","important":false}
 `)
 	cn := write("cn.txt", "192.0.2.0/24\n")
-	direct := write("direct.json", `{"version":2,"rules":[{"domain":["safe.example.org","other.example.org"]}]}`)
-	proxy := write("proxy.json", `{"version":2,"rules":[{"domain_suffix":"safe.example.org"}]}`)
+	direct := write("direct.json", `{"version":5,"rules":[{"domain":["safe.example.org","other.example.org"]}]}`)
+	proxy := write("proxy.json", `{"version":5,"rules":[{"domain_suffix":"safe.example.org"}]}`)
 	dir := filepath.Join(root, "rules")
-	stats, err := generate(custom, []string{dns, filters}, dir, cn, cn, direct, proxy)
+	stats, err := generate(5, custom, []string{dns, filters}, dir, cn, cn, direct, proxy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +463,7 @@ func TestExceptionFallback(t *testing.T) {
 		"proxy_domain":  {"domain_suffix", "safe.example.org"},
 		"reject_ip":     {},
 	} {
-		got, err := readMatcherRuleSet(filepath.Join(dir, "upstream_"+name+".json"))
+		got, err := readMatcherRuleSet(filepath.Join(dir, "upstream_"+name+".json"), 5)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue

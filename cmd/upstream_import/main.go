@@ -21,15 +21,20 @@ func main() {
 	policyPath := flag.String("policy", "upstream/aether_sailor_policy_map.json", "Fixed action mapping")
 	geoDir := flag.String("geo-dir", "upstream/data/loyal_soldier", "Verified release metadata and DAT files")
 	recordsDir := flag.String("records-dir", "", "Required destination for normalized provider and build records")
+	compiler := flag.String("sing-box", "work/sing_box/sing_box", "Verified sing-box compiler")
 	flag.Parse()
 
-	if err := importSources(*dataDir, *policyPath, *geoDir, *recordsDir); err != nil {
+	version, err := ruleset.CompilerVersion(*compiler)
+	if err == nil {
+		err = importSources(version, *dataDir, *policyPath, *geoDir, *recordsDir)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "upstream-import:", err)
 		os.Exit(1)
 	}
 }
 
-func importSources(dataDir, policyPath, geoDir, recordsDir string) error {
+func importSources(version int, dataDir, policyPath, geoDir, recordsDir string) error {
 	if strings.TrimSpace(recordsDir) == "" {
 		return errors.New("supply -records-dir for the complete import")
 	}
@@ -91,7 +96,7 @@ func importSources(dataDir, policyPath, geoDir, recordsDir string) error {
 				return fmt.Errorf("unsupported mapped source %q", ref)
 			}
 			recordName := recordpath.ForSource(name)
-			if err := sourceMatchers.Write(filepath.Join(recordsDir, "aether_sailor", "rules", recordName)); err != nil {
+			if err := sourceMatchers.Write(filepath.Join(recordsDir, "aether_sailor", "rules", recordName), version); err != nil {
 				return fmt.Errorf("write Aethersailor record %s: %w", name, err)
 			}
 			// Preserve the full source record before applying build-only filters.
@@ -120,10 +125,10 @@ func importSources(dataDir, policyPath, geoDir, recordsDir string) error {
 			}
 		}
 	}
-	if err := direct.Write(filepath.Join(recordsDir, "build", "route_upstream_direct_source.json")); err != nil {
+	if err := direct.Write(filepath.Join(recordsDir, "build", "route_upstream_direct_source.json"), version); err != nil {
 		return fmt.Errorf("write direct rules: %w", err)
 	}
-	if err := proxy.Write(filepath.Join(recordsDir, "build", "route_upstream_proxy_source.json")); err != nil {
+	if err := proxy.Write(filepath.Join(recordsDir, "build", "route_upstream_proxy_source.json"), version); err != nil {
 		return fmt.Errorf("write proxy rules: %w", err)
 	}
 	return nil

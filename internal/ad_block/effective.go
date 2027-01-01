@@ -135,8 +135,8 @@ func (layers Layers) Covers(kind, value string) bool {
 }
 
 // Render A AND NOT (B AND NOT (C AND NOT D)) with as many levels as needed.
-func (layers Layers) Document() ruleset.Document {
-	doc := ruleset.Document{Version: ruleset.GeneratedVersion, Rules: []ruleset.Rule{}}
+func (layers Layers) Document(version int) ruleset.Document {
+	doc := ruleset.Document{Version: version, Rules: []ruleset.Rule{}}
 	if len(layers) == 0 {
 		return doc
 	}
