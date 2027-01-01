@@ -33,7 +33,7 @@ IPv6 目标通过顶层 `IP-CIDR6,::/0,REJECT,no-resolve` 拒绝，同时 `dns.i
 
 ## 构建与下载
 
-面向 `mihomo` 的 PR 使用提交中的记录执行只读构建。推送到该分支、在该分支手动触发或每天北京时间 00:00（UTC 16:00）运行时，工作流会先同步和审查上游数据，再从通过审查的提交构建。
+面向 `mihomo` 的 PR 使用提交中的记录执行只读构建。推送到该分支、在该分支手动触发（`workflow_dispatch`），或在 `mihomo` 作为默认分支时每天北京时间 00:00（UTC 16:00）定时运行时，工作流会先同步和审查上游数据，再从通过审查的提交构建。
 
 ### 本地检查
 
@@ -87,6 +87,7 @@ go run ./tools/geo_data_check
 在本地副本中替换示例节点，保留 `rule-providers` 的相对路径，并从配置根目录运行（如 `mihomo -d . -f config/mihomo_runtime.template.yaml`）。代理节点和直连目标的域名都通过 `#disable-ipv6=true` 仅查询 IPv4 地址。仅有 AAAA 记录的域名无法连接。仓库内测试可用已忽略的 `config/mihomo_runtime_local.yaml`。请勿提交个人订阅、真实节点或认证信息。
 
 - [运行配置、TUN、DNS 和外部控制面板](docs/runtime_configuration.md)
+- [双分支一致性与已批准差异清单](docs/runtime_configuration.md#branch-parity-and-approved-differences)
 - [自定义规则格式与校验](docs/custom_rules.md)
 - [项目架构与发布检查](docs/architecture.md)
 - [项目交接记录](docs/project_handoff.md)

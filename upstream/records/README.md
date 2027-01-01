@@ -30,7 +30,7 @@ The [route generator](../../cmd/route_rules/) exports Mihomo provider inputs int
 
 - `domain` providers emit exact domains (`example.com`) and inclusive suffixes (`+.example.org`) compiled by `mihomo convert-ruleset domain text` into binary `.mrs`.
 - `ipcidr` providers emit masked IPv4 CIDRs compiled by `mihomo convert-ruleset ipcidr text` into binary `.mrs`.
-- `classical` providers emit `DOMAIN-KEYWORD`, `DOMAIN-REGEX`, `SRC-PORT`, `DST-PORT` (hyphenated ranges) and `AND` logic rules in plain LF text `.txt`.
+- `classical` providers emit `DOMAIN-KEYWORD`, `DOMAIN-REGEX`, `SRC-PORT`, `DST-PORT` (hyphenated ranges) and `AND` logic rules in single-line `payload:` YAML (`.yaml`).
 
 ## Manifest and integrity
 

@@ -162,14 +162,23 @@ func TestRejectRuntimeDrift(t *testing.T) {
 		"wrong mode":         func(c *runtimeConfig) { c.Mode = "global" },
 		"wrong log level":    func(c *runtimeConfig) { c.LogLevel = "info" },
 		"exposed controller": func(c *runtimeConfig) { c.ExternalController = "0.0.0.0:9090" },
+		"wrong external-ui":  func(c *runtimeConfig) { c.ExternalUI = "other" },
+		"tun disabled":       func(c *runtimeConfig) { c.Tun.Enable = false },
+		"auto-route off":     func(c *runtimeConfig) { c.Tun.AutoRoute = false },
+		"strict-route off":   func(c *runtimeConfig) { c.Tun.StrictRoute = false },
+		"auto-detect off":    func(c *runtimeConfig) { c.Tun.AutoDetectInterface = false },
 		"wrong dns-mode":     func(c *runtimeConfig) { c.Tun.DNSMode = "hijack" },
 		"broad dns-hijack":   func(c *runtimeConfig) { c.Tun.DNSHijack = []string{"any:53"} },
 		"missing tun ipv6":   func(c *runtimeConfig) { c.Tun.Inet6Address = nil },
+		"dns disabled":       func(c *runtimeConfig) { c.DNS.Enable = false },
 		"dns ipv6 enabled":   func(c *runtimeConfig) { c.DNS.IPv6 = true },
 		"redir-host mode":    func(c *runtimeConfig) { c.DNS.EnhancedMode = "redir-host" },
 		"fake-ip mode":       func(c *runtimeConfig) { c.DNS.EnhancedMode = "fake-ip" },
 		"small cache":        func(c *runtimeConfig) { c.DNS.CacheMaxSize = 4096 },
 		"wrong default dns":  func(c *runtimeConfig) { c.DNS.Nameserver = []string{alidnsURL} },
+		"wrong bootstrap":    func(c *runtimeConfig) { c.DNS.DefaultNameserver = []string{"223.5.5.5"} },
+		"wrong direct dns":   func(c *runtimeConfig) { c.DNS.DirectNameserver = []string{cloudflareURL} },
+		"wrong proxy dns":    func(c *runtimeConfig) { c.DNS.ProxyServerNameserver = []string{cloudflareURL} },
 		"proxy bypass":       func(c *runtimeConfig) { c.ProxyGroups[0].Proxies = append(c.ProxyGroups[0].Proxies, "DIRECT") },
 		"extra proxy group":  func(c *runtimeConfig) { c.ProxyGroups = append(c.ProxyGroups, c.ProxyGroups[0]) },
 	} {
@@ -328,4 +337,183 @@ func TestIPv4OverlapAndUnionChecks(t *testing.T) {
 	if overlapsIPv4(map[string]struct{}{"192.0.2.0/25": {}}, map[string]struct{}{"192.0.2.128/25": {}}) {
 		t.Fatal("false overlap on adjacent disjoint subnets")
 	}
+}
+
+func TestCheckArtifactFilesRejectsSwappedEmptyUnexpectedAndLinkedFiles(t *testing.T) {
+	t.Run("swapped provider path", func(t *testing.T) {
+		cfg, rulesDir := makeReferenceFixture(t)
+		a := cfg.RuleProviders.Values["custom-reject-domain"]
+		b := cfg.RuleProviders.Values["custom-direct-domain"]
+		a.Path, b.Path = b.Path, a.Path
+		cfg.RuleProviders.Values["custom-reject-domain"] = a
+		cfg.RuleProviders.Values["custom-direct-domain"] = b
+		if checkArtifactFiles(rulesDir, cfg) == nil {
+			t.Fatal("accepted swapped rule-provider paths")
+		}
+	})
+
+	t.Run("empty provider file", func(t *testing.T) {
+		cfg, rulesDir := makeReferenceFixture(t)
+		if err := os.WriteFile(filepath.Join(rulesDir, "custom_direct_port.yaml"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if checkArtifactFiles(rulesDir, cfg) == nil {
+			t.Fatal("accepted empty packaged YAML provider")
+		}
+	})
+
+	t.Run("unexpected stale file", func(t *testing.T) {
+		cfg, rulesDir := makeReferenceFixture(t)
+		if err := os.WriteFile(filepath.Join(rulesDir, "stale.mrs"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if checkArtifactFiles(rulesDir, cfg) == nil {
+			t.Fatal("accepted unexpected stale file in config/")
+		}
+	})
+
+	t.Run("symlinked provider file and parent dir", func(t *testing.T) {
+		cfg, rulesDir := makeReferenceFixture(t)
+		target := filepath.Join(rulesDir, "custom_direct_port.yaml")
+		outside := filepath.Join(t.TempDir(), "outside.yaml")
+		if err := os.WriteFile(outside, []byte("payload:\n  - 'DST-PORT,123'\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, target); err != nil {
+			t.Skipf("symlink creation unavailable: %v", err)
+		}
+		if checkArtifactFiles(rulesDir, cfg) == nil {
+			t.Fatal("accepted symlinked rule-provider file")
+		}
+		linkedParent := filepath.Join(t.TempDir(), "linked")
+		if err := os.Symlink(filepath.Dir(rulesDir), linkedParent); err != nil {
+			t.Skipf("symlink creation unavailable: %v", err)
+		}
+		if checkArtifactFiles(filepath.Join(linkedParent, "config"), cfg) == nil {
+			t.Fatal("accepted symlinked artifact parent directory")
+		}
+	})
+
+	t.Run("symlinked config dir and runtime template", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.Mkdir(filepath.Join(root, "notices"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		outside := t.TempDir()
+		if err := os.WriteFile(filepath.Join(outside, runtimeFile), []byte("mode: rule\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfgDir := filepath.Join(root, "config")
+		if err := os.Symlink(outside, cfgDir); err != nil {
+			t.Skipf("symlink creation unavailable: %v", err)
+		}
+		if _, err := readArtifactConfig(root); err == nil {
+			t.Fatal("accepted symlinked config directory")
+		}
+		if err := os.Remove(cfgDir); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(cfgDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(outside, runtimeFile), filepath.Join(cfgDir, runtimeFile)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readArtifactConfig(root); err == nil {
+			t.Fatal("accepted symlinked runtime YAML")
+		}
+	})
+}
+
+func TestVerifyPackagedProvidersChecksClassicalYAMLAndMRS(t *testing.T) {
+	t.Chdir(t.TempDir())
+	sourceDir, write := makeEmptySourceDir(t)
+	const portYAML = "payload:\n  - 'DST-PORT,123'\n"
+	write("custom-direct-port", portYAML)
+	write("custom-direct-ip", "192.0.2.0/24\n")
+	sources, err := loadSourceInputs(sourceDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rulesDir := filepath.Join(t.TempDir(), "config")
+	if err := os.Mkdir(rulesDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rulesDir, "custom_direct_port.yaml"), []byte(portYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rulesDir, "custom_direct_ip.mrs"), []byte("mrs"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var cfg runtimeConfig
+	cfg.RuleProviders.Keys = []string{"custom-direct-port", "custom-direct-ip"}
+
+	decompileOK := func(behavior, _, output string) error {
+		if behavior != "ipcidr" {
+			t.Fatalf("unexpected behavior %q", behavior)
+		}
+		return os.WriteFile(output, []byte("192.0.2.0/25\n192.0.2.128/25\n"), 0o600)
+	}
+	if err := verifyPackagedProviders(rulesDir, sourceDir, cfg, sources, decompileOK); err != nil {
+		t.Fatalf("valid packaged providers rejected: %v", err)
+	}
+
+	// Tampering classical YAML must fail byte comparison.
+	if err := os.WriteFile(filepath.Join(rulesDir, "custom_direct_port.yaml"), []byte("payload:\n  - 'DST-PORT,124'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if verifyPackagedProviders(rulesDir, sourceDir, cfg, sources, decompileOK) == nil {
+		t.Fatal("accepted tampered classical YAML provider")
+	}
+	if err := os.WriteFile(filepath.Join(rulesDir, "custom_direct_port.yaml"), []byte(portYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Decompiled IPv4 mismatch must fail.
+	decompileBad := func(_, _, output string) error {
+		return os.WriteFile(output, []byte("192.0.2.0/25\n"), 0o600)
+	}
+	if verifyPackagedProviders(rulesDir, sourceDir, cfg, sources, decompileBad) == nil {
+		t.Fatal("accepted mismatched ipcidr MRS coverage")
+	}
+}
+
+func TestRejectRedundantAndLinkedCompilerInputs(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, body string
+	}{
+		{"adjacent port ranges", "upstream-direct-port", "payload:\n  - 'DST-PORT,1-52'\n  - 'DST-PORT,53-80'\n"},
+		{"nested ipv4 cidr", "upstream-direct-ip", "192.0.2.0/24\n192.0.2.1/32\n"},
+		{"redundant domain under suffix", "upstream-direct-domain", "+.example.org\nsub.example.org\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, write := makeEmptySourceDir(t)
+			write(tc.provider, tc.body)
+			if _, err := loadSourceInputs(dir); err == nil {
+				t.Fatalf("accepted redundant compiler input (%s)", tc.name)
+			}
+		})
+	}
+
+	t.Run("symlinked compiler input", func(t *testing.T) {
+		dir, _ := makeEmptySourceDir(t)
+		target := filepath.Join(dir, "custom_direct_port.yaml")
+		outside := filepath.Join(t.TempDir(), "outside.yaml")
+		if err := os.WriteFile(outside, []byte("payload:\n  - 'DST-PORT,123'\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, target); err != nil {
+			t.Skipf("symlink creation unavailable: %v", err)
+		}
+		if _, err := loadSourceInputs(dir); err == nil {
+			t.Fatal("accepted symlinked compiler input")
+		}
+	})
 }
