@@ -14,9 +14,6 @@ import (
 )
 
 func addDomainMatcher(destination ruleset.Sets, kind, raw string) error {
-	if kind != "domain_regex" && strings.Contains(raw, ",") {
-		return fmt.Errorf("unexpected options in %s %q", kind, raw)
-	}
 	value, err := ruleset.Normalize(kind, raw)
 	if err != nil {
 		return err

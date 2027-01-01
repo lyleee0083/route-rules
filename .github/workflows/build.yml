@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           test -z "$(gofmt -l $(git ls-files '*.go'))"
           go mod verify
-          bash -n tools/*.sh
+          for script in tools/*.sh; do bash -n "$script"; done
 
       - name: Test prerelease selection and asset checks
         run: jq -L tools/release_check -ne -f tools/release_check/release_test.jq

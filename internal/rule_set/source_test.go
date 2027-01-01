@@ -131,7 +131,7 @@ func TestMihomoTextCodecs(t *testing.T) {
 	}
 
 	for _, bad := range []string{`a, b`, `a ,b`, ` lead`, `trail `} {
-		if CheckMihomoRegexSafe(bad) == nil {
+		if requireCanonical("domain_regex", bad) == nil {
 			t.Errorf("accepted unsafe regex %q", bad)
 		}
 	}

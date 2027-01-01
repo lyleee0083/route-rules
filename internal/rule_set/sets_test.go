@@ -196,3 +196,25 @@ func TestPortSubtractionPreservesCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestPortableDomainMatchers(t *testing.T) {
+	for kind, values := range map[string][]string{
+		"domain":         {"#.example", "+.example", "ab,cd"},
+		"domain_suffix":  {"a+b.example", "ab,cd"},
+		"domain_keyword": {"a,b", "a\u2028b"},
+		"domain_regex":   {"a, b", "a\u00a0,b", "a\nb", "a\x00b", "a\ufeffb"},
+	} {
+		for _, value := range values {
+			if _, err := Normalize(kind, value); err == nil {
+				t.Errorf("accepted %s %q", kind, value)
+			}
+		}
+	}
+	for kind, value := range map[string]string{
+		"domain": "_service.example", "domain_keyword": "a+b", "domain_regex": "^[a-z]{1,3}$",
+	} {
+		if got, err := Normalize(kind, " "+value+" "); err != nil || got != value {
+			t.Errorf("%s: got %q, %v", kind, got, err)
+		}
+	}
+}

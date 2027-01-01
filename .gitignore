@@ -1,9 +1,7 @@
 /dist/
 /work/
-/config/*.mrs
 
 # Only the sanitized public template and examples belong in version control.
-/config/*.yaml
-/config/*.yml
+/config/*
 !/config/mihomo_runtime.template.yaml
 !/config/mihomo_outbound_examples.yaml

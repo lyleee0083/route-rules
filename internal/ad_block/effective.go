@@ -188,8 +188,8 @@ func (layers Layers) DirectIntersection(layerIndex int, direct ruleset.Sets) (ru
 			continue
 		}
 		for _, kw := range keywords {
-			if strings.Contains(kw, ",") {
-				return nil, nil, fmt.Errorf("domain_keyword %q cannot contain a comma in Mihomo logic rule", kw)
+			if _, err := ruleset.Normalize("domain_keyword", kw); err != nil {
+				return nil, nil, err
 			}
 			classical = append(classical, fmt.Sprintf("AND,((DOMAIN-SUFFIX,%s),(DOMAIN-KEYWORD,%s))", suffix, kw))
 		}
@@ -215,7 +215,9 @@ func RegexMayMatchSuffix(pattern, suffix string) bool {
 		return true
 	}
 	re = re.Simplify()
-	if !canMatchDot(re) && strings.Contains(suffix, ".") {
+	// A partial match can hit any single label of a multi-label name.
+	if re.Op == syntax.OpConcat && re.Sub[0].Op == syntax.OpBeginText &&
+		re.Sub[len(re.Sub)-1].Op == syntax.OpEndText && strings.Contains(suffix, ".") && !canMatchDot(re) {
 		return false
 	}
 	tailPattern, dotCount, ok := anchoredTailLabels(re)

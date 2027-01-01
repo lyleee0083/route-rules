@@ -13,18 +13,29 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+func requireCanonical(kind, value string) error {
+	normalized, err := Normalize(kind, value)
+	if err != nil {
+		return err
+	}
+	if normalized != value {
+		return fmt.Errorf("non-canonical %s %q", kind, value)
+	}
+	return nil
+}
+
 // EncodeDomainText formats exact domains and inclusive suffixes for Mihomo's
 // domain text format (and `mihomo convert-ruleset domain text`).
 func EncodeDomainText(s Sets) ([]byte, int, error) {
 	lines := make([]string, 0, len(s["domain"])+len(s["domain_suffix"]))
 	for value := range s["domain"] {
-		if _, err := Normalize("domain", value); err != nil {
+		if err := requireCanonical("domain", value); err != nil {
 			return nil, 0, err
 		}
 		lines = append(lines, value)
 	}
 	for value := range s["domain_suffix"] {
-		if _, err := Normalize("domain_suffix", value); err != nil {
+		if err := requireCanonical("domain_suffix", value); err != nil {
 			return nil, 0, err
 		}
 		lines = append(lines, "+."+value)
@@ -46,9 +57,6 @@ func DecodeDomainText(data []byte) (Sets, error) {
 		if rest, ok := strings.CutPrefix(line, "+."); ok {
 			kind, value = "domain_suffix", rest
 		}
-		if strings.ContainsAny(value, ",+*") || strings.HasPrefix(value, ".") {
-			return nil, fmt.Errorf("line %d: unsupported domain entry %q", i+1, line)
-		}
 		normalized, err := Normalize(kind, value)
 		if err != nil {
 			return nil, fmt.Errorf("line %d: %w", i+1, err)
@@ -68,12 +76,8 @@ func DecodeDomainText(data []byte) (Sets, error) {
 func EncodeIPCIDRText(s Sets) ([]byte, int, error) {
 	lines := make([]string, 0, len(s["ip_cidr"]))
 	for value := range s["ip_cidr"] {
-		normalized, err := Normalize("ip_cidr", value)
-		if err != nil {
+		if err := requireCanonical("ip_cidr", value); err != nil {
 			return nil, 0, err
-		}
-		if normalized != value {
-			return nil, 0, fmt.Errorf("non-canonical ip_cidr %q", value)
 		}
 		lines = append(lines, value)
 	}
@@ -111,19 +115,13 @@ func DecodeIPCIDRText(data []byte, allowMerged bool) (Sets, error) {
 func EncodeClassicalDomainYAML(s Sets) ([]byte, int, error) {
 	var lines []string
 	for _, value := range slices.Sorted(maps.Keys(s["domain_keyword"])) {
-		if _, err := Normalize("domain_keyword", value); err != nil {
+		if err := requireCanonical("domain_keyword", value); err != nil {
 			return nil, 0, err
-		}
-		if strings.Contains(value, ",") {
-			return nil, 0, fmt.Errorf("domain_keyword %q cannot contain a comma in Mihomo classical syntax", value)
 		}
 		lines = append(lines, "DOMAIN-KEYWORD,"+value)
 	}
 	for _, value := range slices.Sorted(maps.Keys(s["domain_regex"])) {
-		if _, err := Normalize("domain_regex", value); err != nil {
-			return nil, 0, err
-		}
-		if err := CheckMihomoRegexSafe(value); err != nil {
+		if err := requireCanonical("domain_regex", value); err != nil {
 			return nil, 0, err
 		}
 		lines = append(lines, "DOMAIN-REGEX,"+value)
@@ -216,7 +214,7 @@ func EncodeYAMLPayload(lines []string) ([]byte, error) {
 			return nil, fmt.Errorf("invalid classical rule line %q", line)
 		}
 		for _, r := range line {
-			if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == 0xfeff || r == 0x2028 || r == 0x2029 {
+			if invalidProviderRune(r) {
 				return nil, fmt.Errorf("classical rule %q contains unsupported control or line-break rune U+%04X", line, r)
 			}
 		}
@@ -296,14 +294,8 @@ func DecodeClassicalYAML(data []byte) (Sets, error) {
 		var kind, value string
 		switch ruleType {
 		case "DOMAIN-KEYWORD":
-			if strings.Contains(payload, ",") {
-				return nil, fmt.Errorf("entry %d: unexpected comma in DOMAIN-KEYWORD", i+1)
-			}
 			kind, value = "domain_keyword", payload
 		case "DOMAIN-REGEX":
-			if err := CheckMihomoRegexSafe(payload); err != nil {
-				return nil, fmt.Errorf("entry %d: %w", i+1, err)
-			}
 			kind, value = "domain_regex", payload
 		case "SRC-PORT", "DST-PORT":
 			if strings.Contains(payload, ",") || strings.Contains(payload, "/") {
@@ -338,27 +330,10 @@ func DecodeClassicalYAML(data []byte) (Sets, error) {
 	return set, nil
 }
 
-// CheckMihomoRegexSafe rejects patterns that Mihomo's ParseRulePayload would alter
-// (trimming spaces around commas) or that cannot live cleanly on one text line.
-func CheckMihomoRegexSafe(pattern string) error {
-	if strings.ContainsAny(pattern, "\r\n") {
-		return fmt.Errorf("domain_regex %q contains line break", pattern)
-	}
-	if strings.HasPrefix(pattern, " ") || strings.HasSuffix(pattern, " ") {
-		return fmt.Errorf("domain_regex %q has leading or trailing space", pattern)
-	}
-	for part := range strings.SplitSeq(pattern, ",") {
-		if strings.HasPrefix(part, " ") || strings.HasSuffix(part, " ") {
-			return fmt.Errorf("domain_regex %q has space adjacent to comma (trimmed by Mihomo)", pattern)
-		}
-	}
-	return nil
-}
-
 // CheckMihomoLogicSafe verifies a regex can be embedded inside Mihomo's
 // parenthesis-delimited AND(...) rule without breaking logic.format.
 func CheckMihomoLogicSafe(pattern string) error {
-	if err := CheckMihomoRegexSafe(pattern); err != nil {
+	if err := requireCanonical("domain_regex", pattern); err != nil {
 		return err
 	}
 	depth := 0

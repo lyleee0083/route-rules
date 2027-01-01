@@ -1,5 +1,5 @@
 // Package adblock parses the host-wide subset of AdGuard filter syntax that
-// can be represented by this repository's Mihomo domain and IP matchers.
+// can be represented by this repository's domain and IP matchers.
 package adblock
 
 import (

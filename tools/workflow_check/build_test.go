@@ -159,7 +159,7 @@ func TestMihomoBuildAndValidationGates(t *testing.T) {
 	for _, required := range []string{
 		`gofmt -l $(git ls-files '*.go')`,
 		"go mod verify",
-		"bash -n tools/*.sh",
+		`for script in tools/*.sh; do bash -n "$script"; done`,
 		"go test -race ./...",
 		"reject_duplicates",
 		`select(.draft == false and .prerelease == false)`,

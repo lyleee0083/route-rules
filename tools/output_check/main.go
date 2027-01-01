@@ -110,7 +110,7 @@ type runtimeConfig struct {
 	} `yaml:"tun"`
 	DNS struct {
 		Enable                bool                 `yaml:"enable"`
-		IPv6                  bool                 `yaml:"ipv6"`
+		IPv6                  *bool                `yaml:"ipv6"`
 		EnhancedMode          string               `yaml:"enhanced-mode"`
 		CacheMaxSize          int                  `yaml:"cache-max-size"`
 		DefaultNameserver     []string             `yaml:"default-nameserver"`
@@ -258,7 +258,7 @@ func checkRuntime(config runtimeConfig) error {
 		return errors.New("tun must enable auto-route, strict-route, auto-detect-interface, native dns-mode, 198.18.0.2:53 hijack, and template IPv6 address")
 	}
 	dns := config.DNS
-	if !dns.Enable || dns.IPv6 || dns.EnhancedMode != "normal" {
+	if !dns.Enable || dns.IPv6 == nil || *dns.IPv6 || dns.EnhancedMode != "normal" {
 		return errors.New("dns must be enabled with ipv6: false and enhanced-mode: normal")
 	}
 	if dns.CacheMaxSize != 65535 {
@@ -277,14 +277,9 @@ func checkRuntime(config runtimeConfig) error {
 		return errors.New("runtime template must declare exactly one PROXY selector group")
 	}
 	group := config.ProxyGroups[0]
-	allowed := []string{"example-anytls", "example-shadowsocks", "example-vless"}
-	if group.Name != "PROXY" || group.Type != "select" || len(group.Proxies) != len(allowed) {
-		return errors.New("PROXY group must be a select group containing all public example proxies")
-	}
-	for _, member := range allowed {
-		if !slices.Contains(group.Proxies, member) {
-			return errors.New("PROXY group is missing a public example proxy")
-		}
+	want := []string{"example-anytls", "example-shadowsocks", "example-vless"}
+	if group.Name != "PROXY" || group.Type != "select" || !slices.Equal(group.Proxies, want) {
+		return errors.New("PROXY must select the public examples in order with AnyTLS first")
 	}
 	return nil
 }

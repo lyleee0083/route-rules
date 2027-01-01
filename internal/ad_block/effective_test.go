@@ -111,3 +111,16 @@ func TestEffectiveIPv4Hosts(t *testing.T) {
 		}
 	}
 }
+
+func TestPartialRegexExceptionIntersection(t *testing.T) {
+	exceptions, direct := ruleset.NewSets(), ruleset.NewSets()
+	exceptions.Add("domain_suffix", "allowed.example")
+	for _, pattern := range []string{"cdn", "^cdn", "example$"} {
+		direct.Add("domain_regex", pattern)
+	}
+	// All three match cdn.allowed.example without consuming a single dot.
+	_, lines, err := (Layers{ruleset.NewSets(), exceptions}).DirectIntersection(1, direct)
+	if err != nil || len(lines) != 3 {
+		t.Fatalf("lost matching regexes: %v, %v", lines, err)
+	}
+}

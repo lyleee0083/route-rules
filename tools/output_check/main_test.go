@@ -171,16 +171,21 @@ func TestRejectRuntimeDrift(t *testing.T) {
 		"broad dns-hijack":   func(c *runtimeConfig) { c.Tun.DNSHijack = []string{"any:53"} },
 		"missing tun ipv6":   func(c *runtimeConfig) { c.Tun.Inet6Address = nil },
 		"dns disabled":       func(c *runtimeConfig) { c.DNS.Enable = false },
-		"dns ipv6 enabled":   func(c *runtimeConfig) { c.DNS.IPv6 = true },
-		"redir-host mode":    func(c *runtimeConfig) { c.DNS.EnhancedMode = "redir-host" },
-		"fake-ip mode":       func(c *runtimeConfig) { c.DNS.EnhancedMode = "fake-ip" },
-		"small cache":        func(c *runtimeConfig) { c.DNS.CacheMaxSize = 4096 },
-		"wrong default dns":  func(c *runtimeConfig) { c.DNS.Nameserver = []string{alidnsURL} },
-		"wrong bootstrap":    func(c *runtimeConfig) { c.DNS.DefaultNameserver = []string{"223.5.5.5"} },
-		"wrong direct dns":   func(c *runtimeConfig) { c.DNS.DirectNameserver = []string{cloudflareURL} },
-		"wrong proxy dns":    func(c *runtimeConfig) { c.DNS.ProxyServerNameserver = []string{cloudflareURL} },
-		"proxy bypass":       func(c *runtimeConfig) { c.ProxyGroups[0].Proxies = append(c.ProxyGroups[0].Proxies, "DIRECT") },
-		"extra proxy group":  func(c *runtimeConfig) { c.ProxyGroups = append(c.ProxyGroups, c.ProxyGroups[0]) },
+		"dns ipv6 missing":   func(c *runtimeConfig) { c.DNS.IPv6 = nil },
+		"selector order": func(c *runtimeConfig) {
+			members := c.ProxyGroups[0].Proxies
+			members[0], members[1] = members[1], members[0]
+		},
+		"dns ipv6 enabled":  func(c *runtimeConfig) { c.DNS.IPv6 = new(true) },
+		"redir-host mode":   func(c *runtimeConfig) { c.DNS.EnhancedMode = "redir-host" },
+		"fake-ip mode":      func(c *runtimeConfig) { c.DNS.EnhancedMode = "fake-ip" },
+		"small cache":       func(c *runtimeConfig) { c.DNS.CacheMaxSize = 4096 },
+		"wrong default dns": func(c *runtimeConfig) { c.DNS.Nameserver = []string{alidnsURL} },
+		"wrong bootstrap":   func(c *runtimeConfig) { c.DNS.DefaultNameserver = []string{"223.5.5.5"} },
+		"wrong direct dns":  func(c *runtimeConfig) { c.DNS.DirectNameserver = []string{cloudflareURL} },
+		"wrong proxy dns":   func(c *runtimeConfig) { c.DNS.ProxyServerNameserver = []string{cloudflareURL} },
+		"proxy bypass":      func(c *runtimeConfig) { c.ProxyGroups[0].Proxies = append(c.ProxyGroups[0].Proxies, "DIRECT") },
+		"extra proxy group": func(c *runtimeConfig) { c.ProxyGroups = append(c.ProxyGroups, c.ProxyGroups[0]) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, _ := makeReferenceFixture(t)
