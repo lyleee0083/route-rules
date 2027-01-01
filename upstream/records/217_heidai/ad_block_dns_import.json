@@ -1,13 +1,13 @@
 {
-  "lines": 216961,
-  "imported": 216951,
+  "lines": 286433,
+  "imported": 286423,
   "disabled_by_badfilter": 0,
   "ignored": {
     "comment": 10
   },
   "matchers": {
-    "domain_suffix_block": 216720,
-    "domain_suffix_exception": 177,
+    "domain_suffix_block": 286170,
+    "domain_suffix_exception": 199,
     "ip_cidr_block": 54
   },
   "orphan_badfilter": 0

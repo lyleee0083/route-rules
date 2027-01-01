@@ -7,7 +7,7 @@
     "mihomo": "2befbad8f13b88163a9fa3a969f3b4a70d4bbc8105c0d671b6ea699000b2a44f"
   },
   "source_revisions": {
-    "217_heidai": "7c49124321bf00cea13c5499fa7cb61e0a88d756",
+    "217_heidai": "680fcb96b48c2203829b2f63b026fcb2ba7e9c4b",
     "aether_sailor": "d3b841ad6db0612ac11da17083dcf263af6aec0b"
   },
   "source_records": {
@@ -59,13 +59,13 @@
   "raw_snapshots": [
     {
       "path": "upstream/data/217_heidai/ad_block_dns.txt",
-      "size_bytes": 5222063,
-      "sha256": "24d51952b13476dec9c89afe96f42e759fcfd1fd6c3ef9ee2260badab5ec322d"
+      "size_bytes": 6915431,
+      "sha256": "929e9b05aa66634b5580746f0db7a1f05e22743c3f7870cfb32fb91e6abc3d2d"
     },
     {
       "path": "upstream/data/217_heidai/ad_block_filters.txt",
-      "size_bytes": 5964183,
-      "sha256": "36e25b184021eafb8513f235784648ea438a9148c9acacd2082bb306f0a00715"
+      "size_bytes": 6277980,
+      "sha256": "b640f965cc3306158d4d0d7e6e29cd32bef3a74db3d9f3de19d7c0ffe0f3c586"
     },
     {
       "path": "upstream/data/aether_sailor/custom_clash_full.ini",
@@ -132,17 +132,17 @@
     {
       "path": "upstream/records/217_heidai/ad_block_dns_import.json",
       "size_bytes": 253,
-      "sha256": "d9ac159b3e88376b906063290b2e23e94af87bb183e7676e20c14083572352d1"
+      "sha256": "a9c6b673b6e61b2c0a23c532fe47bce8da8446728d73f9dafbda458c87ec5472"
     },
     {
       "path": "upstream/records/217_heidai/ad_block_dns_rules.jsonl",
-      "size_bytes": 19757258,
-      "sha256": "aa07aeba1712755fc8000750912439f502e78dd0ce1da841765ca89e1ac29870"
+      "size_bytes": 26105294,
+      "sha256": "006391ca285a953130d69c440d15da6d9ffc203b69c951f49e71e65149774c8e"
     },
     {
       "path": "upstream/records/217_heidai/ad_block_filter_import.json",
       "size_bytes": 506,
-      "sha256": "7dce1b277731e078df93676016364797454d41cff38b8b2e7fefe39c4de97c6f"
+      "sha256": "f7e0ac7c879d616d9a1b1cac0e4c32c120c89a5876193de0d506f83f752b0fd8"
     },
     {
       "path": "upstream/records/217_heidai/ad_block_filter_rules.jsonl",

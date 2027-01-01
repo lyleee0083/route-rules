@@ -1,21 +1,21 @@
 {
-  "lines": 100674,
+  "lines": 106953,
   "imported": 1,
   "disabled_by_badfilter": 0,
   "ignored": {
-    "badfilter_directive": 15,
+    "badfilter_directive": 12,
     "comment": 9,
-    "cosmetic_or_scriptlet": 65307,
-    "domain_or_party_context": 4744,
+    "cosmetic_or_scriptlet": 68876,
+    "domain_or_party_context": 5084,
     "keyword_or_plain_rule": 189,
-    "non_host_priority_modifier": 46,
-    "other_adguard_rule": 647,
-    "request_context_modifier": 5699,
-    "url_or_wildcard_pattern": 23855,
-    "wildcard_or_invalid_host": 162
+    "non_host_priority_modifier": 48,
+    "other_adguard_rule": 668,
+    "request_context_modifier": 5820,
+    "url_or_wildcard_pattern": 26069,
+    "wildcard_or_invalid_host": 177
   },
   "matchers": {
     "domain_suffix_exception": 1
   },
-  "orphan_badfilter": 15
+  "orphan_badfilter": 12
 }
