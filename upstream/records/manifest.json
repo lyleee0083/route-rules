@@ -1,11 +1,11 @@
 {
   "schema_version": 3,
   "tools": {
-    "mihomo": "alpha-65f9593",
+    "mihomo": "alpha-449589c",
     "sing-box": "1.15.0-beta.8"
   },
   "tool_sha256": {
-    "mihomo": "7bf7a17556127c259f658c1c3d0d61c63fa96b52cbd543dee2d83409c96015e0",
+    "mihomo": "69eb755e178de48bf21388f364840e5f20c0351df5e439f9d629af4d24b9c308",
     "sing-box": "565c84e44c24af3e4f6c8c6cf8cf747e035ba15b1e99048042e24556a3e27eb7"
   },
   "source_revisions": {
