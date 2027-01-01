@@ -38,6 +38,9 @@ func TestRuleSetsCoverRoutesOnce(t *testing.T) {
 	remaining := make(map[string]bool)
 	for _, route := range Routes() {
 		for _, tag := range route.Tags {
+			if remaining[tag] {
+				t.Fatalf("route tag %q appears more than once", tag)
+			}
 			remaining[tag] = true
 		}
 	}

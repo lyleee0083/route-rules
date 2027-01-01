@@ -34,6 +34,9 @@ func TestReadSingleAndList(t *testing.T) {
 
 func TestRejectMalformedSource(t *testing.T) {
 	for _, data := range []string{
+		`{"version":5,"rules":[{"domain":null,"port":[123]}]}`,
+		`{"version":5,"rules":[{"source_port":null,"domain":["example.org"]}]}`,
+
 		`{"version":5}`, `{"version":5,"rules":null}`, `{"version":5,"rules":[],"rules":[]}`,
 		`{"version":5,"rules":[{"domain":null}]}`, `{"version":5,"rules":[{"port":[null]}]}`, `{"version":5,"rules":[{"domain":[""]}]}`,
 		`{"version":5,"rules":[{"port":0}]}`, `{"version":5,"rules":[{"port":65536}]}`, `{"version":5,"rules":[{"port":"123"}]}`,
@@ -47,9 +50,12 @@ func TestRejectMalformedSource(t *testing.T) {
 	if err != nil || len(d.Rules) != 0 {
 		t.Fatalf("explicit empty set: %v", err)
 	}
-	for _, r := range []Rule{{}, {Domain: []string{"x"}, Port: []uint16{123}}} {
-		if _, _, err := r.Matcher(); err == nil {
-			t.Fatalf("accepted ambiguous rule: %+v", r)
+	for _, r := range []Rule{
+		{}, {Domain: []string{"x"}, Port: []uint16{123}},
+		{Domain: []string{""}}, {Port: []uint16{0}}, {Domain: []string{}, Port: []uint16{123}},
+	} {
+		if _, _, err := r.Matcher(); err == nil || r.Validate() == nil {
+			t.Errorf("accepted invalid rule: %+v", r)
 		}
 	}
 }

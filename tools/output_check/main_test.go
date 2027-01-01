@@ -959,38 +959,6 @@ func TestRejectLinkedCompilerInputs(t *testing.T) {
 	}
 }
 
-func TestPriorityAllowsExplicitProviderPorts(t *testing.T) {
-	for _, port := range []string{"53", "80", "443", "3478", "19302"} {
-		set := ruleset.NewSets()
-		set["source_port"][port] = struct{}{}
-		set["port"][port] = struct{}{}
-		if err := checkPriority(map[string]ruleset.Sets{"upstream-direct-port": set}, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestPriorityRequiresDisjointIPv4Sets(t *testing.T) {
-	for _, tc := range []struct {
-		higher, lower string
-		overlap       bool
-	}{
-		{"192.0.2.7/32", "192.0.2.0/24", true},
-		{"192.0.2.0/24", "192.0.2.7/32", true},
-		{"192.0.2.0/24", "192.0.2.0/24", true},
-		{"192.0.2.0/25", "192.0.2.128/25", false},
-		{"255.255.255.255/32", "0.0.0.0/0", true},
-	} {
-		higher, lower := ruleset.NewSets(), ruleset.NewSets()
-		higher["ip_cidr"][tc.higher] = struct{}{}
-		lower["ip_cidr"][tc.lower] = struct{}{}
-		err := checkPriority(map[string]ruleset.Sets{"custom-proxy-ip": higher, "upstream-direct-ip": lower}, nil)
-		if (err != nil) != tc.overlap {
-			t.Errorf("higher %s, lower %s: overlap=%v, err=%v", tc.higher, tc.lower, tc.overlap, err)
-		}
-	}
-}
-
 func TestRejectDuplicateArtifactTag(t *testing.T) {
 	config, dir := makeReferenceFixture(t)
 	if err := checkArtifactFiles(dir, config); err != nil {

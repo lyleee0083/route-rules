@@ -80,31 +80,16 @@ type Rule struct {
 // sing-box decompiles one-item lists as scalars. Keep arrays on output.
 type values[T string | uint16] []T
 
-func (v *values[T]) UnmarshalJSON(data []byte) error {
-	if len(data) == 0 {
-		return errors.New("empty matcher value")
-	}
-	var list []T
-	if data[0] == '[' {
-		if err := json.Unmarshal(data, &list); err != nil {
-			return err
-		}
-	} else {
+func (v *values[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if dec.PeekKind() != '[' {
 		var item T
-		if err := json.Unmarshal(data, &item); err != nil {
+		if err := json.UnmarshalDecode(dec, &item); err != nil {
 			return err
 		}
-		list = []T{item}
+		*v = []T{item}
+		return nil
 	}
-	if len(list) == 0 {
-		return errors.New("empty matcher list")
-	}
-	var zero T
-	if slices.Contains(list, zero) {
-		return errors.New("null, empty or zero matcher")
-	}
-	*v = list
-	return nil
+	return json.UnmarshalDecode(dec, (*[]T)(v))
 }
 
 func Decode(data []byte, wantVersion int) (Document, error) {
@@ -162,9 +147,9 @@ func (r Rule) Validate() error {
 }
 
 func (r Rule) hasMatchers() bool {
-	return len(r.Domain) != 0 || len(r.DomainSuffix) != 0 || len(r.DomainKeyword) != 0 ||
-		len(r.DomainRegex) != 0 || len(r.IPCIDR) != 0 || len(r.SourcePort) != 0 ||
-		len(r.SourcePortRange) != 0 || len(r.Port) != 0 || len(r.PortRange) != 0
+	return r.Domain != nil || r.DomainSuffix != nil || r.DomainKeyword != nil ||
+		r.DomainRegex != nil || r.IPCIDR != nil || r.SourcePort != nil ||
+		r.SourcePortRange != nil || r.Port != nil || r.PortRange != nil
 }
 
 func Logical(mode string, rules []Rule, invert bool) Rule {
@@ -201,15 +186,29 @@ func (r Rule) Matcher() (string, []string, error) {
 	var kind string
 	var items []string
 	for _, field := range []struct {
-		name  string
-		items []string
+		name    string
+		present bool
+		items   []string
+		zeros   bool
 	}{
-		{"domain", r.Domain}, {"domain_suffix", r.DomainSuffix}, {"domain_keyword", r.DomainKeyword},
-		{"domain_regex", r.DomainRegex}, {"ip_cidr", r.IPCIDR}, {"source_port", portStrings(r.SourcePort)},
-		{"source_port_range", r.SourcePortRange}, {"port", portStrings(r.Port)}, {"port_range", r.PortRange},
+		{"domain", r.Domain != nil, r.Domain, slices.Contains(r.Domain, "")},
+		{"domain_suffix", r.DomainSuffix != nil, r.DomainSuffix, slices.Contains(r.DomainSuffix, "")},
+		{"domain_keyword", r.DomainKeyword != nil, r.DomainKeyword, slices.Contains(r.DomainKeyword, "")},
+		{"domain_regex", r.DomainRegex != nil, r.DomainRegex, slices.Contains(r.DomainRegex, "")},
+		{"ip_cidr", r.IPCIDR != nil, r.IPCIDR, slices.Contains(r.IPCIDR, "")},
+		{"source_port", r.SourcePort != nil, portStrings(r.SourcePort), slices.Contains(r.SourcePort, 0)},
+		{"source_port_range", r.SourcePortRange != nil, r.SourcePortRange, slices.Contains(r.SourcePortRange, "")},
+		{"port", r.Port != nil, portStrings(r.Port), slices.Contains(r.Port, 0)},
+		{"port_range", r.PortRange != nil, r.PortRange, slices.Contains(r.PortRange, "")},
 	} {
-		if len(field.items) == 0 {
+		if !field.present {
 			continue
+		}
+		if len(field.items) == 0 {
+			return "", nil, fmt.Errorf("%s must not be empty", field.name)
+		}
+		if field.zeros {
+			return "", nil, fmt.Errorf("%s contains empty or zero matcher", field.name)
 		}
 		if kind != "" {
 			return "", nil, fmt.Errorf("expected exactly one matcher kind per rule, got %s and %s", kind, field.name)
