@@ -4,6 +4,8 @@
 
 为 sing-box TUN 提供一份脱敏运行配置，并把仓库自定义策略与经过审查的上游规则编译为可下载的 `.srs` 规则集。
 
+> 分支导航：当前为 **`sing-box`** 分支（sing-box Beta，输出 `.srs`）；如需 Mihomo Alpha（输出 `.mrs` 与 `.yaml`），请切换至 [`mihomo` 分支](https://github.com/lyleee0083/route-rules/tree/mihomo)。
+
 ## 功能
 
 - 通过 GitHub Actions 自动同步和审查上游数据，生成运行配置及配套规则集。
