@@ -2,10 +2,11 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,7 +14,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/ad_block"
@@ -296,7 +296,7 @@ func checkManifest(dataDir, recordsDir string) error {
 		return fmt.Errorf("read manifest: %w", err)
 	}
 	var expected recordManifest
-	if err := jsonv2.Unmarshal(data, &expected, jsonv2.RejectUnknownMembers(true)); err != nil {
+	if err := json.Unmarshal(data, &expected, json.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("parse manifest: %w", err)
 	}
 	if expected.SchemaVersion != manifestSchema || len(expected.SourceRecords) == 0 {
@@ -349,7 +349,7 @@ func normalizeCIDRs(input, output string) error {
 }
 
 func writeJSON(path string, value any) error {
-	data, err := json.MarshalIndent(value, "", "  ")
+	data, err := json.Marshal(value, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}
@@ -383,7 +383,7 @@ func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, err
 		if err != nil {
 			return err
 		}
-		if len(data) == 0 && rel != "README.md" {
+		if len(data) == 0 {
 			return fmt.Errorf("empty upstream file %s", path)
 		}
 		sum := sha256.Sum256(data)
@@ -397,6 +397,6 @@ func digestTree(root, prefix string, exclude map[string]bool) ([]fileDigest, err
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].Path < result[j].Path })
+	slices.SortFunc(result, func(a, b fileDigest) int { return cmp.Compare(a.Path, b.Path) })
 	return result, nil
 }

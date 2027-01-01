@@ -3,7 +3,7 @@ package main
 import (
 	"crypto/sha1"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -69,28 +69,37 @@ func TestVerifyRelease(t *testing.T) {
 		}
 		digests[name] = fmt.Sprintf("%x", sha256.Sum256(data))
 	}
-	record, err := json.Marshal(map[string]any{"tag": "202612250103", "sha256": digests})
+	record, err := json.Marshal(map[string]any{"tag": "202612250103", "sha256": digests}, json.Deterministic(true))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "release.json"), record, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, valid := range []bool{true, false} {
+	for _, tc := range []struct {
+		name       string
+		prerelease bool
+		badDigest  bool
+		wantValid  bool
+	}{
+		{"valid", false, false, true},
+		{"bad digest", false, true, false},
+		{"prerelease", true, false, false},
+	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/repos/Loyalsoldier/v2ray-rules-dat/releases/tags/202612250103" {
 				t.Error("unexpected release request")
 			}
 			digest := digests["geoip.dat"]
-			if !valid {
+			if tc.badDigest {
 				digest = fmt.Sprintf("%064d", 0)
 			}
-			fmt.Fprintf(w, `{"tag_name":"202612250103","draft":false,"assets":[{"name":"geoip.dat","state":"uploaded","digest":"sha256:%s"},{"name":"geosite.dat","state":"uploaded","digest":"sha256:%s"}]}`, digest, digests["geosite.dat"])
+			fmt.Fprintf(w, `{"tag_name":"202612250103","draft":false,"prerelease":%t,"assets":[{"name":"geoip.dat","state":"uploaded","digest":"sha256:%s"},{"name":"geosite.dat","state":"uploaded","digest":"sha256:%s"}]}`, tc.prerelease, digest, digests["geosite.dat"])
 		}))
 		err := verifyRelease(server.Client(), server.URL, "", root)
 		server.Close()
-		if (err == nil) != valid {
-			t.Fatalf("valid=%v: %v", valid, err)
+		if (err == nil) != tc.wantValid {
+			t.Fatalf("%s: %v", tc.name, err)
 		}
 	}
 }
@@ -121,7 +130,7 @@ func TestVerifyToolReleases(t *testing.T) {
 				case "/repos/SagerNet/sing-box/releases/tags/v1.15.0-beta.6":
 					tool, tag, asset = "sing-box", "v1.15.0-beta.6", "sing-box-1.15.0-beta.6-linux-amd64.tar.gz"
 				case "/repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha":
-					tool, tag, asset = "mihomo", "Prerelease-Alpha", "mihomo-linux-amd64-compatible-alpha-500a0d7.gz"
+					tool, tag, asset = "mihomo", "Prerelease-Alpha", "mihomo-linux-amd64-alpha-500a0d7.gz"
 				default:
 					t.Errorf("unexpected release path")
 					w.WriteHeader(http.StatusNotFound)
@@ -134,7 +143,7 @@ func TestVerifyToolReleases(t *testing.T) {
 					case "digest":
 						entry["digest"] = "sha256:" + fmt.Sprintf("%064d", 0)
 					case "name":
-						entry["name"] = "mihomo-linux-amd64-compatible-alpha-deadbee.gz"
+						entry["name"] = "mihomo-linux-amd64-alpha-deadbee.gz"
 					case "state":
 						entry["state"] = "new"
 					case "draft":
@@ -148,10 +157,10 @@ func TestVerifyToolReleases(t *testing.T) {
 					assets = append(assets, entry)
 				}
 				if tc.tool == tool && tc.change == "ambiguous" {
-					assets = append(assets, map[string]any{"name": "mihomo-linux-amd64-compatible-alpha-deadbee.gz"})
+					assets = append(assets, map[string]any{"name": "mihomo-linux-amd64-alpha-deadbee.gz"})
 				}
 				release["assets"] = assets
-				if err := json.NewEncoder(w).Encode(release); err != nil {
+				if err := json.MarshalWrite(w, release, json.Deterministic(true)); err != nil {
 					t.Error(err)
 				}
 			}))

@@ -178,6 +178,18 @@ func TestSRSWriterVerificationGates(t *testing.T) {
 	if strings.Count(workflow, "X-GitHub-Api-Version: 2026-03-10") < 7 {
 		t.Error("workflow REST calls must send the current GitHub REST API version header")
 	}
+	for _, required := range []string{
+		`gofmt -l $(git ls-files '*.go')`,
+		"go mod verify",
+		"bash -n tools/*.sh",
+		"go test -race ./...",
+		"reject_duplicates",
+		`select(.draft == false and .prerelease == false)`,
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("workflow missing validation gate %q", required)
+		}
+	}
 	noticeBytes, err := os.ReadFile("../../upstream_notice.md")
 	if err != nil {
 		t.Fatal(err)

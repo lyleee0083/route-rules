@@ -6,8 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -275,8 +275,7 @@ func parseHostRule(text string) (Record, string) {
 	important := false
 	disable := false
 	if mods != "" {
-		parts := strings.Split(strings.ToLower(mods), ",")
-		for _, part := range parts {
+		for part := range strings.SplitSeq(strings.ToLower(mods), ",") {
 			if part == "important" && !important {
 				important = true
 				continue
@@ -389,18 +388,20 @@ func (r *Report) recordsSummary(records []Record) {
 	}
 }
 
-func encodeLine(encoder *json.Encoder, records []Record, i int) error {
+func encodeLine(output *bytes.Buffer, records []Record, i int) error {
 	if i > 0 && compareRecords(records[i-1], records[i]) >= 0 {
 		return fmt.Errorf("record line %d is duplicated or out of order", i+1)
 	}
-	return encoder.Encode(records[i])
+	if err := json.MarshalWrite(output, records[i], json.Deterministic(true)); err != nil {
+		return err
+	}
+	return output.WriteByte('\n')
 }
 
 func EncodeJSONL(records []Record) ([]byte, error) {
 	var output bytes.Buffer
-	encoder := json.NewEncoder(&output)
 	for i := range records {
-		if err := encodeLine(encoder, records, i); err != nil {
+		if err := encodeLine(&output, records, i); err != nil {
 			return nil, err
 		}
 	}
@@ -414,14 +415,13 @@ func DecodeJSONL(data []byte) ([]Record, error) {
 	// Bound the initial allocation even for input consisting only of newlines.
 	records := make([]Record, 0, min(bytes.Count(data, []byte{'\n'}), len(data)/64))
 	var canonical bytes.Buffer
-	encoder := json.NewEncoder(&canonical)
 	for line := range bytes.Lines(data) {
 		i := len(records)
 		if len(line) > 2*1024*1024 {
 			return nil, fmt.Errorf("record line %d is too long", i+1)
 		}
 		var record Record
-		if err := jsonv2.Unmarshal(line, &record); err != nil {
+		if err := json.Unmarshal(line, &record); err != nil {
 			return nil, fmt.Errorf("record line %d: %w", i+1, err)
 		}
 		if err := validateRecord(record); err != nil {
@@ -430,7 +430,7 @@ func DecodeJSONL(data []byte) ([]Record, error) {
 		records = append(records, record)
 		// Compare one complete line, including its LF, without rebuilding the file.
 		canonical.Reset()
-		if err := encodeLine(encoder, records, i); err != nil {
+		if err := encodeLine(&canonical, records, i); err != nil {
 			return nil, err
 		}
 		if !bytes.Equal(line, canonical.Bytes()) {
@@ -462,7 +462,7 @@ func validateRecord(record Record) error {
 
 // Copy reports into stable JSON for the committed import summary.
 func EncodeReport(report Report) ([]byte, error) {
-	encoded, err := json.MarshalIndent(report, "", "  ")
+	encoded, err := json.Marshal(report, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return nil, err
 	}

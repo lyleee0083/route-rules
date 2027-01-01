@@ -19,7 +19,7 @@ func inspectDirectory(path string, create bool) error {
 	}
 	current := filepath.VolumeName(absolute) + string(os.PathSeparator)
 	remainder := strings.TrimPrefix(absolute, current)
-	for _, part := range strings.Split(remainder, string(os.PathSeparator)) {
+	for part := range strings.SplitSeq(remainder, string(os.PathSeparator)) {
 		if part == "" {
 			continue
 		}

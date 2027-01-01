@@ -141,8 +141,8 @@ func (layers Layers) Document(version int) ruleset.Document {
 		return doc
 	}
 	var rule ruleset.Rule
-	for i := len(layers) - 1; i >= 0; i-- {
-		leaf := ruleset.Rule{DomainSuffix: slices.Sorted(maps.Keys(layers[i]["domain_suffix"]))}
+	for i, layer := range slices.Backward(layers) {
+		leaf := ruleset.Rule{DomainSuffix: slices.Sorted(maps.Keys(layer["domain_suffix"]))}
 		if i == len(layers)-1 {
 			rule = leaf
 			if i > 0 {

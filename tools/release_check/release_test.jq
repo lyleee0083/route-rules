@@ -15,7 +15,7 @@ def fails(f): try (f | false) catch true;
 | [page([node("v1.15.0-beta.9"; "2026-12-30"), node("v1.15.0-beta.10"; "2026-12-31"),
          node("v1.14.15-beta.1"; "2027-01-05")])] as $double_digit
 | fixture($beta; "sing-box-1.15.0-beta.4-linux-amd64.tar.gz") as $sb
-| fixture("Prerelease-Alpha"; "mihomo-linux-amd64-compatible-alpha-9417623.gz") as $mh
+| fixture("Prerelease-Alpha"; "mihomo-linux-amd64-alpha-9417623.gz") as $mh
 | ($pages | latest_beta == $beta)
   and ($double_digit | latest_beta == "v1.15.0-beta.10")
   and ($pages[:1] | fails(latest_beta))
@@ -25,5 +25,6 @@ def fails(f): try (f | false) catch true;
   and ($sb | .assets[0].digest = null | fails(sing_box($beta)))
   and ($mh | mihomo.version == "alpha-9417623")
   and ($mh | .assets += .assets | fails(mihomo))
-  and ($mh | .assets[0].name = "mihomo-linux-amd64-compatible-v1.19.35.gz" | fails(mihomo))
+  and ($mh | .assets[0].name = "mihomo-linux-amd64-compatible-alpha-9417623.gz" | fails(mihomo))
+  and ($mh | .assets[0].name = "mihomo-linux-amd64-v1.19.35.gz" | fails(mihomo))
   and ($mh | .assets[0].digest = ("sha256:" + "x"*64) | fails(mihomo))

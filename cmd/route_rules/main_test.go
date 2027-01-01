@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,10 +255,12 @@ func TestReadMatcherRuleSetRequiresRecordedVersion(t *testing.T) {
 // with a known domain. These fixtures have no IP or source-port matches.
 type templatePolicy struct {
 	Rules []struct {
-		Tags                     []string `json:"rule_set"`
-		Action, Server, Outbound string
-	}
-	Final string
+		Tags     []string `json:"rule_set"`
+		Action   string   `json:"action"`
+		Server   string   `json:"server"`
+		Outbound string   `json:"outbound"`
+	} `json:"rules"`
+	Final string `json:"final"`
 }
 
 func (p templatePolicy) firstMatch(groups map[string]ruleset.Sets, host, port string) string {
@@ -291,7 +293,10 @@ func checkDomainPolicy(t *testing.T, groups map[string]ruleset.Sets, cases []dom
 	if err != nil {
 		t.Fatal(err)
 	}
-	var config struct{ DNS, Route templatePolicy }
+	var config struct {
+		DNS   templatePolicy `json:"dns"`
+		Route templatePolicy `json:"route"`
+	}
 	if err := json.Unmarshal(data, &config); err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,7 @@
 package policy
 
 import (
-	jsonv2 "encoding/json/v2"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -10,18 +10,17 @@ import (
 	"strings"
 )
 
+const policySchemaVersion = 2
+
 // Map is the shared policy for index review, upstream import and data verification.
 type Map struct {
-	SchemaVersion         int                 `json:"schema_version"`
-	Precedence            []string            `json:"precedence"`
-	ActionPriority        []string            `json:"action_priority"`
-	DestinationPortDirect []uint16            `json:"destination_port_direct"`
-	Direct                []string            `json:"direct"`
-	Proxy                 []string            `json:"proxy"`
-	Fallback              []string            `json:"fallback"`
-	DirectPortRanges      []string            `json:"nonstandard_direct_port_ranges"`
-	Exclusions            map[string][]string `json:"geosite_exclusions"`
-	Downloads             map[string]string   `json:"downloads"`
+	SchemaVersion    int                 `json:"schema_version"`
+	Direct           []string            `json:"direct"`
+	Proxy            []string            `json:"proxy"`
+	Fallback         []string            `json:"fallback"`
+	DirectPortRanges []string            `json:"nonstandard_direct_port_ranges"`
+	Exclusions       map[string][]string `json:"geosite_exclusions"`
+	Downloads        map[string]string   `json:"downloads"`
 }
 
 func Read(path string) (Map, error) {
@@ -30,14 +29,11 @@ func Read(path string) (Map, error) {
 		return Map{}, err
 	}
 	var value Map
-	if err := jsonv2.Unmarshal(data, &value, jsonv2.RejectUnknownMembers(true)); err != nil {
+	if err := json.Unmarshal(data, &value, json.RejectUnknownMembers(true)); err != nil {
 		return Map{}, err
 	}
-	if value.SchemaVersion != 1 || value.Direct == nil || value.Proxy == nil || value.Exclusions == nil {
+	if value.SchemaVersion != policySchemaVersion || value.Direct == nil || value.Proxy == nil || value.Exclusions == nil {
 		return Map{}, fmt.Errorf("%s: unsupported or incomplete policy map", path)
-	}
-	if err := validatePolicyPriority(value); err != nil {
-		return Map{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if _, err := DirectPortExclusions(value.DirectPortRanges); err != nil {
 		return Map{}, fmt.Errorf("%s: %w", path, err)
@@ -71,21 +67,6 @@ func DirectPortExclusions(ranges []string) ([]string, error) {
 		excluded = append(excluded, fmt.Sprintf("%d:65535", next))
 	}
 	return excluded, nil
-}
-
-func validatePolicyPriority(mapping Map) error {
-	precedence := append([]string{"global-ipv6-reject"}, Groups()...)
-	precedence = append(precedence, "default-proxy")
-	if !slices.Equal(mapping.Precedence, precedence) {
-		return fmt.Errorf("policy precedence must be %v", precedence)
-	}
-	if !slices.Equal(mapping.ActionPriority, actions) {
-		return errors.New("action_priority must be reject, direct, proxy")
-	}
-	if len(mapping.DestinationPortDirect) != 1 || mapping.DestinationPortDirect[0] != 123 {
-		return errors.New("destination_port_direct must contain only 123")
-	}
-	return nil
 }
 
 // PayloadNames lists the canonical files staged by the sync workflow.

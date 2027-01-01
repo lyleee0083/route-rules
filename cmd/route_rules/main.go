@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -200,7 +200,7 @@ func upstreamMatchers(rules []ruleset.Rule) (ruleset.Sets, error) {
 }
 
 func decodeStrict(data []byte, destination any) error {
-	return jsonv2.Unmarshal(data, destination, jsonv2.RejectUnknownMembers(true))
+	return json.Unmarshal(data, destination, json.RejectUnknownMembers(true))
 }
 
 func mergeRules(custom []inputRule, records adblock.Batches, direct, proxy ruleset.Sets) (map[string]ruleset.Sets, adblock.Layers, generationStats, error) {

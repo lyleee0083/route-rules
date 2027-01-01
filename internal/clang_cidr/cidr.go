@@ -5,8 +5,9 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -33,10 +34,6 @@ func Normalize(input io.Reader) ([]byte, error) {
 	if len(values) == 0 {
 		return nil, fmt.Errorf("no IPv4 CIDRs")
 	}
-	prefixes := make([]string, 0, len(values))
-	for value := range values {
-		prefixes = append(prefixes, value)
-	}
-	sort.Strings(prefixes)
+	prefixes := slices.Sorted(maps.Keys(values))
 	return []byte(strings.Join(prefixes, "\n") + "\n"), nil
 }

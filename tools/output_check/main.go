@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"errors"
 	"flag"
@@ -12,7 +13,6 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -736,7 +736,7 @@ func cidrRanges(values map[string]struct{}) []ipRange {
 		size := uint64(1) << uint(32-prefix.Bits())
 		ranges = append(ranges, ipRange{start: start, end: start + size - 1})
 	}
-	sort.Slice(ranges, func(i, j int) bool { return ranges[i].start < ranges[j].start })
+	slices.SortFunc(ranges, func(a, b ipRange) int { return cmp.Compare(a.start, b.start) })
 	merged := make([]ipRange, 0, len(ranges))
 	for _, current := range ranges {
 		if len(merged) == 0 || current.start > merged[len(merged)-1].end+1 {
@@ -930,8 +930,8 @@ func matcherDifferenceSummary(want, got ruleset.Sets) string {
 			continue
 		}
 		missingCount, unexpectedCount := len(missing), len(unexpected)
-		sort.Strings(missing)
-		sort.Strings(unexpected)
+		slices.Sort(missing)
+		slices.Sort(unexpected)
 		if len(missing) > 3 {
 			missing = missing[:3]
 		}

@@ -161,8 +161,7 @@ func decode(data []byte) ([]Matcher, error) {
 	}
 	result := make([]Matcher, 0, len(keys))
 	for key := range keys {
-		if strings.HasPrefix(key, ".") {
-			domain := strings.TrimPrefix(key, ".")
+		if domain, ok := strings.CutPrefix(key, "."); ok {
 			// A leading dot alone excludes the apex. The current record format
 			// represents suffixes including the apex, so reject that conversion.
 			if !keys[domain] {

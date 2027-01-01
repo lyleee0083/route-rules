@@ -132,6 +132,8 @@ func TestReadRules(t *testing.T) {
 		`{"version":5,"rules":[{"domain":null}]}`, `{"version":5,"rules":[{"domain":[]}]}`,
 		`{"version":5,"rules":[{"domain":["example.org",null]}]}`,
 		`{"version":5,"rules":[{"domain":"example.org","port":123}]}`,
+		`{"version":5,"rules":[{"ip_cidr":["192.0.2.1/24"]}]}`,
+		`{"version":5,"rules":[{"ip_cidr":["2001:db8::/32"]}]}`,
 	} {
 		if read(bad) == nil {
 			t.Errorf("accepted %s", bad)

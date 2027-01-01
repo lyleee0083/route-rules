@@ -30,5 +30,5 @@ def sing_box($tag):
   end;
 
 def mihomo:
-  checked_asset("Prerelease-Alpha"; .name | test("\\Amihomo-linux-amd64-compatible-alpha-[a-f0-9]{7,40}\\.gz\\z"))
-  | .version = (.asset | ltrimstr("mihomo-linux-amd64-compatible-") | rtrimstr(".gz"));
+  checked_asset("Prerelease-Alpha"; .name | test("\\Amihomo-linux-amd64-alpha-[a-f0-9]{7,40}\\.gz\\z"))
+  | .version = (.asset | ltrimstr("mihomo-linux-amd64-") | rtrimstr(".gz"));

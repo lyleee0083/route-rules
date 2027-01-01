@@ -2,8 +2,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -65,7 +65,7 @@ func run(path string, init bool, report *strings.Builder) error {
 	}
 	current := analyze(d.Selections, report)
 	fmt.Printf("Verified release %s, %d selectors, %d boundaries and %d directional coverage relationships.\n", d.Release.Tag, len(current.Selectors), len(current.Boundaries), len(current.Coverage))
-	encoded, err := json.MarshalIndent(current, "", "  ")
+	encoded, err := json.Marshal(current, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func run(path string, init bool, report *strings.Builder) error {
 	}
 	if !bytes.Equal(old, encoded) {
 		var previous baseline
-		if err := jsonv2.Unmarshal(old, &previous, jsonv2.RejectUnknownMembers(true)); err != nil {
+		if err := json.Unmarshal(old, &previous, json.RejectUnknownMembers(true)); err != nil {
 			return err
 		}
 		report.WriteString("\n## Changes since acceptance\n\n")
@@ -240,11 +240,14 @@ func readRules(path string, version int, dest map[geodata.Item]struct{}, ports *
 		for _, v := range values {
 			if kind == "ip_cidr" {
 				prefix, err := netip.ParsePrefix(v)
-				if err != nil {
-					return err
+				if err != nil || prefix.Masked().String() != v {
+					return fmt.Errorf("%s: invalid or noncanonical CIDR %q", path, v)
 				}
-				if provider && prefix.Addr().Is6() {
-					continue
+				if prefix.Addr().Is6() {
+					if provider {
+						continue
+					}
+					return fmt.Errorf("%s: IPv6 CIDR %q disallowed in build record", path, v)
 				}
 			}
 			if kind == "domain_regex" {

@@ -1,27 +1,5 @@
 {
-  "schema_version": 1,
-  "precedence": [
-    "global-ipv6-reject",
-    "custom-reject",
-    "custom-direct",
-    "custom-proxy",
-    "upstream-reject-domain",
-    "upstream-direct-domain",
-    "upstream-proxy-domain",
-    "upstream-reject-ip",
-    "upstream-direct-ip",
-    "upstream-proxy-ip",
-    "upstream-direct-port",
-    "default-proxy"
-  ],
-  "action_priority": [
-    "reject",
-    "direct",
-    "proxy"
-  ],
-  "destination_port_direct": [
-    123
-  ],
+  "schema_version": 2,
   "nonstandard_direct_port_ranges": [
     "1-52",
     "54-79",

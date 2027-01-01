@@ -204,7 +204,7 @@ func intervals(ranges, ports map[string]struct{}) []interval {
 	merged := spans[:0]
 	for _, span := range spans {
 		last := len(merged) - 1
-		if last >= 0 && span.start <= merged[last].end {
+		if last >= 0 && span.start <= merged[last].end+1 {
 			merged[last].end = max(merged[last].end, span.end)
 		} else {
 			merged = append(merged, span)

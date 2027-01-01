@@ -53,11 +53,18 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - name: Check Go formatting, modules, and shell syntax
+        run: |
+          set -euo pipefail
+          test -z "$(gofmt -l $(git ls-files '*.go'))"
+          go mod verify
+          bash -n tools/*.sh
+
       - name: Test prerelease selection and asset checks
         run: jq -L tools/release_check -ne -f tools/release_check/release_test.jq
 
       - name: Run Go tests
-        run: go test ./...
+        run: go test -race ./...
 
       - name: Run Go vet
         run: go vet ./...
@@ -74,11 +81,36 @@ jobs:
             fi
           done < <(git ls-files -z 'upstream/data/*/*')
 
-      - name: Validate JSON configuration inputs
+      - name: Validate JSON configuration and policy inputs
         run: |
-          python3 -m json.tool config/sing_box_runtime.template.json >/dev/null
-          python3 -m json.tool config/sing_box_outbound_examples.json >/dev/null
-          python3 -m json.tool custom/rules.json >/dev/null
+          python3 - <<'PY'
+          import json
+
+          def reject_duplicates(pairs):
+              seen = set()
+              obj = {}
+              for key, value in pairs:
+                  if key in seen:
+                      raise ValueError(f"duplicate JSON key: {key!r}")
+                  seen.add(key)
+                  obj[key] = value
+              return obj
+
+          def reject_constant(value):
+              raise ValueError(f"non-standard JSON constant: {value}")
+
+          for path in (
+              "config/sing_box_runtime.template.json",
+              "config/sing_box_outbound_examples.json",
+              "custom/rules.json",
+              "upstream/aether_sailor_policy_map.json",
+              "upstream/aether_sailor_index_manifest.json",
+              "upstream/geo_data_manifest.json",
+              "upstream/records/manifest.json",
+          ):
+              with open(path, encoding="utf-8") as fh:
+                  json.load(fh, object_pairs_hook=reject_duplicates, parse_constant=reject_constant)
+          PY
 
   sync-upstream:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/sing-box'
@@ -130,19 +162,21 @@ jobs:
           download \
             https://ispip.clang.cn/all_cn_apnic.txt \
             --output work/all_cn_apnic.txt
-          release_json="$(download \
-            -H 'Accept: application/vnd.github+json' \
-            -H 'X-GitHub-Api-Version: 2026-03-10' \
-            -H @- <<<"Authorization: Bearer $GH_TOKEN" \
-            https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest)"
+          release_json="$(gh api repos/Loyalsoldier/v2ray-rules-dat/releases/latest -H 'X-GitHub-Api-Version: 2026-03-10')"
           unset GH_TOKEN
-          rules_data_release="$(jq -er '.tag_name' <<<"$release_json")"
+          rules_data_release="$(jq -er 'select(.draft == false and .prerelease == false) | .tag_name' <<<"$release_json")"
           [[ "$rules_data_release" =~ ^[0-9]{12}$ ]]
-          jq -e '{
-            tag: .tag_name,
-            sha256: (.assets | map(select(.name == "geoip.dat" or .name == "geosite.dat")) |
-              sort_by(.name) | map({key: .name, value: (.digest | ltrimstr("sha256:"))}) | from_entries)
-          }' <<<"$release_json" > work/release.json
+          jq -e '
+            if .draft != false or .prerelease != false then error("expected published release") else . end |
+            (.assets | map(select(.name == "geoip.dat" or .name == "geosite.dat"))) as $assets |
+            if ($assets | length) != 2 or ($assets | map(.name) | sort) != ["geoip.dat", "geosite.dat"] then
+              error("expected exact geoip.dat and geosite.dat assets")
+            elif any($assets[]; .state != "uploaded" or ((.digest // "") | test("\\Asha256:[a-f0-9]{64}\\z") | not)) then
+              error("missing upload or invalid SHA-256")
+            else
+              {tag: .tag_name, sha256: ($assets | sort_by(.name) | map({key: .name, value: (.digest | ltrimstr("sha256:"))}) | from_entries)}
+            end
+          ' <<<"$release_json" > work/release.json
           for name in geosite.dat geoip.dat; do
             local_name="geo_${name#geo}"
             url="https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/${rules_data_release}/${name}"

@@ -1,7 +1,8 @@
 package policy
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,37 +54,6 @@ func TestRuleSetsCoverRoutesOnce(t *testing.T) {
 	}
 }
 
-func TestValidatePolicyPriorityRequiresSourceOrderAndPort123(t *testing.T) {
-	policy := Map{
-		Precedence: []string{
-			"global-ipv6-reject", "custom-reject", "custom-direct", "custom-proxy",
-			"upstream-reject-domain", "upstream-direct-domain", "upstream-proxy-domain",
-			"upstream-reject-ip", "upstream-direct-ip", "upstream-proxy-ip",
-			"upstream-direct-port", "default-proxy",
-		},
-		ActionPriority:        []string{"reject", "direct", "proxy"},
-		DestinationPortDirect: []uint16{123},
-	}
-	if err := validatePolicyPriority(policy); err != nil {
-		t.Fatalf("validatePolicyPriority() rejected the required policy: %v", err)
-	}
-
-	policy.ActionPriority = []string{"reject,direct,proxy"}
-	if validatePolicyPriority(policy) == nil {
-		t.Fatal("accepted a single joined priority string")
-	}
-	policy.ActionPriority = []string{"reject", "direct", "proxy"}
-	policy.DestinationPortDirect = []uint16{53}
-	if validatePolicyPriority(policy) == nil {
-		t.Fatal("accepted wrong destination port")
-	}
-	policy.DestinationPortDirect = []uint16{123}
-	policy.Precedence[3], policy.Precedence[4] = policy.Precedence[4], policy.Precedence[3]
-	if err := validatePolicyPriority(policy); err == nil {
-		t.Fatal("validatePolicyPriority() accepted upstream reject ahead of custom proxy")
-	}
-}
-
 func TestDownloadMappings(t *testing.T) {
 	const src = "URL:https://cdn.jsdelivr.net/gh/Aethersailor/Custom_OpenClash_Rules@main/rule/Custom_Direct_Domain.mrs"
 	for _, tc := range []struct {
@@ -126,13 +96,13 @@ func TestReadStrictPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "policy.json")
-	var fields map[string]json.RawMessage
+	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(data, &fields); err != nil {
 		t.Fatal(err)
 	}
 	for key, raw := range fields {
 		delete(fields, key)
-		incomplete, err := json.Marshal(fields)
+		incomplete, err := json.Marshal(fields, json.Deterministic(true))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -146,8 +116,8 @@ func TestReadStrictPolicy(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, from, to string }{
 		{"unknown", "{", `{"stale":true,`},
-		{"duplicate", "{", `{"schema_version":1,`},
-		{"invalid precedence", "custom-direct", "upstream-direct"},
+		{"duplicate", "{", `{"schema_version":2,`},
+		{"obsolete schema", `"schema_version": 2`, `"schema_version": 1`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := strings.Replace(string(data), tc.from, tc.to, 1)

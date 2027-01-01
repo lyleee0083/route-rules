@@ -1,6 +1,6 @@
 # Upstream index and action mapping
 
-The [policy map](aether_sailor_policy_map.json) assigns actions independently of provider target groups. The importer and review tools share a [strict reader](../internal/policy/map.go) that checks [runtime precedence](../docs/runtime_configuration.md#route-order-and-domain-association), download origins and schema. See the [source notice](../upstream_notice.md) for approved origins and licenses.
+The [policy map](aether_sailor_policy_map.json) assigns actions independently of provider target groups. The importer and review tools share a [strict reader](../internal/policy/map.go) that checks action mappings, port ranges, download origins and schema, while [policy order](../internal/policy/order.go) defines runtime precedence. See the [source notice](../upstream_notice.md) for approved origins and licenses.
 
 ## Index changes
 

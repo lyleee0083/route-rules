@@ -1,6 +1,7 @@
 package adblock
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -97,10 +98,8 @@ func ruleMatches(rule ruleset.Rule, domain string) bool {
 		return matched
 	}
 	if domain != "" {
-		for _, value := range rule.Domain {
-			if domain == value {
-				return true
-			}
+		if slices.Contains(rule.Domain, domain) {
+			return true
 		}
 		for _, value := range rule.DomainSuffix {
 			if domain == value || strings.HasSuffix(domain, "."+value) {

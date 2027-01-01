@@ -129,7 +129,7 @@ func TestExcludePrefixes(t *testing.T) {
 	if !maps.Equal(before, higher["ip_cidr"]) {
 		t.Fatal("changed the higher-priority group")
 	}
-	for i := 0; i < 256; i++ {
+	for i := range 256 {
 		ip := netip.AddrFrom4([4]byte{192, 0, 2, byte(i)})
 		matches := 0
 		for raw := range s["ip_cidr"] {
@@ -171,7 +171,7 @@ func TestExcludeIPv4Extremes(t *testing.T) {
 func TestPortSubtractionPreservesCoverage(t *testing.T) {
 	s, higher := NewSets(), NewSets()
 	for _, kind := range []string{"port", "source_port"} {
-		for _, span := range []string{"1:200", "180:500", "500:65535", "1:2"} {
+		for _, span := range []string{"1:200", "180:500", "501:600", "601:65535", "1:2"} {
 			s.Add(kind+"_range", span)
 		}
 		s.Add(kind, "123")

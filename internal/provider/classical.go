@@ -36,7 +36,11 @@ func AddClassicalYAML(path string, destination ruleset.Sets) error {
 	}
 	payload, rows, total := false, 0, -1
 	for lineNumber, raw := range strings.Split(string(data), "\n") {
-		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSuffix(raw, "\r"), "\ufeff"))
+		raw = strings.TrimSuffix(raw, "\r")
+		if lineNumber == 0 {
+			raw = strings.TrimPrefix(raw, "\ufeff")
+		}
+		line := strings.TrimSpace(raw)
 		if count, ok := strings.CutPrefix(line, "# TOTAL:"); ok {
 			if payload || total != -1 {
 				return fmt.Errorf("line %d: unexpected TOTAL header", lineNumber+1)
@@ -111,7 +115,7 @@ func AddClassicalYAML(path string, destination ruleset.Sets) error {
 }
 
 func addPortValue(destination ruleset.Sets, kind, value string) error {
-	for _, part := range strings.Split(value, ",") {
+	for part := range strings.SplitSeq(value, ",") {
 		matcher := kind
 		if strings.Contains(part, "-") {
 			matcher += "_range"

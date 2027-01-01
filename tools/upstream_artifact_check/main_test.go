@@ -123,7 +123,7 @@ func TestValidateArtifactRejectsOversizedFile(t *testing.T) {
 
 func TestValidateArtifactRejectsOversizedTotal(t *testing.T) {
 	root := makeArtifact(t)
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		path := filepath.Join(root, "data", "large-"+strconv.Itoa(i)+".bin")
 		file, err := os.Create(path)
 		if err != nil {

@@ -114,7 +114,7 @@ func verifyToolReleases(client *http.Client, base, token string, versions, diges
 		name, repo, tag, asset string
 	}{
 		{"sing-box", "SagerNet/sing-box", "v" + versions["sing-box"], "sing-box-" + versions["sing-box"] + "-linux-amd64.tar.gz"},
-		{"mihomo", "MetaCubeX/mihomo", "Prerelease-Alpha", "mihomo-linux-amd64-compatible-" + versions["mihomo"] + ".gz"},
+		{"mihomo", "MetaCubeX/mihomo", "Prerelease-Alpha", "mihomo-linux-amd64-" + versions["mihomo"] + ".gz"},
 	} {
 		var release struct {
 			Tag        string `json:"tag_name"`
@@ -135,9 +135,9 @@ func verifyToolReleases(client *http.Client, base, token string, versions, diges
 		}
 		count, alphaCandidates := 0, 0
 		for _, asset := range release.Assets {
-			version, compatible := strings.CutPrefix(asset.Name, "mihomo-linux-amd64-compatible-")
+			version, standard := strings.CutPrefix(asset.Name, "mihomo-linux-amd64-")
 			version, gzip := strings.CutSuffix(version, ".gz")
-			if tool.name == "mihomo" && compatible && gzip && provenance.MihomoAlpha(version) {
+			if tool.name == "mihomo" && standard && gzip && provenance.MihomoAlpha(version) {
 				alphaCandidates++
 			}
 			if asset.Name == tool.asset {
@@ -151,7 +151,7 @@ func verifyToolReleases(client *http.Client, base, token string, versions, diges
 			return fmt.Errorf("%s: recorded release asset is unavailable or ambiguous; refresh the snapshot", tool.name)
 		}
 		if tool.name == "mihomo" && alphaCandidates != 1 {
-			return fmt.Errorf("mihomo: ambiguous compatible Alpha assets")
+			return fmt.Errorf("mihomo: ambiguous Linux AMD64 Alpha assets")
 		}
 	}
 	return nil
@@ -241,9 +241,10 @@ func verifyRelease(client *http.Client, base, token, dataDir string) error {
 		return fmt.Errorf("invalid release record")
 	}
 	var release struct {
-		Tag    string `json:"tag_name"`
-		Draft  bool   `json:"draft"`
-		Assets []struct {
+		Tag        string `json:"tag_name"`
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
+		Assets     []struct {
 			Name   string `json:"name"`
 			State  string `json:"state"`
 			Digest string `json:"digest"`
@@ -253,7 +254,7 @@ func verifyRelease(client *http.Client, base, token, dataDir string) error {
 	if err := getMetadata(client, endpoint, token, &release); err != nil {
 		return err
 	}
-	if release.Tag != record.Tag || release.Draft {
+	if release.Tag != record.Tag || release.Draft || release.Prerelease {
 		return fmt.Errorf("unexpected release")
 	}
 	for name, local := range map[string]string{"geoip.dat": "geo_ip.dat", "geosite.dat": "geo_site.dat"} {

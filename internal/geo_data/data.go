@@ -3,8 +3,8 @@ package geodata
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -74,7 +74,7 @@ func Load(dir string, p policy.Map) (*Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := jsonv2.Unmarshal(metadata, &d.Release, jsonv2.RejectUnknownMembers(true)); err != nil {
+	if err := json.Unmarshal(metadata, &d.Release, json.RejectUnknownMembers(true)); err != nil {
 		return nil, err
 	}
 	if !regexp.MustCompile(`^[0-9]{12}$`).MatchString(d.Release.Tag) || len(d.Release.SHA256) != 2 {
@@ -110,7 +110,7 @@ func Load(dir string, p policy.Map) (*Data, error) {
 		s.Count = len(canonical)
 		s.SHA256 = fmt.Sprintf("%x", sha256.Sum256(b))
 	}
-	b, err := json.MarshalIndent(d, "", "  ")
+	b, err := json.Marshal(d, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return nil, err
 	}

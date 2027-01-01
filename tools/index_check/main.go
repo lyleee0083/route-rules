@@ -2,16 +2,16 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"crypto/sha256"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -117,7 +117,11 @@ func parseIndex(path string) ([]entry, error) {
 	inCustom := false
 	scanner := bufio.NewScanner(file)
 	for lineNumber := 1; scanner.Scan(); lineNumber++ {
-		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), "\ufeff"))
+		raw := scanner.Text()
+		if lineNumber == 1 {
+			raw = strings.TrimPrefix(raw, "\ufeff")
+		}
+		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -149,11 +153,11 @@ func normalizeSource(raw string) string {
 		parts = parts[:len(parts)-1] // remote refresh interval is not semantic
 	}
 	source = strings.TrimSpace(strings.Join(parts, ","))
-	if strings.HasPrefix(source, "[]GEOSITE,") {
-		return "GEOSITE:" + strings.TrimSpace(strings.TrimPrefix(source, "[]GEOSITE,"))
+	if after, ok := strings.CutPrefix(source, "[]GEOSITE,"); ok {
+		return "GEOSITE:" + strings.TrimSpace(after)
 	}
-	if strings.HasPrefix(source, "[]GEOIP,") {
-		value := strings.TrimSpace(strings.TrimPrefix(source, "[]GEOIP,"))
+	if after, ok := strings.CutPrefix(source, "[]GEOIP,"); ok {
+		value := strings.TrimSpace(after)
 		if category, option, ok := strings.Cut(value, ","); ok && strings.TrimSpace(option) == "no-resolve" {
 			value = category
 		}
@@ -183,7 +187,7 @@ func loadManifest(path string) ([]entry, error) {
 		return nil, err
 	}
 	var value manifest
-	if err := jsonv2.Unmarshal(data, &value, jsonv2.RejectUnknownMembers(true)); err != nil {
+	if err := json.Unmarshal(data, &value, json.RejectUnknownMembers(true)); err != nil {
 		return nil, err
 	}
 	if value.SchemaVersion != 1 || value.Entries == nil {
@@ -242,11 +246,11 @@ func countEntries(entries []entry) map[entry]int {
 }
 
 func sortEntries(entries []entry) {
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Source == entries[j].Source {
-			return entries[i].Target < entries[j].Target
+	slices.SortFunc(entries, func(a, b entry) int {
+		if c := cmp.Compare(a.Source, b.Source); c != 0 {
+			return c
 		}
-		return entries[i].Source < entries[j].Source
+		return cmp.Compare(a.Target, b.Target)
 	})
 }
 
@@ -311,7 +315,7 @@ func writeManifest(path string, entries []entry) error {
 		return errors.New("refusing to write an empty baseline")
 	}
 	sortEntries(entries)
-	data, err := json.MarshalIndent(manifest{SchemaVersion: 1, Entries: entries}, "", "  ")
+	data, err := json.Marshal(manifest{SchemaVersion: 1, Entries: entries}, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}

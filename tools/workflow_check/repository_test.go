@@ -1,10 +1,14 @@
 package workflowcheck
 
 import (
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -41,7 +45,7 @@ func TestBuildTriggersAndPermissions(t *testing.T) {
 		}
 	}
 	pin := regexp.MustCompile(`^uses: actions/[a-z-]+@[a-f0-9]{40}(?: |$)`)
-	for _, line := range strings.Split(workflow, "\n") {
+	for line := range strings.SplitSeq(workflow, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "uses:") && !pin.MatchString(line) {
 			t.Errorf("unverified action pin: %s", line)
@@ -49,7 +53,7 @@ func TestBuildTriggersAndPermissions(t *testing.T) {
 	}
 	_, publisher, _ := strings.Cut(workflow, "\n  commit-upstream:\n")
 	publisher, build, _ := strings.Cut(publisher, "\n  build:\n")
-	for _, line := range strings.Split(build, "\n") {
+	for line := range strings.SplitSeq(build, "\n") {
 		if strings.Contains(line, "GH_TOKEN:") && !strings.Contains(line, "github.event_name != 'pull_request'") {
 			t.Error("the PR build must not pass credentials to repository commands")
 		}
@@ -104,5 +108,33 @@ func TestRuntimeOutputGuards(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "dist", "fresh")); !os.IsNotExist(err) {
 		t.Fatal("failed rule_sets preflight created artifact directory")
+	}
+}
+
+func TestNoLegacyGoImports(t *testing.T) {
+	fset := token.NewFileSet()
+	for _, dir := range []string{"../../cmd", "../../internal", "../../tools"} {
+		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") {
+				return err
+			}
+			file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+			if err != nil {
+				return err
+			}
+			for _, spec := range file.Imports {
+				imp, err := strconv.Unquote(spec.Path.Value)
+				if err != nil {
+					return err
+				}
+				if imp == "encoding/json" || imp == "sort" {
+					t.Errorf("%s imports legacy standard library package %q", path, imp)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

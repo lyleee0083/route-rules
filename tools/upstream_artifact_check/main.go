@@ -116,8 +116,7 @@ func validateArtifact(root string) error {
 }
 
 func checkPath(relative string, caseFoldedPaths map[string]string) error {
-	parts := strings.Split(relative, "/")
-	for _, part := range parts {
+	for part := range strings.SplitSeq(relative, "/") {
 		if part == "." || part == ".." || strings.HasSuffix(part, ".") || !safePathComponent.MatchString(part) {
 			return fmt.Errorf("artifact contains an unsafe path: %q", relative)
 		}

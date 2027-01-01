@@ -3,7 +3,7 @@ package geodata
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,7 +34,7 @@ func fixture(t *testing.T, site, ip string) string {
 		canonical := map[string]string{"geo_site.dat": "geosite.dat", "geo_ip.dat": "geoip.dat"}[name]
 		r.SHA256[canonical] = fmt.Sprintf("%x", sha256.Sum256([]byte(v)))
 	}
-	b, err := json.Marshal(r)
+	b, err := json.Marshal(r, json.Deterministic(true))
 	if err != nil {
 		t.Fatal(err)
 	}

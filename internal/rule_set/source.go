@@ -2,13 +2,13 @@
 package ruleset
 
 import (
-	jsonv1 "encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,8 +26,7 @@ func CompilerVersion(compiler string) (int, error) {
 	cmd.Stdin = strings.NewReader(`{"version":1,"rules":[{"port":123}]}`)
 	data, err := cmd.Output()
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			if msg := strings.TrimSpace(string(exitErr.Stderr)); msg != "" {
 				return 0, fmt.Errorf("probe sing-box rule-set format: %w (%s)", err, msg)
 			}
@@ -66,7 +65,7 @@ type Rule struct {
 	Type            string         `json:"type,omitempty"`
 	Mode            string         `json:"mode,omitempty"`
 	Rules           []Rule         `json:"rules,omitempty"`
-	Invert          bool           `json:"invert,omitempty"`
+	Invert          bool           `json:"invert,omitzero"`
 	Domain          values[string] `json:"domain,omitempty"`
 	DomainSuffix    values[string] `json:"domain_suffix,omitempty"`
 	DomainKeyword   values[string] `json:"domain_keyword,omitempty"`
@@ -82,6 +81,9 @@ type Rule struct {
 type values[T string | uint16] []T
 
 func (v *values[T]) UnmarshalJSON(data []byte) error {
+	if len(data) == 0 {
+		return errors.New("empty matcher value")
+	}
 	var list []T
 	if data[0] == '[' {
 		if err := json.Unmarshal(data, &list); err != nil {
@@ -98,10 +100,8 @@ func (v *values[T]) UnmarshalJSON(data []byte) error {
 		return errors.New("empty matcher list")
 	}
 	var zero T
-	for _, item := range list {
-		if item == zero {
-			return errors.New("null, empty or zero matcher")
-		}
+	if slices.Contains(list, zero) {
+		return errors.New("null, empty or zero matcher")
 	}
 	*v = list
 	return nil
@@ -186,7 +186,7 @@ func (doc Document) Encode() ([]byte, error) {
 	if err := doc.Validate(); err != nil {
 		return nil, err
 	}
-	encoded, err := jsonv1.MarshalIndent(doc, "", "  ")
+	encoded, err := json.Marshal(doc, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return nil, err
 	}

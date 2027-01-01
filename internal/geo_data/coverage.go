@@ -91,8 +91,8 @@ func applyBoundaries(selected []*Selection, exclusions map[string][]string) erro
 	byName := map[string]*Selection{}
 	for _, s := range selected {
 		s.Raw = s.Items
-		if strings.HasPrefix(s.Source, "GEOSITE:") {
-			byName[strings.TrimPrefix(s.Source, "GEOSITE:")] = s
+		if after, ok := strings.CutPrefix(s.Source, "GEOSITE:"); ok {
+			byName[after] = s
 		}
 	}
 	// Validate the entire graph before subtracting from immutable inputs.
