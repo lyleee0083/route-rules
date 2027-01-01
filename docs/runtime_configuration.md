@@ -18,7 +18,7 @@ The template enables Mihomo's TUN listener with `auto-route: true`, `strict-rout
 
 When Mihomo stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not modify the physical adapter's original DNS setting.
 
-The DNS module enables `cache-algorithm: arc` (which serves stale entries while refreshing asynchronously) with `cache-max-size: 65535`, `ipv6: false` (answering intercepted `AAAA` queries locally with an empty `NOERROR` response), and `enhanced-mode: normal`. It uses AliDNS DoH (`https://223.5.5.5/dns-query#disable-ipv6=true`) directly without a proxy detour and Cloudflare DoH (`https://1.1.1.1/dns-query#PROXY&disable-ipv6=true`) through `PROXY`.
+The DNS module uses Mihomo's default cache (which serves stale entries while refreshing asynchronously) with `cache-max-size: 65535`, `ipv6: false` (answering intercepted `AAAA` queries locally with an empty `NOERROR` response), and `enhanced-mode: normal` (no fake-ip and no reverse IP-to-domain mapping). It uses AliDNS DoH (`https://223.5.5.5/dns-query#disable-ipv6=true`) directly without a proxy detour and Cloudflare DoH (`https://1.1.1.1/dns-query#PROXY&disable-ipv6=true`) through `PROXY`.
 
 Remaining DNS queries stop at the first matching entry in `dns.nameserver-policy`:
 

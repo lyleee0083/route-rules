@@ -112,7 +112,6 @@ type runtimeConfig struct {
 		Enable                bool                 `yaml:"enable"`
 		IPv6                  bool                 `yaml:"ipv6"`
 		EnhancedMode          string               `yaml:"enhanced-mode"`
-		CacheAlgorithm        string               `yaml:"cache-algorithm"`
 		CacheMaxSize          int                  `yaml:"cache-max-size"`
 		DefaultNameserver     []string             `yaml:"default-nameserver"`
 		DirectNameserver      []string             `yaml:"direct-nameserver"`
@@ -262,8 +261,8 @@ func checkRuntime(config runtimeConfig) error {
 	if !dns.Enable || dns.IPv6 || dns.EnhancedMode != "normal" {
 		return errors.New("dns must be enabled with ipv6: false and enhanced-mode: normal")
 	}
-	if dns.CacheAlgorithm != "arc" || dns.CacheMaxSize != 65535 {
-		return errors.New("dns cache must use arc algorithm with cache-max-size 65535")
+	if dns.CacheMaxSize != 65535 {
+		return errors.New("dns cache must use cache-max-size 65535")
 	}
 	if !slices.Equal(dns.DefaultNameserver, []string{alidnsURL}) ||
 		!slices.Equal(dns.DirectNameserver, []string{alidnsURL}) ||
