@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -311,7 +312,7 @@ func validDomain(value string) bool {
 	if value == "" || len(value) > 253 {
 		return false
 	}
-	for _, label := range strings.Split(value, ".") {
+	for label := range strings.SplitSeq(value, ".") {
 		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
 		}
@@ -388,18 +389,20 @@ func (r *Report) recordsSummary(records []Record) {
 	}
 }
 
+func encodeLine(encoder *json.Encoder, records []Record, i int) error {
+	if i > 0 && compareRecords(records[i-1], records[i]) >= 0 {
+		return fmt.Errorf("record line %d is duplicated or out of order", i+1)
+	}
+	return encoder.Encode(records[i])
+}
+
 func EncodeJSONL(records []Record) ([]byte, error) {
 	var output bytes.Buffer
-	for i, record := range records {
-		if i > 0 && compareRecords(records[i-1], record) >= 0 {
-			return nil, fmt.Errorf("record line %d is duplicated or out of order", i+1)
-		}
-		encoded, err := json.Marshal(record)
-		if err != nil {
+	encoder := json.NewEncoder(&output)
+	for i := range records {
+		if err := encodeLine(encoder, records, i); err != nil {
 			return nil, err
 		}
-		output.Write(encoded)
-		output.WriteByte('\n')
 	}
 	return output.Bytes(), nil
 }
@@ -408,31 +411,31 @@ func DecodeJSONL(data []byte) ([]Record, error) {
 	if len(data) == 0 || !utf8.Valid(data) {
 		return nil, errors.New("empty or invalid UTF-8 record")
 	}
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
-	var records []Record
-	for line := 1; scanner.Scan(); line++ {
-		if len(scanner.Bytes()) == 0 {
-			return nil, fmt.Errorf("record line %d is empty", line)
+	// Bound the initial allocation even for input consisting only of newlines.
+	records := make([]Record, 0, min(bytes.Count(data, []byte{'\n'}), len(data)/64))
+	var canonical bytes.Buffer
+	encoder := json.NewEncoder(&canonical)
+	for line := range bytes.Lines(data) {
+		i := len(records)
+		if len(line) > 2*1024*1024 {
+			return nil, fmt.Errorf("record line %d is too long", i+1)
 		}
 		var record Record
-		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
-			return nil, fmt.Errorf("record line %d: %w", line, err)
+		if err := jsonv2.Unmarshal(line, &record); err != nil {
+			return nil, fmt.Errorf("record line %d: %w", i+1, err)
 		}
 		if err := validateRecord(record); err != nil {
-			return nil, fmt.Errorf("record line %d: %w", line, err)
+			return nil, fmt.Errorf("record line %d: %w", i+1, err)
 		}
 		records = append(records, record)
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	canonical, err := EncodeJSONL(records)
-	if err != nil {
-		return nil, err
-	}
-	if !bytes.Equal(data, canonical) {
-		return nil, errors.New("record is not canonical JSONL")
+		// Compare one complete line, including its LF, without rebuilding the file.
+		canonical.Reset()
+		if err := encodeLine(encoder, records, i); err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(line, canonical.Bytes()) {
+			return nil, fmt.Errorf("record line %d is not canonical JSONL", i+1)
+		}
 	}
 	return records, nil
 }

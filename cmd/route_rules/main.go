@@ -7,10 +7,8 @@ import (
 	"flag"
 	"fmt"
 	"maps"
-	"net/netip"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/lyleee0083/route-rules/internal/ad_block"
@@ -101,7 +99,7 @@ func generate(inputPath string, paths []string, rulesOutputDir, clangPrimaryPath
 	stats.directValues = groups["upstream-direct"].Count()
 	stats.proxyValues = groups["upstream-proxy"].Count()
 
-	// DNS and routing share the same domain file for each action.
+	// Generate each set once, including domain sets shared with DNS.
 	for _, spec := range policy.RuleSets() {
 		set := make(ruleset.Sets)
 		for _, kind := range spec.Family.Matchers {
@@ -133,7 +131,11 @@ func readAdblockRecords(paths ...string) ([]adblock.Record, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parse upstream source %s: %w", path, err)
 		}
-		records = append(records, parsed...)
+		if len(records) == 0 {
+			records = parsed
+		} else {
+			records = append(records, parsed...)
+		}
 	}
 	return records, nil
 }
@@ -260,24 +262,10 @@ func mergeRules(custom []inputRule, records []adblock.Record, direct, proxy rule
 
 func withoutCovered(candidate, higher ruleset.Sets, domains adblock.Layers) ruleset.Sets {
 	result := ruleset.NewSets()
-	var blockers []netip.Prefix
-	if len(candidate["ip_cidr"]) > 0 {
-		for raw := range higher["ip_cidr"] {
-			if prefix, err := netip.ParsePrefix(raw); err == nil {
-				blockers = append(blockers, prefix.Masked())
-			}
-		}
-	}
 	for typeName, values := range candidate {
 		switch typeName {
-		case "port", "source_port", "port_range", "source_port_range":
+		case "ip_cidr", "port", "source_port", "port_range", "source_port_range":
 			maps.Copy(result[typeName], values)
-		case "ip_cidr":
-			for value := range values {
-				for _, remainder := range subtractCoveredIPCIDR(value, blockers) {
-					result.Add(typeName, remainder)
-				}
-			}
 		default:
 			for value := range values {
 				if !higher.Covers(typeName, value) && !domains.Covers(typeName, value) {
@@ -286,67 +274,8 @@ func withoutCovered(candidate, higher ruleset.Sets, domains adblock.Layers) rule
 			}
 		}
 	}
+	result.ExcludePrefixes(higher)
 	result.ExcludePorts("port", higher)
 	result.ExcludePorts("source_port", higher)
 	return result
-}
-
-func subtractCoveredIPCIDR(value string, blockers []netip.Prefix) []string {
-	base, err := netip.ParsePrefix(value)
-	if err != nil {
-		return nil
-	}
-	remaining := []netip.Prefix{base.Masked()}
-	for _, blocked := range blockers {
-		if !base.Overlaps(blocked) {
-			continue
-		}
-		var next []netip.Prefix
-		for _, current := range remaining {
-			next = append(next, subtractPrefix(current, blocked)...)
-		}
-		remaining = next
-		if len(remaining) == 0 {
-			return nil
-		}
-	}
-	result := make([]string, 0, len(remaining))
-	for _, prefix := range remaining {
-		result = append(result, prefix.String())
-	}
-	sort.Strings(result)
-	return result
-}
-
-func subtractPrefix(candidate, blocked netip.Prefix) []netip.Prefix {
-	candidate = candidate.Masked()
-	blocked = blocked.Masked()
-	if !candidate.Overlaps(blocked) {
-		return []netip.Prefix{candidate}
-	}
-	if blocked.Bits() <= candidate.Bits() && blocked.Contains(candidate.Addr()) {
-		return nil
-	}
-	if candidate.Bits() >= candidate.Addr().BitLen() {
-		return nil
-	}
-
-	left, right := splitPrefix(candidate)
-	return append(subtractPrefix(left, blocked), subtractPrefix(right, blocked)...)
-}
-
-func splitPrefix(prefix netip.Prefix) (netip.Prefix, netip.Prefix) {
-	childBits := prefix.Bits() + 1
-	leftAddress := prefix.Masked().Addr()
-	var rightAddress netip.Addr
-	if leftAddress.Is4() {
-		raw := leftAddress.As4()
-		raw[prefix.Bits()/8] |= byte(1 << (7 - prefix.Bits()%8))
-		rightAddress = netip.AddrFrom4(raw)
-	} else {
-		raw := leftAddress.As16()
-		raw[prefix.Bits()/8] |= byte(1 << (7 - prefix.Bits()%8))
-		rightAddress = netip.AddrFrom16(raw)
-	}
-	return netip.PrefixFrom(leftAddress, childBits).Masked(), netip.PrefixFrom(rightAddress, childBits).Masked()
 }

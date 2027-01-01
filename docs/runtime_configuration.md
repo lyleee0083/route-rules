@@ -18,11 +18,13 @@ The build requires one TUN inbound with both template addresses, `172.19.0.1/30`
 
 When sing-box stops, its TUN interface closes and the TUN interface DNS setting is withdrawn. The template does not change the physical adapter's original DNS setting.
 
-The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudflare DoH (`dns-cloudflare`) through `PROXY`. Its first rule answers `AAAA` queries locally with an empty `NOERROR` response (`predefined`), avoiding upstream `AAAA` lookups and IPv6 fallback delays while destination IPv6 traffic is rejected. Remaining DNS queries evaluate custom reject, custom direct and custom proxy before upstream reject, upstream direct and upstream proxy. It stops at the first matching domain rule. Reject rules return `REFUSED` without forwarding the query. Direct domains use AliDNS. Proxy and unmatched domains use Cloudflare, which is also the DNS final server.
+The DNS module uses AliDNS DoH (`dns-alidns`) without a proxy detour and Cloudflare DoH (`dns-cloudflare`) through `PROXY`. Its first rule answers `AAAA` queries locally with an empty `NOERROR` response (`predefined`), avoiding upstream `AAAA` lookups and IPv6 fallback delays while destination IPv6 traffic is rejected.
+
+Remaining queries stop at the first matching domain rule. Custom reject, direct and proxy precede upstream reject and direct. Reject rules return `REFUSED` without forwarding the query. Direct domains use AliDNS. Custom proxy domains use Cloudflare even when they also match an upstream reject or direct rule. Both upstream proxy domains and unmatched names use Cloudflare through `dns.final`, so DNS skips the last proxy lookup. Keep this equivalence in mind when changing the final resolver in a local copy.
 
 ## Route order and domain association
 
-Each entry in `route.rule_set` declares one local `<source>_<action>_<kind>.srs` file. Both `dns.rules` and `route.rules` reference the same `*-domain` tags. Only connection rules reference `*-ip` and `*-port`. Tags retain their hyphens. Only nonempty sets have files and tags.
+Each entry in `route.rule_set` declares one local `<source>_<action>_<kind>.srs` file. DNS reuses the connection domain sets except for `upstream-proxy-domain`. Only connection rules reference that tag, `*-ip` and `*-port`. Tags retain their hyphens. Only nonempty sets have files and tags.
 
 The first matching connection policy wins.
 
@@ -34,6 +36,8 @@ The first matching connection policy wins.
 6. Send remaining connections to `PROXY` via `route.final`.
 
 An upstream filter exception skips the corresponding rejection. It does not select a DNS resolver or outbound. For example, an exempt child of a blocked suffix may match a direct domain, a proxy domain or a later IP rule. An exempt IP cannot cancel a domain rejection that already matched.
+
+Some [reviewed GeoSite boundaries](../upstream/README.md#loyalsoldier-release-and-policy) leave proxy services under broad direct suffixes. The [custom rules](../custom/rules.json) send Apple TV+ and Copilot through `PROXY` before those suffixes apply. For example, `tv.apple.com` and `copilot.microsoft.com` include their subdomains. The Apple TV+ host `hls.itunes.apple.com` is an exact match. Other hosts such as `music.apple.com` and `www.microsoft.com` keep their direct routes.
 
 DNS reverse mapping and sniffing can associate a domain with an IP connection. When the domain is available, an upstream proxy domain such as `github.com` wins over an upstream direct IP even on port 22. Without a matching domain, an upstream proxy IP still wins over an upstream direct port. A custom reject IP can block a custom direct domain. A custom proxy can override an upstream reject.
 

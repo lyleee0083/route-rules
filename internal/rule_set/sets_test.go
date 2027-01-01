@@ -1,6 +1,8 @@
 package ruleset
 
 import (
+	"maps"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -108,6 +110,61 @@ func TestCompactPreservesDomainBoundaries(t *testing.T) {
 				t.Errorf("missing %s %q", k, v)
 			}
 		}
+	}
+}
+
+func TestExcludePrefixes(t *testing.T) {
+	s, higher := NewSets(), NewSets()
+	for _, raw := range []string{"192.0.2.0/26", "192.0.2.64/26", "192.0.2.128/25", "192.0.2.192/26"} {
+		s.Add("ip_cidr", raw)
+	}
+	for _, raw := range []string{
+		"192.0.1.255/32", "192.0.2.0/25", "192.0.2.1/32", "192.0.2.128/32",
+		"192.0.2.160/27", "192.0.2.255/32", "192.0.3.0/24",
+	} {
+		higher.Add("ip_cidr", raw)
+	}
+	before := maps.Clone(higher["ip_cidr"])
+	s.ExcludePrefixes(higher)
+	if !maps.Equal(before, higher["ip_cidr"]) {
+		t.Fatal("changed the higher-priority group")
+	}
+	for i := 0; i < 256; i++ {
+		ip := netip.AddrFrom4([4]byte{192, 0, 2, byte(i)})
+		matches := 0
+		for raw := range s["ip_cidr"] {
+			if netip.MustParsePrefix(raw).Contains(ip) {
+				matches++
+			}
+		}
+		want := i > 128 && i < 255 && (i < 160 || i >= 192)
+		if matches > 1 || (matches == 1) != want {
+			t.Fatalf("%s matched %d times, want coverage %v", ip, matches, want)
+		}
+	}
+}
+
+func TestExcludeIPv4Extremes(t *testing.T) {
+	s, higher := NewSets(), NewSets()
+	s.Add("ip_cidr", "0.0.0.0/0")
+	higher.Add("ip_cidr", "0.0.0.0/32")
+	higher.Add("ip_cidr", "255.255.255.255/32")
+	s.ExcludePrefixes(higher)
+	var count uint64
+	for raw := range s["ip_cidr"] {
+		p := netip.MustParsePrefix(raw)
+		if p.Contains(netip.IPv4Unspecified()) || p.Contains(netip.MustParseAddr("255.255.255.255")) {
+			t.Fatalf("retained an excluded address in %s", raw)
+		}
+		count += 1 << (32 - p.Bits())
+	}
+	if count != 1<<32-2 {
+		t.Fatalf("retained %d addresses", count)
+	}
+	higher.Add("ip_cidr", "0.0.0.0/0")
+	s.ExcludePrefixes(higher)
+	if s.Count() != 0 {
+		t.Fatal("a /0 must cover every candidate")
 	}
 }
 

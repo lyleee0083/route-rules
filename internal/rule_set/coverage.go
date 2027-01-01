@@ -106,21 +106,67 @@ func (s Sets) Compact() {
 	}
 }
 
-func (s Sets) compactPrefixes() {
+func (s Sets) disjointPrefixes() []netip.Prefix {
 	// Masked prefixes sort parents before children. Overlapping CIDRs nest.
 	prefixes := make([]netip.Prefix, 0, len(s["ip_cidr"]))
 	for raw := range s["ip_cidr"] {
 		prefixes = append(prefixes, netip.MustParsePrefix(raw))
 	}
 	slices.SortFunc(prefixes, netip.Prefix.Compare)
-	var parent netip.Prefix
+	disjoint := prefixes[:0]
 	for _, prefix := range prefixes {
-		if parent.Contains(prefix.Addr()) {
-			delete(s["ip_cidr"], prefix.String())
-		} else {
-			parent = prefix
+		if len(disjoint) == 0 || !disjoint[len(disjoint)-1].Contains(prefix.Addr()) {
+			disjoint = append(disjoint, prefix)
 		}
 	}
+	return disjoint
+}
+
+func (s Sets) compactPrefixes() {
+	prefixes := s.disjointPrefixes()
+	if len(prefixes) == len(s["ip_cidr"]) {
+		return
+	}
+	clear(s["ip_cidr"])
+	for _, prefix := range prefixes {
+		s.Add("ip_cidr", prefix.String())
+	}
+}
+
+// ExcludePrefixes walks both IPv4 lists in address order. Nested input
+// prefixes cannot contribute any addresses beyond their parent.
+func (s Sets) ExcludePrefixes(higher Sets) {
+	if len(s["ip_cidr"]) == 0 || len(higher["ip_cidr"]) == 0 {
+		return
+	}
+	candidates, blockers := s.disjointPrefixes(), higher.disjointPrefixes()
+	clear(s["ip_cidr"])
+	for _, prefix := range candidates {
+		blockers = s.addUnblocked(prefix, blockers)
+	}
+}
+
+// Keep a covering blocker for later siblings. Only a strictly smaller
+// blocker inside the candidate requires splitting it into two children.
+func (s Sets) addUnblocked(prefix netip.Prefix, blockers []netip.Prefix) []netip.Prefix {
+	for len(blockers) > 0 && blockers[0].Addr().Less(prefix.Addr()) {
+		if blockers[0].Contains(prefix.Addr()) {
+			return blockers
+		}
+		blockers = blockers[1:]
+	}
+	if len(blockers) == 0 || !prefix.Contains(blockers[0].Addr()) {
+		s.Add("ip_cidr", prefix.String())
+		return blockers
+	}
+	if blockers[0].Bits() <= prefix.Bits() {
+		return blockers
+	}
+	bit := prefix.Bits()
+	right := prefix.Addr().As4()
+	right[bit/8] |= 1 << (7 - bit%8)
+	blockers = s.addUnblocked(netip.PrefixFrom(prefix.Addr(), bit+1), blockers)
+	return s.addUnblocked(netip.PrefixFrom(netip.AddrFrom4(right), bit+1), blockers)
 }
 
 func (s Sets) compactPorts(kind string) {

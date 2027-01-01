@@ -784,7 +784,8 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]ruleset.Sets
 		{Action: "reject", IPCIDR: []string{"::/0"}},
 		{Action: "sniff"},
 	}
-	// Each domain tag is declared once and referenced by both policies.
+	// DNS final already serves upstream proxy domains. Connections still
+	// need the explicit match before direct IP and port fallbacks.
 	for _, stage := range policy.Routes() {
 		var tags []string
 		for _, tag := range stage.Tags {
@@ -793,7 +794,7 @@ func checkDNSDomainRouting(config runtimeConfig, outputs map[string]ruleset.Sets
 			}
 			declarations = append(declarations, tag)
 			tags = append(tags, tag)
-			if !strings.HasSuffix(tag, "-domain") {
+			if !strings.HasSuffix(tag, "-domain") || tag == "upstream-proxy-domain" {
 				continue
 			}
 			rule := dnsRule{RuleSet: []string{tag}, Action: "route"}

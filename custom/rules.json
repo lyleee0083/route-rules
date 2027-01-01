@@ -26,6 +26,13 @@
         "apple-relay.apple.com",
         "apple-relay.cloudflare.com",
         "apple-relay.akamaized.net",
+        "apple-tv-plus-press.apple.com",
+        "hls-amt.itunes.apple.com",
+        "hls.itunes.apple.com",
+        "np-edge.itunes.apple.com",
+        "play-edge.itunes.apple.com",
+        "tv.applemusic.com",
+        "uts-api.itunes.apple.com",
         "cp4.cloudflare.com",
         "24bit.net",
         "registry.npmjs.org",
@@ -37,7 +44,10 @@
     {
       "type": "domain_suffix",
       "values": [
-        "smoot.apple.com"
+        "smoot.apple.com",
+        "tv.apple.com",
+        "copilot.cloud.microsoft",
+        "copilot.microsoft.com"
       ],
       "action": "proxy"
     },

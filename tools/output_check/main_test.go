@@ -390,6 +390,25 @@ func TestCheckOutboundExamplesRejectsEmptyOutbounds(t *testing.T) {
 	}
 }
 
+func TestDNSProxyFallback(t *testing.T) {
+	config, _ := makeReferenceFixture(t)
+	if config.DNS.Final != "dns-cloudflare" {
+		t.Fatal("unmatched and upstream proxy domains must use Cloudflare")
+	}
+	for _, rule := range config.DNS.Rules {
+		if slices.Contains(rule.RuleSet, "upstream-proxy-domain") {
+			t.Fatal("redundant lookup before the same DNS final server")
+		}
+	}
+	outputs := makePolicyOutputFixture(config)
+	config.DNS.Rules = slices.DeleteFunc(config.DNS.Rules, func(rule dnsRule) bool {
+		return slices.Contains(rule.RuleSet, "custom-proxy-domain")
+	})
+	if checkDNSDomainRouting(config, outputs) == nil {
+		t.Fatal("custom proxy must still precede upstream reject and direct")
+	}
+}
+
 func TestCheckDNSDomainRoutingEnforcesSourcePriorityAndPort123(t *testing.T) {
 	config, _ := makeReferenceFixture(t)
 	outputs := makePolicyOutputFixture(config)

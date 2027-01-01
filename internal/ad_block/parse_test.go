@@ -119,6 +119,10 @@ func TestJSONLIsCanonicalAndRejectsInvalidRecords(t *testing.T) {
 		strings.TrimSuffix(string(data), "\n"),
 		strings.Replace(string(data), "example.org", "z.example.org", 1),
 		strings.Replace(string(data), "block", "block ", 1),
+		strings.Replace(string(data), "safe.example.org", "safe\\u002eexample.org", 1),
+		strings.Replace(string(data), `"important":false`, `"important":null`, 1),
+		strings.Replace(string(data), `"important":false`, `"important":false,"important":false`, 1),
+		string(data) + "\n",
 	} {
 		if _, err := DecodeJSONL([]byte(invalid)); err == nil {
 			t.Error("accepted noncanonical JSONL")

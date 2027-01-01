@@ -259,8 +259,32 @@ func TestCommittedCustomRules(t *testing.T) {
 	if input.Rules == nil {
 		t.Fatal("missing custom rules array")
 	}
-	if _, _, _, err := mergeRules(input.Rules, nil, nil, nil); err != nil {
+	// Broad provider suffixes must still serve unrelated sibling hosts.
+	direct := ruleset.NewSets()
+	for _, suffix := range []string{"apple.com", "applemusic.com", "microsoft.com", "microsoft"} {
+		direct.Add("domain_suffix", suffix)
+	}
+	groups, _, _, err := mergeRules(input.Rules, nil, direct, nil)
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, host := range []string{
+		"tv.apple.com", "play.tv.apple.com", "tv.applemusic.com",
+		"apple-tv-plus-press.apple.com", "hls.itunes.apple.com", "hls-amt.itunes.apple.com",
+		"np-edge.itunes.apple.com", "play-edge.itunes.apple.com", "uts-api.itunes.apple.com",
+		"copilot.microsoft.com", "api.copilot.microsoft.com", "copilot.cloud.microsoft",
+	} {
+		if !groups["custom-proxy"].Covers("domain", host) {
+			t.Errorf("%s would fall through to a direct suffix", host)
+		}
+	}
+	for _, host := range []string{
+		"music.apple.com", "notv.apple.com", "other.hls.itunes.apple.com",
+		"www.microsoft.com", "notcopilot.microsoft.com", "cloud.microsoft",
+	} {
+		if groups["custom-proxy"].Covers("domain", host) || !groups["upstream-direct"].Covers("domain", host) {
+			t.Errorf("service override also captured %s", host)
+		}
 	}
 }
 
