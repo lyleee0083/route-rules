@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -163,7 +162,7 @@ func addMihomoDomainText(path string, destination ruleset.Sets) error {
 	return nil
 }
 
-func filterForBuild(s ruleset.Sets, name string, excluded []int) {
+func filterForBuild(s ruleset.Sets, name string, excluded []string) {
 	for cidr := range s["ip_cidr"] {
 		if strings.Contains(cidr, ":") {
 			delete(s["ip_cidr"], cidr)
@@ -173,8 +172,8 @@ func filterForBuild(s ruleset.Sets, name string, excluded []int) {
 		return
 	}
 	blocked := ruleset.NewSets()
-	for _, port := range excluded {
-		blocked.Add("port", strconv.Itoa(port))
+	for _, span := range excluded {
+		blocked.Add("port_range", span)
 	}
 	s.ExcludePorts("port", blocked)
 }

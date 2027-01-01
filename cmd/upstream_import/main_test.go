@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/lyleee0083/route-rules/internal/policy"
-
 	"github.com/lyleee0083/route-rules/internal/rule_set"
 )
 
@@ -56,12 +55,31 @@ func TestCustomPortDirectExcludesPolicyPorts(t *testing.T) {
 	}
 }
 
+func TestPartialDirectPortRanges(t *testing.T) {
+	excluded, err := policy.DirectPortExclusions([]string{"1-52", "54-79"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ruleset.NewSets()
+	got.Add("port_range", "51:55")
+	got.Add("port", "79")
+	got.Add("port", "80")
+	filterForBuild(got, "Custom_Port_Direct.yaml", excluded)
+	want := ruleset.NewSets()
+	want.Add("port_range", "51:52")
+	want.Add("port_range", "54:55")
+	want.Add("port", "79")
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("filtered ports = %v, want %v", got, want)
+	}
+}
+
 func TestOtherRuleFilesKeepExplicitDestinationPorts(t *testing.T) {
 	destination := ruleset.NewSets()
 	for _, v := range []string{"53", "80", "443"} {
 		destination.Add("port", v)
 	}
-	filterForBuild(destination, "Custom_Direct_Classical_IP.yaml", []int{53, 80, 443})
+	filterForBuild(destination, "Custom_Direct_Classical_IP.yaml", []string{"1:65535"})
 	if len(destination["port"]) != 3 {
 		t.Fatalf("unrelated direct ports = %#v, want 53, 80, and 443", destination["port"])
 	}

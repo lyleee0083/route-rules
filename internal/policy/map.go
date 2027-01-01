@@ -33,7 +33,7 @@ func Read(path string) (Map, error) {
 	if err := jsonv2.Unmarshal(data, &value, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return Map{}, err
 	}
-	if value.SchemaVersion != 1 || value.Direct == nil || value.Proxy == nil || value.Exclusions == nil || len(value.DirectPortRanges) == 0 {
+	if value.SchemaVersion != 1 || value.Direct == nil || value.Proxy == nil || value.Exclusions == nil {
 		return Map{}, fmt.Errorf("%s: unsupported or incomplete policy map", path)
 	}
 	if err := validatePolicyPriority(value); err != nil {
@@ -48,12 +48,12 @@ func Read(path string) (Map, error) {
 	return value, nil
 }
 
-// DirectPortExclusions returns the complement of the allowed destination ranges.
-func DirectPortExclusions(ranges []string) ([]int, error) {
+// DirectPortExclusions returns the complement as inclusive sing-box ranges.
+func DirectPortExclusions(ranges []string) ([]string, error) {
 	if len(ranges) == 0 {
-		return nil, errors.New("direct port ranges must not be empty")
+		return nil, errors.New("nonstandard_direct_port_ranges must be a nonempty array")
 	}
-	var excluded []int
+	var excluded []string
 	next := 1
 	for _, value := range ranges {
 		low, high, ok := strings.Cut(value, "-")
@@ -62,13 +62,13 @@ func DirectPortExclusions(ranges []string) ([]int, error) {
 		if !ok || e1 != nil || e2 != nil || start < next || end < start || end > 65535 {
 			return nil, fmt.Errorf("invalid or overlapping direct port range %q", value)
 		}
-		for ; next < start; next++ {
-			excluded = append(excluded, next)
+		if next < start {
+			excluded = append(excluded, fmt.Sprintf("%d:%d", next, start-1))
 		}
 		next = end + 1
 	}
-	for ; next <= 65535; next++ {
-		excluded = append(excluded, next)
+	if next <= 65535 {
+		excluded = append(excluded, fmt.Sprintf("%d:65535", next))
 	}
 	return excluded, nil
 }

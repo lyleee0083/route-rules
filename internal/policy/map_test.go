@@ -10,11 +10,17 @@ import (
 )
 
 func TestDirectPortExclusions(t *testing.T) {
-	got, err := DirectPortExclusions([]string{"1-52", "54-65535"})
-	if err != nil || len(got) != 1 || got[0] != 53 {
-		t.Fatalf("exclusions = %v, %v", got, err)
+	for _, tc := range []struct{ allowed, want []string }{
+		{[]string{"1-65535"}, nil},
+		{[]string{"1-52", "54-65535"}, []string{"53:53"}},
+		{[]string{"22-22", "23-24", "443-443"}, []string{"1:21", "25:442", "444:65535"}},
+	} {
+		got, err := DirectPortExclusions(tc.allowed)
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("exclusions for %v = %v, %v, want %v", tc.allowed, got, err, tc.want)
+		}
 	}
-	for _, ranges := range [][]string{nil, {"0-1"}, {"2-1"}, {"1-65536"}, {"1-9", "9-12"}, {"12-20", "1-2"}, {"bad"}} {
+	for _, ranges := range [][]string{nil, {}, {"0-1"}, {"2-1"}, {"1-65536"}, {"1-9", "9-12"}, {"12-20", "1-2"}, {"bad"}} {
 		if _, err := DirectPortExclusions(ranges); err == nil {
 			t.Fatalf("accepted invalid ranges %v", ranges)
 		}
