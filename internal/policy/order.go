@@ -4,7 +4,6 @@ package policy
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -249,11 +248,6 @@ func Groups() []string {
 		}
 	}
 	return groups
-}
-
-// IsRejectLayer reports whether name is one of the AdGuard reject layer providers.
-func IsRejectLayer(name string) bool {
-	return slices.Contains(RejectLayerNames(), name)
 }
 
 // FileStem keeps public rule-provider names separate from portable file names.
