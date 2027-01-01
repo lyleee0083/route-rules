@@ -37,6 +37,9 @@ func TestVerifyPinnedBlob(t *testing.T) {
 				if r.URL.Path != "/repos/owner/repo/contents/path" || r.URL.Query().Get("ref") != src.revision {
 					t.Error("request did not use the pinned commit")
 				}
+				if r.Header.Get("X-GitHub-Api-Version") != "2026-03-10" {
+					t.Error("unexpected REST API version")
+				}
 				if r.Header.Get("Authorization") != "Bearer test-token" {
 					t.Error("missing authorization")
 				}

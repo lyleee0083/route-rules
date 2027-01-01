@@ -23,10 +23,7 @@ import (
 	"github.com/lyleee0083/route-rules/internal/record_path"
 )
 
-var (
-	commitPattern  = regexp.MustCompile(`^[a-f0-9]{40}$`)
-	releasePattern = regexp.MustCompile(`^[0-9]{12}$`)
-)
+var releasePattern = regexp.MustCompile(`^[0-9]{12}$`)
 
 type source struct {
 	repository string
@@ -190,7 +187,7 @@ func verify(client *http.Client, base, token, dataDir string, src source) error 
 	if err := getMetadata(client, endpoint, token, &meta); err != nil {
 		return err
 	}
-	if meta.Type != "file" || !commitPattern.MatchString(meta.SHA) || meta.SHA != blob || meta.Size != info.Size() {
+	if meta.Type != "file" || meta.SHA != blob || meta.Size != info.Size() {
 		return fmt.Errorf("snapshot differs from the pinned GitHub blob")
 	}
 	return nil
@@ -202,7 +199,7 @@ func getMetadata(client *http.Client, endpoint, token string, dst any) error {
 		return fmt.Errorf("invalid GitHub request")
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

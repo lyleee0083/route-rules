@@ -92,6 +92,12 @@ func TestArchiveAndCheckoutGates(t *testing.T) {
 		t.Fatal(err)
 	}
 	helper := string(data)
+	if strings.Contains(workflow, "fetch-depth: 0") || !strings.Contains(workflow, "fetch --depth=1 --no-tags origin refs/heads/sing-box") {
+		t.Error("snapshot jobs only need the checked revision and the current remote tip")
+	}
+	if !strings.Contains(helper, "--proto '=https' --proto-redir '=https'") {
+		t.Error("require HTTPS for downloads and redirects")
+	}
 	if strings.Count(workflow, "source tools/download_assets.sh") != 3 || strings.Count(workflow, "download_sing_box ") != 2 ||
 		!strings.Contains(workflow, `download_sing_box "$sing_box_version" "$sing_box_asset" "$sing_box_sha256"`) ||
 		!strings.Contains(workflow, `download_sing_box "$version" "$asset" "$sha256"`) ||
