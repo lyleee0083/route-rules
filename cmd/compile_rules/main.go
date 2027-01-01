@@ -35,7 +35,7 @@ func validStem(stem string) bool {
 	if stem == "" {
 		return false
 	}
-	for i := 0; i < len(stem); i++ {
+	for i := range len(stem) {
 		c := stem[i]
 		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') {
 			return false

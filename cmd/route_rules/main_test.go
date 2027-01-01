@@ -326,13 +326,18 @@ func TestCommittedCustomRules(t *testing.T) {
 	// A direct parent makes a missing override observable even though
 	// the default resolver and outbound also use the proxy.
 	direct := ruleset.NewSets()
-	for _, suffix := range []string{"apple.com", "applemusic.com", "microsoft.com", "microsoft"} {
+	for _, suffix := range []string{"apple.com", "applemusic.com", "atianqi.com", "kuyun.com", "microsoft.com", "microsoft", "xiaomi.com"} {
 		direct.Add("domain_suffix", suffix)
 	}
-	groups, _, _, err := mergeRules(input.Rules, nil, direct, nil)
+	proxy := ruleset.NewSets()
+	for _, cidr := range []string{"149.154.160.0/20", "91.108.4.0/22", "91.108.56.0/22"} {
+		proxy.Add("ip_cidr", cidr)
+	}
+	groups, _, _, err := mergeRules(input.Rules, nil, direct, proxy)
 	if err != nil {
 		t.Fatal(err)
 	}
+	var cases []domainCase
 	for _, host := range []string{
 		"gvod.aiseejapp.atianqi.com", "stat.pandora.xiaomi.com",
 		"upgrade.mishop.pandora.xiaomi.com", "logonext.tv.kuyun.com",
@@ -344,6 +349,7 @@ func TestCommittedCustomRules(t *testing.T) {
 		if _, ok := groups["custom-reject"]["domain"][host]; !ok {
 			t.Errorf("missing custom reject domain %s", host)
 		}
+		cases = append(cases, domainCase{host, "443", "reject", "reject"})
 	}
 	for _, cidr := range []string{
 		"149.154.160.0/20", "67.198.55.0/24", "91.108.4.0/22",
@@ -352,8 +358,10 @@ func TestCommittedCustomRules(t *testing.T) {
 		if _, ok := groups["custom-proxy"]["ip_cidr"][cidr]; !ok {
 			t.Errorf("missing custom proxy CIDR %s", cidr)
 		}
+		if _, ok := groups["upstream-proxy"]["ip_cidr"][cidr]; ok {
+			t.Errorf("upstream-proxy retained clipped custom CIDR %s", cidr)
+		}
 	}
-	var cases []domainCase
 	for _, host := range []string{
 		"tv.apple.com", "play.tv.apple.com", "tv.applemusic.com",
 		"apple-tv-plus-press.apple.com", "hls.itunes.apple.com", "hls-amt.itunes.apple.com",

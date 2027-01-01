@@ -325,7 +325,7 @@ func validDomain(value string) bool {
 }
 
 func isASCII(value string) bool {
-	for i := 0; i < len(value); i++ {
+	for i := range len(value) {
 		if value[i] >= 0x80 {
 			return false
 		}
