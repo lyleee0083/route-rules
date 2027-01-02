@@ -14,7 +14,7 @@
 
 ## 规则优先级
 
-模板以 `dns_mode: native` 仅接管发往 `172.19.0.2:53` 的 DNS 请求，按域名选择解析器或拦截请求。模板关闭 DNS 反向映射和流量嗅探。TUN 收到的 IP 连接按 IP 和端口分流，DNS 选用的解析器不决定连接出口。
+模板以 `dns_mode: native` 仅接管发往 `172.19.0.2:53` 的 UDP 和 TCP DNS 请求，按域名选择解析器或拦截请求。模板关闭 DNS 反向映射和流量嗅探。TUN 收到的 IP 连接按 IP 和端口分流，DNS 选用的解析器不决定连接出口。
 
 IPv6 目标会被拒绝。普通 IPv4 连接先匹配自定义规则，再匹配上游规则。自定义规则按拒绝、直连、代理的顺序匹配，上游规则先匹配 IP，再匹配端口。非标准目标端口按[既定范围](upstream/aether_sailor_policy_map.json)直连，范围排除 53、80、443、3478 和 19302。未命中任何规则时走代理。目标端口 123 和源端口 41641 的直连条件见[匹配顺序和示例](docs/runtime_configuration.md#route-order-and-domain-association)。
 
