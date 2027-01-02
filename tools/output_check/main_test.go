@@ -159,19 +159,20 @@ func TestPublicProxiesRejectPrivateOptionsAndRedactsValues(t *testing.T) {
 
 func TestRejectRuntimeDrift(t *testing.T) {
 	for name, change := range map[string]func(*runtimeConfig){
-		"wrong mode":         func(c *runtimeConfig) { c.Mode = "global" },
-		"wrong log level":    func(c *runtimeConfig) { c.LogLevel = "info" },
-		"exposed controller": func(c *runtimeConfig) { c.ExternalController = "0.0.0.0:9090" },
-		"wrong external-ui":  func(c *runtimeConfig) { c.ExternalUI = "other" },
-		"tun disabled":       func(c *runtimeConfig) { c.Tun.Enable = false },
-		"auto-route off":     func(c *runtimeConfig) { c.Tun.AutoRoute = false },
-		"strict-route off":   func(c *runtimeConfig) { c.Tun.StrictRoute = false },
-		"auto-detect off":    func(c *runtimeConfig) { c.Tun.AutoDetectInterface = false },
-		"wrong dns-mode":     func(c *runtimeConfig) { c.Tun.DNSMode = "hijack" },
-		"broad dns-hijack":   func(c *runtimeConfig) { c.Tun.DNSHijack = []string{"any:53"} },
-		"missing tun ipv6":   func(c *runtimeConfig) { c.Tun.Inet6Address = nil },
-		"dns disabled":       func(c *runtimeConfig) { c.DNS.Enable = false },
-		"dns ipv6 missing":   func(c *runtimeConfig) { c.DNS.IPv6 = nil },
+		"wrong mode":             func(c *runtimeConfig) { c.Mode = "global" },
+		"wrong log level":        func(c *runtimeConfig) { c.LogLevel = "info" },
+		"exposed controller":     func(c *runtimeConfig) { c.ExternalController = "0.0.0.0:9090" },
+		"wrong external-ui":      func(c *runtimeConfig) { c.ExternalUI = "other" },
+		"tun disabled":           func(c *runtimeConfig) { c.Tun.Enable = false },
+		"auto-route off":         func(c *runtimeConfig) { c.Tun.AutoRoute = false },
+		"strict-route off":       func(c *runtimeConfig) { c.Tun.StrictRoute = false },
+		"auto-detect off":        func(c *runtimeConfig) { c.Tun.AutoDetectInterface = false },
+		"wrong dns-mode":         func(c *runtimeConfig) { c.Tun.DNSMode = "hijack" },
+		"missing TCP dns-hijack": func(c *runtimeConfig) { c.Tun.DNSHijack = []string{"198.18.0.2:53"} },
+		"broad dns-hijack":       func(c *runtimeConfig) { c.Tun.DNSHijack = []string{"any:53"} },
+		"missing tun ipv6":       func(c *runtimeConfig) { c.Tun.Inet6Address = nil },
+		"dns disabled":           func(c *runtimeConfig) { c.DNS.Enable = false },
+		"dns ipv6 missing":       func(c *runtimeConfig) { c.DNS.IPv6 = nil },
 		"selector order": func(c *runtimeConfig) {
 			members := c.ProxyGroups[0].Proxies
 			members[0], members[1] = members[1], members[0]

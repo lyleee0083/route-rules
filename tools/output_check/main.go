@@ -261,9 +261,9 @@ func checkRuntime(config runtimeConfig) error {
 	}
 	tun := config.Tun
 	if !tun.Enable || !tun.AutoRoute || !tun.StrictRoute || !tun.AutoDetectInterface ||
-		tun.DNSMode != "native" || !slices.Equal(tun.DNSHijack, []string{"198.18.0.2:53"}) ||
+		tun.DNSMode != "native" || !slices.Equal(tun.DNSHijack, []string{"198.18.0.2:53", "tcp://198.18.0.2:53"}) ||
 		!slices.Equal(tun.Inet6Address, []string{"fdfe:dcba:9876::1/126"}) {
-		return errors.New("tun must enable auto-route, strict-route, auto-detect-interface, native dns-mode, 198.18.0.2:53 hijack, and template IPv6 address")
+		return errors.New("tun must enable auto-route, strict-route, auto-detect-interface, native dns-mode, 198.18.0.2:53 UDP/TCP hijack, and template IPv6 address")
 	}
 	dns := config.DNS
 	if !dns.Enable || dns.IPv6 == nil || *dns.IPv6 || dns.EnhancedMode != "normal" {

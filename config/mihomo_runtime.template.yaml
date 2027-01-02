@@ -13,6 +13,7 @@ tun:
   dns-mode: native
   dns-hijack:
     - 198.18.0.2:53
+    - tcp://198.18.0.2:53
   inet6-address:
     - fdfe:dcba:9876::1/126
 
